@@ -3,6 +3,7 @@
 //! Imprime una línea JSON con lo que hizo y escribe el SVG final (recreación + capa «Corrección exacta»).
 use recrear_nucleo::{entrada, nucleo, pintor, precision};
 fn main() {
+    recrear_nucleo::cpu::relanzar_si_conviene();
     let a: Vec<String> = std::env::args().collect();
     let arg = |k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
     let t0 = std::time::Instant::now();

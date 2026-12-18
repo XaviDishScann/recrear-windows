@@ -5,6 +5,7 @@ use eframe::egui;
 use recrear_app::app::App;
 
 fn main() -> eframe::Result {
+    recrear_nucleo::cpu::relanzar_si_conviene();
     let opciones = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Recrear").with_inner_size([1280.0, 820.0]).with_drag_and_drop(true), ..Default::default() };
     eframe::run_native("Recrear", opciones, Box::new(|_cc| {
         let mut app = App::default();

@@ -1,6 +1,7 @@
 //! recrear_zip imagen.(png|jpg) salida.zip: recrea como la app y guarda «Descargar todo (.zip)».
 use recrear_nucleo::{entrada, exportar, nucleo};
 fn main() {
+    recrear_nucleo::cpu::relanzar_si_conviene();
     let a: Vec<String> = std::env::args().collect();
     let ruta = std::path::Path::new(&a[1]);
     let bytes = std::fs::read(ruta).unwrap_or_default();

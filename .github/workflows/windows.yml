@@ -7,7 +7,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     env:
-      # core-math (funciones matemáticas con redondeo correcto) está escrito para GCC/Clang: se compila con clang-cl
+      # El código C (lector JPEG y libjpeg-turbo) se compila con clang-cl, el mismo compilador en todas las máquinas
       CC_x86_64_pc_windows_msvc: clang-cl
       CXX_x86_64_pc_windows_msvc: clang-cl
     steps:
@@ -27,15 +27,28 @@ jobs:
           workspaces: |
             codigo/nucleo -> target
             codigo/app -> target
+            codigo/nucleo -> target-avx2
+            codigo/app -> target-avx2
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
         run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
+      - name: Compilar la versión AVX2 (núcleo y app)
+        shell: pwsh
+        env:
+          RUSTFLAGS: -Ctarget-cpu=x86-64-v3
+          CARGO_TARGET_DIR: target-avx2
+        run: |
+          cd codigo/nucleo; cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip; if ($LASTEXITCODE) { exit 1 }
+          cd ../app; cargo build --release --locked; if ($LASTEXITCODE) { exit 1 }
+          cd ../..
+          foreach ($b in "recrear", "recrear_pm", "recrear_zip") { Copy-Item "codigo/nucleo/target-avx2/release/$b.exe" "codigo/nucleo/target/release/$b-avx2.exe" }
       - name: Prueba real (14 imágenes como la app web, precisión máxima y .zip)
         run: python prueba/windows.py codigo/nucleo/target/release salida
       - name: Prueba de la ventana (pulsa los botones sin pantalla)
+        if: success() || failure()
         continue-on-error: true
         working-directory: codigo/app
         env:
@@ -49,9 +62,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force entrega | Out-Null
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
-          Copy-Item codigo/nucleo/target/release/recrear.exe entrega/ -ErrorAction SilentlyContinue
-          Copy-Item codigo/nucleo/target/release/recrear_pm.exe entrega/ -ErrorAction SilentlyContinue
-          Copy-Item codigo/nucleo/target/release/recrear_zip.exe entrega/ -ErrorAction SilentlyContinue
+          Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
+          foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {
+            Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/ -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

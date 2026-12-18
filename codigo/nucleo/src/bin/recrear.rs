@@ -2,6 +2,7 @@
 //! Abre la imagen como la app, recrea con el núcleo fiel y escribe el SVG de la app.
 use recrear_nucleo::{entrada, nucleo, svg, jsm};
 fn main() {
+    recrear_nucleo::cpu::relanzar_si_conviene();
     let a: Vec<String> = std::env::args().collect();
     let arg = |k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone());
     let t0 = std::time::Instant::now();
@@ -17,5 +18,5 @@ fn main() {
     if let Some(p) = arg("--pintado-svg") { let px = recrear_nucleo::pintor::pintar_modo(&r, true); let mut o = (im.w as u32).to_le_bytes().to_vec(); o.extend((im.h as u32).to_le_bytes()); o.extend(&px); std::fs::write(p, o).unwrap(); }
     if let Some(p) = arg("--pintado") { let mut o = (im.w as u32).to_le_bytes().to_vec(); o.extend((im.h as u32).to_le_bytes()); o.extend(&px); std::fs::write(p, o).unwrap(); }
     if let Some(p) = arg("--txt") { std::fs::write(p, nucleo::dump(&r)).unwrap(); }
-    println!("{{\"nota_txt\":\"{}\",\"nota\":{},\"nota_rec\":{},\"ms\":{},\"abrir_ms\":{},\"w\":{},\"h\":{},\"jpeg\":{},\"ruido\":{},\"tintas\":{},\"piezas\":{}}}", nota_txt, jsm::num_str(nota), jsm::num_str(nota1), ms, td, im.w, im.h, im.jpeg, jsm::num_str(r.sigma), r.tintas, r.elements.len());
+    println!("{{\"cpu\":\"{}\",\"nota_txt\":\"{}\",\"nota\":{},\"nota_rec\":{},\"ms\":{},\"abrir_ms\":{},\"w\":{},\"h\":{},\"jpeg\":{},\"ruido\":{},\"tintas\":{},\"piezas\":{}}}", if recrear_nucleo::cpu::avanzada() { "avx2" } else { "x86-64" }, nota_txt, jsm::num_str(nota), jsm::num_str(nota1), ms, td, im.w, im.h, im.jpeg, jsm::num_str(r.sigma), r.tintas, r.elements.len());
 }

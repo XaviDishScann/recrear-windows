@@ -12,3 +12,4 @@ pub mod precision;
 pub mod equipo;
 pub mod escena;
 pub mod exportar;
+pub mod cpu;
