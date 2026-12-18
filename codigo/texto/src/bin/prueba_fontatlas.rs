@@ -54,6 +54,7 @@ fn main() {
             if let Some((fam, wt, it, ad)) = recrear_texto::afinar::elegir(&src, fu, &fams) { fu.fam = fam; fu.wt = wt; fu.it = it; fu.x = ad.x; fu.y = ad.y; fu.size = ad.size; fu.sp = ad.sp; fu.ang = ad.ang; }
             if let Some(c) = fu.fam.cara_cerca(fu.wt, fu.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, fu) { fu.fill = col; } }
             if let Some(t) = recrear_texto::afinar::primera_letra(&src, fu) { fu.text = t; }
+            if let Some(t) = recrear_texto::afinar::confusiones(&src, fu) { fu.text = t; }
             af.push(json!({"text": fu.text, "fam": fu.nombre(), "wt": fu.wt, "it": fu.it, "size": fu.size, "sp": fu.sp, "fill": fu.fill, "x": fu.x, "y": fu.y, "ang": fu.ang, "w": ancho(fu)}));
         } }
         writeln!(f, "{}", json!({"id": id, "base": base, "af": af, "ms": t0.elapsed().as_millis()})).unwrap();

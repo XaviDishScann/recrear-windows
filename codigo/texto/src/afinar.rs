@@ -116,7 +116,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
         let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
         if b.height() <= 0.0 || b.width() <= 0.0 { return None; }
-        let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz < 8.0 * size) { return None; }
+        let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz > 0.6 * size && sz < 1.6 * size) { return None; }
         let sp = if n > 1 { (wi - b.width() as f64 * sz / 100.0) / (n - 1) as f64 } else { 0.0 };
         if sp.abs() > 0.5 * sz { return None; }
         let pth = cara.trazo(text, sz, sp, 0.0, 0.0);
@@ -224,7 +224,9 @@ pub fn color_texto(src: &Img, cara: &Cara, f: &crate::ocr::Fuente) -> Option<Str
 /// ¿Dibuja mejor la tinta la línea `a` o la `b`? (nativo) Las dos, con su fuente y su sitio, sobre el mismo recorte (el
 /// que cubre a las dos) y con la tinta medida con el color y el fondo de `a`. true si `a` difiere menos. Sirve para no
 /// quitar una primera palabra de verdad («I want…») que el lector tomó por un icono o una marca.
-pub fn mejor_texto(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Option<bool> {
+pub fn mejor_texto(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Option<bool> { errores(src, a, b).map(|(ea, eb)| ea < eb) }
+/// Lo que difieren de la tinta las líneas `a` y `b`, dibujadas sobre el mismo recorte (ver mejor_texto).
+pub fn errores(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Option<(f64, f64)> {
     let (fgc, bgc) = (rgb(&a.fill), rgb(&a.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 30.0 { return None; }
     let ca = a.fam.cara_cerca(a.wt, a.it)?; let cb = b.fam.cara_cerca(b.wt, b.it)?;
@@ -242,7 +244,7 @@ pub fn mejor_texto(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) ->
     let mut tin = Tinta::nueva(w, h); let mut m0 = Matrix::new_identity(); m0.pre_translate((-(x0 as f32), -(y0 as f32)));
     let err = |tin: &mut Tinta, p: &skia_safe::Path| { let al = tin.pintar(&p.with_transform(&m0)); let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - al[i] as f64 / 255.0; e += d * d; } e };
     let (ea, eb) = (err(&mut tin, &pa), err(&mut tin, &pb));
-    Some(ea < eb)
+    Some((ea, eb))
 }
 
 /// Letras que Tesseract confunde al empezar una frase («1 want», «l want» por «I want»): con la fuente ya decidida se
@@ -255,3 +257,38 @@ pub fn primera_letra(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     // el mismo ancho de línea: el espaciado no cambia, el origen tampoco (la I y el 1 ocupan casi lo mismo)
     match mejor_texto(src, &g, f) { Some(true) => Some(alt), _ => None }
 }
+
+/// Letras que Tesseract confunde (forma parecida, otro tamaño o un rasgo): cada una se cambia por sus parecidas y se
+/// queda el cambio si la línea dibujada cae mejor sobre la tinta (un 2 % menos de diferencia). También el espacio entre
+/// una cifra y una letra («488.5cm» / «488.5 cm»). Devuelve el texto corregido si cambió algo.
+pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
+    const GRUPOS: [&str; 19] = ["=-", "xX", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*o", "jJ", "mM", "nN", "eE"];
+    let mut cur = f.clone(); let mut cambio = false;
+    let chars: Vec<char> = cur.text.chars().collect(); if chars.len() > 80 { return None; }
+    // los espacios entre cifra y letra, primero (cambian el sitio de lo que sigue)
+    let mut alts: Vec<String> = vec![];
+    for i in 1..chars.len() {
+        let (a, b) = (chars[i - 1], chars[i]);
+        if a.is_ascii_digit() && b.is_alphabetic() || a.is_alphabetic() && b.is_ascii_digit() && false { let mut t: String = chars[..i].iter().collect(); t.push(' '); t.extend(&chars[i..]); alts.push(t); }
+        if b == ' ' && i + 1 < chars.len() && a.is_ascii_digit() && chars[i + 1].is_alphabetic() { let mut t: String = chars[..i].iter().collect(); t.extend(&chars[i + 1..]); alts.push(t); }
+    }
+    for t in alts { let mut g = cur.clone(); g.text = t.clone(); if let Some((ea, eb)) = errores(src, &g, &cur) { if mejora(ea, eb) { cur = g; cambio = true; } } }
+    let chars: Vec<char> = cur.text.chars().collect();
+    let cara = cur.fam.cara_cerca(cur.wt, cur.it)?;
+    for i in 0..chars.len() {
+        let c = cur.text.chars().nth(i)?;
+        let Some(gr) = GRUPOS.iter().find(|g| g.contains(c)) else { continue };
+        let mut mejor: Option<(f64, String)> = None;
+        for o in gr.chars().filter(|&o| o != c && cara.tiene(o as u32)) {
+            let t: String = cur.text.chars().enumerate().map(|(k, x)| if k == i { o } else { x }).collect();
+            let mut g = cur.clone(); g.text = t.clone();
+            if let Some((ea, eb)) = errores(src, &g, &cur) { if mejora(ea, eb) && mejor.as_ref().map_or(true, |m| ea < m.0) { mejor = Some((ea, t)); } }
+        }
+        if let Some((_, t)) = mejor { cur.text = t; cambio = true; }
+    }
+    if cambio && cur.text != f.text { Some(cur.text) } else { None }
+}
+
+/// Una lectura dibuja mejor la tinta si baja la diferencia de verdad: lo que cambia es una letra, así que basta con que
+/// baje más de 1,5 (un píxel y medio entero) y un 0,5 % de la línea.
+fn mejora(ea: f64, eb: f64) -> bool { ea + 1.5 < eb && ea < 0.995 * eb }

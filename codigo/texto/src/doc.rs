@@ -557,7 +557,8 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
         rows.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() {
             if let Some((fam, wt, it, a)) = crate::afinar::elegir(src, f, todas) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; }
             if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
-            if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; } }
+            if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; }
+            if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = crate::afinar::confusiones(src, f) { f.text = t.clone(); r.text = t; } } }
         } });
     }
 }
