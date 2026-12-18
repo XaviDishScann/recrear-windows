@@ -112,6 +112,13 @@ impl Cara {
         self.formas.lock().unwrap().insert(k, c.clone());
         c
     }
+    /// fontBoundingBoxAscent y fontBoundingBoxDescent en em (los de la fuente de la «H»): la línea de OS/2 si la fuente
+    /// pide USE_TYPO_METRICS, si no la de hhea (como Skia con FreeType). Sin ninguna, 0,8 y 0,2 (lo que usa la web).
+    pub fn lineas(&self) -> (f64, f64) {
+        let tz = &self.trozos[self.trozo_de('H' as u32)];
+        let m = tz.font.metrics();
+        match m.h_line() { Some(l) => { let u = m.units_per_em as f64; (l.ascender.to_f64() / u, -l.descender.to_f64() / u) } None => (0.8, 0.2) }
+    }
     /// measureText(text).width a ese tamaño y espaciado.
     pub fn ancho(&self, texto: &str, size: f64, sp: f64) -> f64 {
         let c = self.componer(texto, sp.abs() > 1e-9);

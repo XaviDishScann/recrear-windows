@@ -64,7 +64,7 @@ fn js_min(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else
 fn js_max(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
 
 /// vpBox: caja de los nodos y de cada curva entre ellos (subtrazados cerrados)
-fn vp_box(paths: &[Vec<Node>]) -> [f64; 4] {
+pub fn vp_box(paths: &[Vec<Node>]) -> [f64; 4] {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for sp in paths {
         for n in sp { x0 = js_min(x0, n.x); x1 = js_max(x1, n.x); y0 = js_min(y0, n.y); y1 = js_max(y1, n.y); }

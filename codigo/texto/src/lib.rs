@@ -6,3 +6,5 @@ pub mod ocr;
 pub mod texto_norm;
 pub mod doc;
 pub mod analisis;
+pub mod editable;
+pub mod fondo;

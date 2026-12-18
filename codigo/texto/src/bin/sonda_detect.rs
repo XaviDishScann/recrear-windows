@@ -24,7 +24,7 @@ fn main() {
             for r in &rows { if let Some(f) = &r.f { o += &format!("{:5.1} fam={} wt={} sz={:.2} sc={:.3} | {}\n", r.p.conf, f.nombre().replace(' ', "_"), f.wt, f.size, f.sc, f.text);
                 let w = f.fam.cara(f.wt).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
                 js.push(serde_json::json!({"i": r.i, "text": f.text, "conf": r.p.conf, "fam": f.nombre(), "wt": f.wt, "size": f.size, "sp": f.sp, "x": f.x, "y": f.y, "ang": f.ang, "fill": f.fill, "sc": f.sc, "w": w,
-                    "found": r.p.found, "read": r.read_text, "variant": r.variant})); } }
+                    "found": r.p.found, "read": r.read_text, "variant": r.variant, "p": [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], "bg": f.bg})); } }
             let n = std::path::Path::new(f).file_name().unwrap().to_string_lossy().to_string();
             std::fs::write(format!("{}/{n}.json", std::env::var("SALIDA").unwrap_or("/tmp/work/tdet".into())), serde_json::to_string(&serde_json::json!({"w": src.w, "h": src.h, "rows": js})).unwrap()).unwrap();
         } else {
