@@ -256,3 +256,298 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
     ordenar(&mut out); out
 }
+
+// ---- la fuente de cada línea (docFit y sus pasos)
+pub struct Fila { pub p: Prop, pub i: usize, pub f: Option<Fuente>, pub fs: Option<Fuente>, pub text: String, pub read_text: Option<String>, pub variant: Option<String>, pub kept_read: Option<String> }
+#[derive(Default, Clone)]
+pub struct DocLog { pub sigma_px: Option<f64>, pub var_log: Vec<String>, pub wt_log: Vec<String> }
+fn keep_first(r: &mut Fila) {
+    let ok = r.p.words.as_ref().and_then(|w| w.first()).map_or(false, |w| RE_L2.is_match(&w.t) && RE_WORDCH.is_match(&w.t) && w.conf >= 75.0);
+    if r.p.alt.is_some() && ok { r.p.alt = None; }
+}
+static RE_WORDCH: LazyLock<Regex> = LazyLock::new(|| re(r"^[\p{L}\p{N}.,:;'’()-]+$"));
+pub struct Sub { pub p: Prop, pub text: String, pub pre: String }
+pub fn sub_p(p: &Prop, text: &str) -> Option<Sub> {
+    let w = p.words.as_ref()?; if w.len() < 3 || nch(text) <= 28 { return None; }
+    let ok = |x: &PPal| x.conf >= 80.0; let mut i = 0; while i < w.len() && !ok(&w[i]) { i += 1; }
+    let mut sub: Vec<&PPal> = Vec::new(); let mut n = 0;
+    let mut j = i; while j < w.len() && ok(&w[j]) { sub.push(&w[j]); n += nch(&w[j].t) + 1; if n >= 18 { break; } j += 1; }
+    if sub.len() < 2 || n < 10 { return None; }
+    let st = sub.iter().map(|x| x.t.as_str()).collect::<Vec<_>>().join(" "); let a = sub[0].a; let b = sub[sub.len() - 1].b; let du = (a + b) / 2.0 - p.w / 2.0; let (c, sn) = (p.ang.cos(), p.ang.sin());
+    let pre = w[..i].iter().map(|x| x.t.as_str()).collect::<Vec<_>>().join(" ") + if i > 0 { " " } else { "" };
+    Some(Sub { p: Prop { cx: p.cx + c * du, cy: p.cy + sn * du, w: b - a, words: None, gaps: vec![], narrow: vec![], alt: None, ..p.clone() }, text: st, pre })
+}
+fn sub_place(r: &Fila, s: &Sub, fs: &Fuente) -> Fuente {
+    let adv = if !s.pre.is_empty() { fs.fam.cara(fs.wt).map(|k| k.ancho(&s.pre, fs.size, 0.0)).unwrap_or(0.0) + fs.sp * nch(&s.pre) as f64 } else { 0.0 };
+    let (c, sn) = (r.p.ang.cos(), r.p.ang.sin());
+    Fuente { text: r.text.clone(), x: fs.x - c * adv, y: fs.y - sn * adv, wsc: None, part: Some(s.text.clone()), ..fs.clone() }
+}
+fn is_cur_sym(c: char) -> bool { matches!(c, '€' | '$' | '£' | '%') }
+/// docTakeText: el cambio de texto de la medida se acepta en palabras dudosas y en espacios junto a cifras y símbolos.
+fn take_text(r: &mut Fila) {
+    let Some(f) = r.f.as_mut() else { return }; if f.text == r.text { return; }
+    let a: Vec<char> = r.text.chars().collect(); let b: Vec<char> = f.text.chars().collect(); let w = r.p.words.clone().unwrap_or_default();
+    let mut i = 0; while i < a.len() && i < b.len() && a[i] == b[i] { i += 1; }
+    let (mut ja, mut jb) = (a.len(), b.len()); while ja > i && jb > i && a[ja - 1] == b[jb - 1] { ja -= 1; jb -= 1; }
+    let mid_a: String = a[i..ja].iter().collect(); let mid_b: String = b[i..jb].iter().collect();
+    let dg = |c: Option<&char>| c.map_or(false, |c| c.is_ascii_digit());
+    let prev = if i > 0 { a.get(i - 1) } else { None };
+    let digit_space = mid_a.trim().is_empty() && mid_b.trim().is_empty() && ((dg(prev) && a.get(ja).map_or(false, |&c| is_cur_sym(c))) || (prev.map_or(false, |&c| matches!(c, '€' | '$' | '£')) && dg(a.get(ja))));
+    let word_at = |k: usize| -> Option<usize> { let mut n = 0; for q in 0..w.len() { let e = n + nch(&w[q].t); if k <= e { return Some(q); } n = e + 1; } None };
+    let mut touched: Vec<usize> = Vec::new(); let lo = i.saturating_sub(1); let hi = i.max(ja);
+    for k in lo..=hi { if let Some(q) = word_at(k) { if !touched.contains(&q) { touched.push(q); } } }
+    let sure = touched.iter().any(|&q| w[q].conf >= 85.0);
+    if digit_space || !sure || w.is_empty() { r.text = f.text.clone(); return; }
+    r.kept_read = Some(f.text.clone()); f.text = r.text.clone();
+}
+fn fit_ref(src: &Img, r: &mut Fila, todas: &[Fam]) -> (Option<Fuente>, bool) {
+    keep_first(r);
+    if let Some(s) = sub_p(&r.p, &r.text) { (fit(src, &s.p, &s.text, &OpcFit::default(), todas), true) }
+    else { let t = r.text.clone(); (fit_best(src, &mut r.p, &t, todas, None, None), false) }
+}
+fn fit_row(src: &Img, r: &mut Fila, pool: &[Fam], sg: Option<f64>, rf: f64, todas: &[Fam]) -> (Option<Fuente>, Option<Fuente>) {
+    let s = if !pool.is_empty() { sub_p(&r.p, &r.text) } else { None }; let mut f: Option<Fuente> = None; let mut fs: Option<Fuente> = None;
+    if let Some(s) = &s { fs = fit(src, &s.p, &s.text, &OpcFit { fams: Some(pool), verify: Some(false), sigma_px: sg, ..Default::default() }, todas);
+        if let Some(q) = &fs { let fl: Vec<Fam> = pool.iter().filter(|x| x.f.nombre == q.fam.nombre).cloned().collect(); f = fit(src, &r.p, &r.text, &OpcFit { fams: Some(&fl), sigma_px: sg, ..Default::default() }, todas); } }
+    if let (Some(s), Some(q)) = (&s, &fs) { if f.as_ref().map_or(true, |x| x.sc < q.sc - 0.1) { f = Some(sub_place(r, s, q)); } }
+    if f.is_none() && !pool.is_empty() { f = fit(src, &r.p, &r.text, &OpcFit { fams: Some(pool), sigma_px: sg, ..Default::default() }, todas); }
+    let scq = fs.as_ref().map(|x| x.sc).or(f.as_ref().map(|x| x.sc)).unwrap_or(0.0);
+    if f.is_none() || scq < 0.35f64.min(0.6 * rf) { keep_first(r); let t = r.text.clone(); let f2 = fit_best(src, &mut r.p, &t, todas, None, None);
+        if let Some(f2) = f2 { if f.as_ref().map_or(true, |x| f2.sc > x.sc + 0.03) { f = Some(f2); } } }
+    (f, fs)
+}
+fn rgb_of(h: &str) -> [f64; 3] { [1, 3, 5].map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f64) }
+fn cdist(p: [f64; 3], q: [f64; 3]) -> f64 { (p[0] - q[0]).abs().max((p[1] - q[1]).abs()).max((p[2] - q[2]).abs()) }
+fn sc_of(r: &Fila) -> f64 { r.fs.as_ref().map(|x| x.sc).unwrap_or_else(|| r.f.as_ref().unwrap().sc) }
+fn rel(r: &Fila) -> f64 { let s = sc_of(r); s * s * 24f64.min(nch(&r.text) as f64) }
+/// docStyleVote: cada estilo (tamaño y color) con una familia.
+fn style_vote(src: &Img, rows: &mut [Fila], fams: &[Fam], sg: Option<f64>, todas: &[Fam]) {
+    let ok: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.as_ref().map_or(false, |f| !DOC_SCRIPT.is_match(&f.fam.nombre))).collect();
+    let mut par: Vec<usize> = (0..ok.len()).collect();
+    fn find(par: &mut Vec<usize>, i: usize) -> usize { if par[i] == i { i } else { let r = find(par, par[i]); par[i] = r; r } }
+    for i in 0..ok.len() { for j in i + 1..ok.len() { let (a, b) = (rows[ok[i]].f.as_ref().unwrap(), rows[ok[j]].f.as_ref().unwrap());
+        if (a.size / b.size - 1.0).abs() < 0.08 && cdist(rgb_of(&a.fill), rgb_of(&b.fill)) < 70.0 { let fi = find(&mut par, i); let fj = find(&mut par, j); par[fi] = fj; } } }
+    let mut orden: Vec<usize> = Vec::new(); let mut g: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+    for (i, &ri) in ok.iter().enumerate() { let r = find(&mut par, i); g.entry(r).or_insert_with(|| { orden.push(r); vec![] }).push(ri); }
+    for r0 in orden { let gr = &g[&r0]; if gr.len() < 3 { continue; }
+        let mut tot: Vec<(String, f64)> = Vec::new(); let mut all = 0.0;
+        for &ri in gr { let fam = rows[ri].f.as_ref().unwrap().fam.nombre.clone(); let v = rel(&rows[ri]); if let Some(e) = tot.iter_mut().find(|e| e.0 == fam) { e.1 += v; } else { tot.push((fam, v)); } all += v; }
+        let mut srt = tot.clone(); srt.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap()); let (fam, w) = srt[0].clone();
+        if w < 0.4 * all { continue; }
+        let fl: Vec<Fam> = fams.iter().filter(|f| f.f.nombre == fam).cloned().collect(); if fl.is_empty() { continue; }
+        for &ri in gr { let r = &mut rows[ri]; if r.f.as_ref().unwrap().fam.nombre == fam { continue; }
+            let o = OpcFit { fams: Some(&fl), verify: Some(false), sigma_px: sg, ..Default::default() };
+            let mut f2: Option<Fuente> = None; let mut sc_s: Option<f64> = None;
+            if let Some(s) = sub_p(&r.p, &r.text) { if let Some(fs) = fit(src, &s.p, &s.text, &o, todas) { let fl2 = fit(src, &r.p, &r.text, &o, todas);
+                f2 = Some(match fl2 { Some(x) if x.sc >= fs.sc - 0.1 => x, _ => sub_place(r, &s, &fs) }); sc_s = Some(fs.sc); } }
+            else { f2 = fit(src, &r.p, &r.text, &o, todas); }
+            let mine = sc_of(r); let theirs = f2.as_ref().map(|x| sc_s.unwrap_or(x.sc)).unwrap_or(0.0);
+            if let Some(mut x) = f2 { if theirs >= 0.75 * mine { x.cand = r.f.as_ref().unwrap().cand.clone(); x.text = r.text.clone(); r.f = Some(x); } }
+        } }
+}
+/// ocrHarmonize: una línea pasa a la familia que más pesa en el resto, si estaba entre sus candidatas casi empatadas.
+fn harmonize(src: &Img, rows: &mut [Fila], todas: &[Fam]) {
+    let ok: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.as_ref().map_or(false, |f| !f.cand.is_empty())).collect();
+    let wt = |r: &Fila| { let f = r.f.as_ref().unwrap(); f.size * (nch(&r.text).max(1) as f64) * 0.2f64.max(f.sc) };
+    for &ri in &ok {
+        let (best_v, fam_r) = { let f = rows[ri].f.as_ref().unwrap(); (f.cand[0].2, f.fam.nombre.clone()) };
+        let mut tot: std::collections::HashMap<String, f64> = Default::default();
+        for &qi in &ok { if qi != ri { *tot.entry(rows[qi].f.as_ref().unwrap().fam.nombre.clone()).or_insert(0.0) += wt(&rows[qi]); } }
+        let mine = *tot.get(&fam_r).unwrap_or(&0.0); let wr = wt(&rows[ri]);
+        let mut pick: Option<(String, f64)> = None;
+        for c in &rows[ri].f.as_ref().unwrap().cand { if c.0 == fam_r || c.2 < best_v - 0.03 { continue; } let w = *tot.get(&c.0).unwrap_or(&0.0); if w > mine.max(wr) && pick.as_ref().map_or(true, |p| w > p.1) { pick = Some((c.0.clone(), w)); } }
+        let Some((pf, _)) = pick else { continue };
+        let fl: Vec<Fam> = todas.iter().filter(|f| f.f.nombre == pf).cloned().collect();
+        let t = rows[ri].f.as_ref().unwrap().text.clone();
+        if let Some(mut f2) = fit(src, &rows[ri].p, &t, &OpcFit { fams: Some(&fl), verify: Some(false), ..Default::default() }, todas) { f2.cand = rows[ri].f.as_ref().unwrap().cand.clone(); rows[ri].f = Some(f2); }
+    }
+}
+/// docWeightCheck: el grosor de las líneas que encajan claramente peor, y el grosor votado de cada estilo.
+fn weight_check(src: &Img, rows: &mut [Fila], d: &mut DocLog, todas: &[Fam]) {
+    let sg = d.sigma_px;
+    let ok: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.as_ref().map_or(false, |f| !DOC_SCRIPT.is_match(&f.fam.nombre))).collect();
+    let medv = med(&ok.iter().map(|&i| sc_of(&rows[i])).collect::<Vec<_>>());
+    let low: Vec<usize> = ok.iter().copied().filter(|&i| sc_of(&rows[i]) < 0.75 * medv).collect();
+    for ri in low { let r = &mut rows[ri]; let famn = r.f.as_ref().unwrap().fam.nombre.clone();
+        let Some(f) = todas.iter().find(|q| q.f.nombre == famn) else { continue }; let fl = vec![f.clone()];
+        let s = if r.fs.is_some() { sub_p(&r.p, &r.text) } else { None };
+        let (pp, text) = match &s { Some(s) => (s.p.clone(), s.text.clone()), None => (r.p.clone(), r.text.clone()) };
+        let cur_sc = sc_of(r); let cur_wt = r.fs.as_ref().or(r.f.as_ref()).unwrap().wt;
+        let best = fit(src, &pp, &text, &OpcFit { fams: Some(&fl), verify: Some(false), sigma_px: sg, ..Default::default() }, todas);
+        let mut l = format!("{} | {} {:.4}", r.text, cur_wt, cur_sc);
+        if let Some(mut b) = best { l += &format!(" → {} {:.4}", b.wt, b.sc); if b.sc > cur_sc + 0.05 { l += " ✓";
+            if let Some(s) = &s { r.f = Some(sub_place(r, s, &b)); r.fs = Some(b); } else { b.text = r.text.clone(); b.cand = r.f.as_ref().unwrap().cand.clone(); r.f = Some(b); } } }
+        d.wt_log.push(l);
+    }
+    // el grosor votado de cada estilo (familia, tamaño y color)
+    let mut by: Vec<Vec<usize>> = Vec::new();
+    for &ri in &ok { let f = rows[ri].f.as_ref().unwrap();
+        if let Some(g) = by.iter_mut().find(|g| { let f0 = rows[g[0]].f.as_ref().unwrap(); f0.fam.nombre == f.fam.nombre && (f0.size / f.size - 1.0).abs() < 0.08 && cdist(rgb_of(&f0.fill), rgb_of(&f.fill)) < 70.0 }) { g.push(ri); } else { by.push(vec![ri]); } }
+    for g in by { if g.len() < 3 { continue; }
+        let mut tot: Vec<(u16, f64)> = Vec::new(); let mut all = 0.0;
+        for &ri in &g { let w = rows[ri].f.as_ref().unwrap().wt; let v = rel(&rows[ri]); if let Some(e) = tot.iter_mut().find(|e| e.0 == w) { e.1 += v; } else { tot.push((w, v)); } all += v; }
+        let mut srt = tot.clone(); srt.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap()); let (wt, w) = srt[0]; if w < 0.5 * all { continue; }
+        let gm = med(&g.iter().map(|&i| sc_of(&rows[i])).collect::<Vec<_>>());
+        let famn = rows[g[0]].f.as_ref().unwrap().fam.nombre.clone();
+        let Some(f) = todas.iter().find(|q| q.f.nombre == famn) else { continue }; if !f.wts.contains(&wt) { continue; }
+        let fl = vec![Fam { wts: vec![wt], ..f.clone() }];
+        for &ri in &g { let r = &mut rows[ri]; let cur = sc_of(r); if r.f.as_ref().unwrap().wt == wt || cur >= 0.85 * gm { continue; }
+            let s = if r.fs.is_some() { sub_p(&r.p, &r.text) } else { None };
+            let (pp, text) = match &s { Some(s) => (s.p.clone(), s.text.clone()), None => (r.p.clone(), r.text.clone()) };
+            let f2 = fit(src, &pp, &text, &OpcFit { fams: Some(&fl), verify: Some(false), sigma_px: sg, ..Default::default() }, todas);
+            let mut l = format!("{} | {} {:.4} voto {}", r.text, r.f.as_ref().unwrap().wt, cur, wt);
+            if let Some(mut x) = f2 { l += &format!(" {:.4}", x.sc); if x.wt == wt && x.sc >= 0.9 * cur { l += " ✓";
+                if let Some(s) = &s { r.f = Some(sub_place(r, s, &x)); r.fs = Some(x); } else { x.text = r.text.clone(); x.cand = r.f.as_ref().unwrap().cand.clone(); r.f = Some(x); } } }
+            d.wt_log.push(l);
+        } }
+}
+
+// ---- dudas de la lectura que decide la tinta (docInkFix)
+static RE_DO1: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Z]{2}[O0-9]{2}$"));
+static RE_4D: LazyLock<Regex> = LazyLock::new(|| re(r"(?-u:\b)[0-9]{4}(?-u:\b)"));
+static RE_DASH: LazyLock<Regex> = LazyLock::new(|| re(r"\S - \S"));
+static RE_SYMS: LazyLock<Regex> = LazyLock::new(|| re(r"^[€$£%]|[0-9][€$£%]$|^[€$£][0-9]|[0-9] [€$£%]$|^[€$£] [0-9]"));
+static RE_DIGRUN: LazyLock<Regex> = LazyLock::new(|| re(r"[0-9()\-–+]{5,}"));
+static RE_TOK: LazyLock<Regex> = LazyLock::new(|| re(r"^[+(]?[0-9()\-–+]{4,}$"));
+static RE_DIGS: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9\s\-–]+$"));
+static RE_END: LazyLock<Regex> = LazyLock::new(|| re(r"[0-9] ?[€$£%]$"));
+static RE_START: LazyLock<Regex> = LazyLock::new(|| re(r"^[€$£] ?[0-9]"));
+static RE_END_SP: LazyLock<Regex> = LazyLock::new(|| re(r"[0-9] [€$£%]$"));
+static RE_START_SP: LazyLock<Regex> = LazyLock::new(|| re(r"^[€$£] [0-9]"));
+fn ndig(s: &str) -> usize { s.chars().filter(|c| c.is_ascii_digit()).count() }
+pub fn digit_o(t: &str) -> String {
+    t.split(' ').map(|w| {
+        if RE_DO1.is_match(w) && cs_from(w, 2).contains('O') && RE_4D.is_match(t) { return cs(w, 0, 2) + &cs_from(w, 2).replace('O', "0"); }
+        if ndig(w) >= 2 && w.contains('O') && !w.replace('O', "").chars().any(|c| c.is_alphabetic()) { return w.replace('O', "0"); }
+        w.to_string() }).collect::<Vec<_>>().join(" ")
+}
+struct Col { x0: f64, x1: f64, y0: f64, y1: f64 }
+fn ink_cols(src: &Img, p: &Prop) -> Option<(Vec<Col>, f64)> {
+    let k = 1f64.max(4f64.min(40.0 / p.h.max(1.0))); let cr = crop(src, p, 0.3, k, 0.15); let (w, h) = (cr.w, cr.h); let d = &cr.cv.rgba;
+    let y: Vec<f64> = (0..w * h).map(|i| 0.299 * d[i * 4] as f64 + 0.587 * d[i * 4 + 1] as f64 + 0.114 * d[i * 4 + 2] as f64).collect();
+    let mut edge = Vec::new(); for x in 0..w { edge.push(y[x]); edge.push(y[(h - 1) * w + x]); } edge.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let paper = edge[edge.len() >> 1]; let mut ys = y.clone(); ys.sort_by(|a, b| a.partial_cmp(b).unwrap()); let ink = ys[(0.02 * ys.len() as f64).floor() as usize];
+    if (paper - ink).abs() < 40.0 { return None; }
+    let thr = (paper + ink) / 2.0; let dark = |v: f64| if paper > ink { v < thr } else { v > thr };
+    let mut cl: Vec<[usize; 4]> = Vec::new(); let mut cur = false;
+    for x in 0..w { let (mut y0, mut y1) = (-1i64, -1i64); for yy in 0..h { if dark(y[yy * w + x]) { if y0 < 0 { y0 = yy as i64; } y1 = yy as i64; } }
+        if y0 >= 0 { if !cur { cl.push([x, x + 1, y0 as usize, y1 as usize]); cur = true; } else { let c = cl.last_mut().unwrap(); c[1] = x + 1; c[2] = c[2].min(y0 as usize); c[3] = c[3].max(y1 as usize); } } else { cur = false; } }
+    Some((cl.iter().map(|c| Col { x0: c[0] as f64 / k, x1: c[1] as f64 / k, y0: c[2] as f64 / k, y1: (c[3] + 1) as f64 / k }).collect(), p.h))
+}
+struct Gl { adv: f64, l: f64, r: f64, w: f64 }
+fn glyph(f: &Fuente, ch: &str) -> Gl {
+    let q = 1f64.max(200.0 / f.size.max(1.0)); let Some(cara) = f.fam.cara(f.wt) else { return Gl { adv: 0.0, l: 0.0, r: 0.0, w: 0.0 } };
+    let adv = cara.ancho(ch, f.size * q, 0.0); let b = cara.trazo(ch, f.size * q, 0.0, 0.0, 0.0).compute_tight_bounds();
+    let (l, r) = if b.is_empty() { (0.0, 0.0) } else { (b.left as f64, b.right as f64) };
+    Gl { adv: adv / q, l: l / q, r: r / q, w: (r - l) / q }
+}
+fn dash_fix(t: &str) -> String { let c: Vec<char> = t.chars().collect(); let mut o = c.clone(); let mut i = 1;
+    while i + 3 < c.len() + 0 { if c[i] == ' ' && c[i + 1] == '-' && c[i + 2] == ' ' && !c[i - 1].is_whitespace() && !c[i + 3].is_whitespace() { o[i + 1] = '–'; i += 3; } else { i += 1; } } o.into_iter().collect() }
+fn find_chars(h: &[char], n: &[char], from: usize) -> Option<usize> { if n.is_empty() || h.len() < n.len() { return None; } (from..=h.len() - n.len()).find(|&i| h[i..i + n.len()] == *n) }
+pub struct Arreglo { pub text: String, pub kind: &'static str }
+fn ink_fix(src: &Img, p: &Prop, t: &str, f: &Fuente) -> Vec<Arreglo> {
+    let mut out = Vec::new();
+    let t0 = digit_o(t); if t0 != t { out.push(Arreglo { text: t0, kind: "cifra" }); }
+    let i = if RE_DASH.is_match(t) || RE_SYMS.is_match(t) || RE_DIGRUN.is_match(t) { ink_cols(src, p) } else { None };
+    let Some((cl, ih)) = i else { return out }; if cl.is_empty() { return out; }
+    let sp = f.sp;
+    if RE_DASH.is_match(t) {
+        let flat: Vec<usize> = (0..cl.len()).filter(|&i| i > 0 && i < cl.len() - 1 && (cl[i].y1 - cl[i].y0) < 0.22 * ih && (cl[i].x1 - cl[i].x0) > 0.15 * ih).collect();
+        let nd = t.matches(" - ").count();
+        if flat.len() == nd {
+            let tall: Vec<&Col> = (0..cl.len()).filter(|i| !flat.contains(i)).map(|i| &cl[i]).collect(); let digs: Vec<char> = t.chars().filter(|c| c.is_ascii_digit()).collect();
+            let kq = if tall.len() == digs.len() && digs.len() >= 2 && RE_DIGS.is_match(t) { med(&tall.iter().enumerate().map(|(i, c)| (c.x1 - c.x0) / 0.5f64.max(glyph(f, &digs[i].to_string()).w)).collect::<Vec<_>>()) } else { 1.0 };
+            let wh = kq * glyph(f, "-").w; let we = kq * glyph(f, "–").w; let wi = med(&flat.iter().map(|&i| cl[i].x1 - cl[i].x0).collect::<Vec<_>>());
+            if (wi - we).abs() < 0.75 * (wi - wh).abs() && we - wh > 0.15 * wh { out.push(Arreglo { text: dash_fix(t), kind: "raya" }); }
+        }
+    }
+    { let ws = p.words.clone().unwrap_or_default(); let pad = 0.3 * p.h; let tc: Vec<char> = t.chars().collect(); let mut pos = 0;
+      for w in &ws {
+        let tok: Vec<char> = w.t.chars().collect(); let Some(at) = find_chars(&tc, &tok, pos) else { continue }; pos = at + tok.len();
+        if !RE_TOK.is_match(&w.t) || ndig(&w.t) < 5 { continue; }
+        let mine: Vec<&Col> = cl.iter().filter(|c| c.x0 + c.x1 > 2.0 * (w.a + pad - 0.25 * p.h) && c.x0 + c.x1 < 2.0 * (w.b + pad + 0.25 * p.h)).collect();
+        if mine.len() != tok.len() { continue; }
+        let dig = |c: char| c.is_ascii_digit(); let dj: Vec<usize> = (0..tok.len()).filter(|&j| dig(tok[j])).collect();
+        let kq = med(&dj.iter().map(|&j| (mine[j].x1 - mine[j].x0) / 0.5f64.max(glyph(f, &tok[j].to_string()).w)).collect::<Vec<_>>());
+        let inner: Vec<f64> = (1..tok.len()).filter(|&j| dig(tok[j - 1]) && dig(tok[j])).map(|j| mine[j].x0 - mine[j - 1].x1).collect();
+        let gin = if inner.len() >= 3 { Some(med(&inner)) } else { None };
+        let spw = (if kq > 0.4 && kq < 2.5 { kq } else { 1.0 }) * (glyph(f, " ").adv + sp);
+        let gap = |j: usize| { let a = glyph(f, &tok[j - 1].to_string()); let b = glyph(f, &tok[j].to_string()); let par = matches!(tok[j - 1], '(' | ')') || matches!(tok[j], '(' | ')');
+            (mine[j].x0 - mine[j - 1].x1, match gin { Some(g) if !par => g, _ => (a.adv - a.r) + sp + b.l }) };
+        let dash = |c: char| c == '-' || c == '–'; let mut ins: Vec<usize> = Vec::new();
+        let mut j = 1; while j < tok.len() {
+            if dash(tok[j]) && j + 1 < tok.len() { let (lg, lg0) = gap(j); let (rg, rg0) = gap(j + 1); let g = lg + rg; let g0 = lg0 + rg0; let g1 = g0 + 2.0 * spw;
+                if (g - g1).abs() + 0.25 * spw < (g - g0).abs() { ins.push(j); ins.push(j + 1); } j += 2; continue; }
+            let (g, g0) = gap(j); let g1 = g0 + spw; if (g - g1).abs() + 0.25 * spw < (g - g0).abs() { ins.push(j); } j += 1; }
+        if !ins.is_empty() { let mut nt = String::new(); for (j, &c) in tok.iter().enumerate() { if ins.contains(&j) { nt.push(' '); } nt.push(c); }
+            let s: String = tc[..at].iter().collect::<String>() + &nt + &tc[at + tok.len()..].iter().collect::<String>(); out.push(Arreglo { text: s, kind: "espacio_cifras" }); break; }
+      } }
+    let end = RE_END.is_match(t); let start = RE_START.is_match(t);
+    if (end || start) && cl.len() >= 2 {
+        let tc: Vec<char> = t.chars().collect();
+        let sym = if end { tc[tc.len() - 1] } else { tc[0] };
+        let dig = if end { let s = t.trim_end_matches(is_cur_sym); let s = s.strip_suffix(' ').unwrap_or(s); s.chars().last().unwrap_or('0') } else { let s = &t[sym.len_utf8()..]; s.trim_start_matches(' ').chars().next().unwrap_or('0') };
+        let g = if end { cl[cl.len() - 1].x0 - cl[cl.len() - 2].x1 } else { cl[1].x0 - cl[0].x1 };
+        let s = glyph(f, &sym.to_string()); let dd = glyph(f, &dig.to_string()); let spw = glyph(f, " ").adv;
+        let g0 = if end { (dd.adv - dd.r) + sp + s.l } else { (s.adv - s.r) + sp + dd.l }; let g1 = g0 + spw + sp;
+        let has = if end { RE_END_SP.is_match(t) } else { RE_START_SP.is_match(t) }; let want = (g - g1).abs() < (g - g0).abs();
+        let clear = ((g - g1).abs() - (g - g0).abs()).abs() > 0.25 * spw;
+        if clear && want != has {
+            let n = tc.len(); let nt: String = if end { if want { let mut v = tc.clone(); v.insert(n - 1, ' '); v.into_iter().collect() } else { let mut v = tc.clone(); v.remove(n - 2); v.into_iter().collect() } }
+                else if want { let mut v = tc.clone(); v.insert(1, ' '); v.into_iter().collect() } else { let mut v = tc.clone(); v.remove(1); v.into_iter().collect() };
+            out.push(Arreglo { text: nt, kind: "espacio" });
+        }
+    }
+    out
+}
+/// docVariantPass: cada duda que decide la tinta, con la letra medida otra vez con el texto nuevo.
+fn variant_pass(src: &Img, rows: &mut [Fila], d: &mut DocLog, todas: &[Fam]) {
+    let sg = d.sigma_px;
+    for ri in 0..rows.len() {
+        if rows[ri].f.is_none() { continue; }
+        let from = rows[ri].text.clone(); let mut why: Vec<&'static str> = Vec::new(); let mut t = from.clone(); let mut f = rows[ri].f.clone().unwrap(); let mut logged = false;
+        for _ in 0..4 {
+            let fx = ink_fix(src, &rows[ri].p, &t, &f); let Some(a) = fx.into_iter().next() else { break }; if a.text == t { break; }
+            why.push(a.kind); t = a.text; logged = true;
+            if rows[ri].fs.is_some() || a.kind == "cifra" { continue; }
+            let mut set = vec![f.fam.nombre.clone()];
+            for (qi, q) in rows.iter().enumerate() { if qi == ri { continue; } if let Some(qf) = &q.f { if !DOC_SCRIPT.is_match(&qf.fam.nombre) && (qf.size / rows[ri].f.as_ref().unwrap().size - 1.0).abs() < 0.1 && !set.contains(&qf.fam.nombre) { set.push(qf.fam.nombre.clone()); } } }
+            let fl: Vec<Fam> = todas.iter().filter(|x| set.contains(&x.f.nombre)).cloned().collect();
+            let f2 = if fl.is_empty() { None } else { fit(src, &rows[ri].p, &t, &OpcFit { verify: Some(false), fams: Some(&fl), nfam: Some(fl.len()), sigma_px: sg, ..Default::default() }, todas) };
+            match f2 { Some(mut x) if x.sc >= f.sc - 0.02 => { x.text = t.clone(); x.cand = f.cand.clone(); f = x; } _ => { f.text = t.clone(); } }
+        }
+        if !logged { continue; }
+        d.var_log.push(format!("{} → {} ({})", from, t, why.join(",")));
+        if t != from { let r = &mut rows[ri]; r.read_text = Some(r.read_text.clone().unwrap_or(from)); r.text = t.clone(); f.text = t; r.f = Some(f); r.variant = Some(why.join(",")); }
+    }
+}
+/// docFit: la fuente de cada línea del documento.
+pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
+    use rayon::prelude::*;
+    let mut cands: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].p.conf >= 80.0 && nch(&rows[i].text) >= 5 && RE_L2.is_match(&rows[i].text)).collect();
+    cands.sort_by(|&a, &b| rows[b].p.h.partial_cmp(&rows[a].p.h).unwrap());
+    let mut refs: Vec<usize> = Vec::new();
+    for &i in &cands { if refs.len() < 6 && !refs.iter().any(|&q| (rows[q].p.h / rows[i].p.h).ln().abs() < 0.12) { refs.push(i); } }
+    let mut c2 = cands.clone(); c2.sort_by(|&a, &b| { let va = rows[a].p.h * 24f64.min(nch(&rows[a].text) as f64); let vb = rows[b].p.h * 24f64.min(nch(&rows[b].text) as f64); vb.partial_cmp(&va).unwrap() });
+    for i in c2 { if refs.len() < 8 && !refs.contains(&i) { refs.push(i); } }
+    // las de referencia, en paralelo (cada una por separado; se suman en su orden)
+    let res: Vec<(usize, Prop, Option<Fuente>, bool)> = refs.par_iter().map(|&i| { let mut r = Fila { p: rows[i].p.clone(), i, f: None, fs: None, text: rows[i].text.clone(), read_text: None, variant: None, kept_read: None };
+        let (f, s) = fit_ref(src, &mut r, todas); (i, r.p, f, s) }).collect();
+    let mut pool: Vec<(String, f64)> = Vec::new(); let mut ref_sc = Vec::new(); let mut ref_sg: Vec<(f64, f64)> = Vec::new();
+    for (i, p, f, s) in res { rows[i].p = p;
+        if !s { rows[i].f = f.clone(); take_text(&mut rows[i]); }
+        if let Some(f) = &f { for c in f.cand.iter().take(3) { if let Some(e) = pool.iter_mut().find(|e| e.0 == c.0) { e.1 += c.2; } else { pool.push((c.0.clone(), c.2)); } } ref_sc.push(f.sc); ref_sg.push((f.sc, f.sg_px)); } }
+    { let top = ref_sg.iter().map(|x| x.0).fold(0.0, f64::max); let good: Vec<f64> = ref_sg.iter().filter(|x| x.0 >= 0.8 * top && x.1.is_finite()).map(|x| x.1).collect();
+      d.sigma_px = if good.is_empty() { None } else { Some((med(&good) * 1e4).round() / 1e4) }; }
+    let sg = d.sigma_px;
+    let fpool: Vec<Fam> = todas.iter().filter(|f| pool.iter().any(|e| e.0 == f.f.nombre) || DOC_SCRIPT.is_match(&f.f.nombre)).cloned().collect();
+    let rf = med(&ref_sc);
+    let todo: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.is_none()).collect();
+    let res: Vec<(usize, Prop, Option<Fuente>, Option<Fuente>)> = todo.par_iter().map(|&i| { let mut r = Fila { p: rows[i].p.clone(), i, f: None, fs: None, text: rows[i].text.clone(), read_text: None, variant: None, kept_read: None };
+        let (f, fs) = fit_row(src, &mut r, &fpool, sg, rf, todas); (i, r.p, f, fs) }).collect();
+    for (i, p, f, fs) in res { rows[i].p = p; rows[i].f = f; rows[i].fs = fs; take_text(&mut rows[i]); }
+    style_vote(src, rows, if fpool.is_empty() { todas } else { &fpool }, sg, todas);
+    harmonize(src, rows, todas);
+    weight_check(src, rows, d, todas);
+    variant_pass(src, rows, d, todas);
+}

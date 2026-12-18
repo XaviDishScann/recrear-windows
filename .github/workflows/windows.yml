@@ -86,8 +86,10 @@ jobs:
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/fuentes/LICENCIA-Inter.txt entrega/
+          # las herramientas de línea de órdenes van aparte: en Windows «recrear.exe» y «Recrear.exe» son el mismo archivo
+          New-Item -ItemType Directory -Force entrega/herramientas | Out-Null
           foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {
-            Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/ -ErrorAction SilentlyContinue
+            Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/herramientas/ -ErrorAction SilentlyContinue
           }
           if (Test-Path entrega/Recrear.exe) {
             Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt -DestinationPath entrega/Recrear-portable.zip
