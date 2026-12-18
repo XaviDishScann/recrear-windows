@@ -72,13 +72,16 @@ fn main() {
         // línea afinada al subpíxel (lo que hace doc_fit sin RECREAR_SIN_AFINAR)
         let mut filas_af = filas.clone();
         { use rayon::prelude::*; filas_af.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() {
-            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir(&src, f, &fams) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
+            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir(&src, f, &fams) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; }
+                if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, f) { f.fill = col; } } }
         } }); }
         let rows_af = entradas(&filas_af);
-        for (var, rows) in [("base", &rows), ("af", &rows_af)] {
+        // «afx»: lo mismo que «af» con «Precisión máxima» (la capa «Corrección exacta» encima de la recreación: 0 px distintos)
+        let pe = { let mut pe = recrear_nucleo::precision::Escena::de(&r); recrear_nucleo::precision::solo_exacta(&mut pe, &im.rgba); pe };
+        for (var, rows) in [("base", &rows), ("af", &rows_af), ("afx", &rows_af)] {
         let od = od.join(var); std::fs::create_dir_all(&od).unwrap();
         let an = recrear_texto::analisis::analizar(&rows, r.w as f64, r.h as f64);
-            let nuevo = || { let mut sc = EscenaDoc::de(&r); ed::materializar(&mut sc, &an, &cat); sc.orig = Some(std::sync::Arc::new(recrear_texto::fondo::Orig::de_rgba(im.w, im.h, &im.rgba))); sc };
+            let nuevo = || { let mut sc = EscenaDoc::de(&r); if var == "afx" { sc.poner_exacta(&pe); } ed::materializar(&mut sc, &an, &cat); sc.orig = Some(std::sync::Arc::new(recrear_texto::fondo::Orig::de_rgba(im.w, im.h, &im.rgba))); sc };
             let mut sc = nuevo();
             let (w, h, png0) = ed::pintar(&sc, &cat, 1.0); guardar_png(&od.join("recreacion.png"), w, h, &png0);
             let cajas: Vec<Value> = sc.cajas.iter().filter(|e| e.is_doc && !e.del).map(|e| json!({"uid": e.uid, "text": e.plain(), "font": e.font, "wt": e.wt, "it": e.it, "size": e.size,

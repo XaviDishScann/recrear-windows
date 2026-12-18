@@ -380,17 +380,6 @@ pub fn solo_letras(sc: &EscenaDoc, geos: &[Geo], piezas: &[usize]) -> Vec<usize>
     for m in &ms { for y in 0..m.h { for x in 0..m.w { let j = (m.y0 - y0) as usize * ww + y * ww + (m.x0 - x0) as usize + x; if m.huella[y * m.w + x] != 0 { hu[j] = 1; } if m.grueso[y * m.w + x] != 0 { gr[j] = 1; } } } }
     let cand: Vec<usize> = piezas.iter().copied().filter(|&k| { let b = sc.piezas[k].bb; b[0] < x1 as f64 && b[0] + b[2] > x0 as f64 && b[1] < y1 as f64 && b[1] + b[3] > y0 as f64 }).collect();
     if cand.is_empty() { return vec![]; }
-    // el lienzo abarca las piezas enteras: una pieza que sigue fuera de la línea (otra línea, el fondo) cuenta todo lo suyo,
-    // así no se esconde entera por lo poco que pinta dentro (al editar una línea no se toca la de al lado)
-    let (hx0, hy0) = (x0, y0); let (hw, hh0) = (ww, hh);
-    let (mut x0, mut y0, mut x1, mut y1) = (x0, y0, x1, y1);
-    for &k in &cand { let b = sc.piezas[k].bb; x0 = x0.min(b[0].floor() as i64); y0 = y0.min(b[1].floor() as i64); x1 = x1.max((b[0] + b[2]).ceil() as i64); y1 = y1.max((b[1] + b[3]).ceil() as i64); }
-    let (ww, hh) = ((x1 - x0) as usize, (y1 - y0) as usize);
-    let (ww, hh, x0, y0, x1, y1) = if ww * hh > 16_000_000 { (hw, hh0, hx0, hy0, hx0 + hw as i64, hy0 + hh0 as i64) } else { (ww, hh, x0, y0, x1, y1) };
-    let _ = (x1, y1);
-    { let mut h2 = vec![0u8; ww * hh]; let mut g2 = vec![0u8; ww * hh];
-      for y in 0..hh0 { for x in 0..hw { let (xx, yy) = (hx0 - x0 + x as i64, hy0 - y0 + y as i64); if xx < 0 || yy < 0 || xx >= ww as i64 || yy >= hh as i64 { continue; } let j = yy as usize * ww + xx as usize; h2[j] = hu[y * hw + x]; g2[j] = gr[y * hw + x]; } }
-      hu = h2; gr = g2; }
     // cada pieza con un color propio (un número), en su orden de pintado; luego se cuenta lo suyo
     use skia_safe::{surfaces, AlphaType, ColorType, ImageInfo};
     let mut s = surfaces::raster_n32_premul((ww as i32, hh as i32)).expect("lienzo"); let cv = s.canvas(); cv.clear(skia_safe::Color::BLACK); cv.translate((-x0 as f32, -y0 as f32));
@@ -425,7 +414,9 @@ pub fn hueco_letra(sc: &EscenaDoc, g: &Geo) -> Option<Box<dyn Fn(&[[f64; 2]]) ->
 
 // ------------------------------------------------------------------------------------------------ una línea
 /// Lo que prepara fondoLineaPrepPasos para reconstruir una línea.
-pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8> }
+pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8>,
+    /// lo que se ve sin las letras viejas y sin la corrección exacta (Vv de la web): lo que queda al quitar la corrección del hueco
+    vsin: Vec<u8> }
 fn bb_de(sc: &EscenaDoc, k: usize) -> [f64; 4] { sc.piezas[k].bb }
 pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nlin: usize) -> Option<Prep> {
     let p = g.p; let size = tam(&p, g.size); let pad = 1.5f64.max(0.15 * size);
@@ -480,6 +471,8 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     let de_caja = |k: usize| { let e = &sc.piezas[k]; e.doc_cover.as_deref() == Some(uid) || e.fondo.as_deref() == Some(uid) };
     let fuera = |k: usize| gone.contains(&k) || de_caja(k);
     let vw = pintar_zona(sc, x0, y0, w, h, &fuera, None);
+    let hay_exacta = sc.piezas.iter().any(|e| e.exacta && !e.del);
+    let vsin = if hay_exacta { let f2 = |k: usize| fuera(k) || sc.piezas[k].exacta; pintar_zona(sc, x0, y0, w, h, &f2, None) } else { vw.clone() };
     let bw = pintar_zona(sc, x0, y0, w, h, &de_caja, Some(gone));
     // las demás líneas no sirven de modelo ni se restauran; tampoco el fondo grueso del color del texto de esta
     let (mut vetado, mut modelo) = (vec![0u8; n], vec![0u8; n]);
@@ -513,7 +506,9 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
         let en_zona = |x: f64, y: f64| { let u = c * (x - p[0]) - s * (y - p[1]); let v = s * (x - p[0]) + c * (y - p[1]); u.abs() <= wz && v.abs() <= hz };
         let suya = match &ms { Some(ms) => { let mut t = vec![0u8; n]; for y in 0..ms.h { for x in 0..ms.w { if ms.huella[y * ms.w + x] == 0 { continue; } let (xx, yy) = (ms.x0 + x as i64 - x0, ms.y0 + y as i64 - y0); if xx >= 0 && yy >= 0 && xx < w as i64 && yy < h as i64 { t[yy as usize * w + xx as usize] = 1; } } }
             let d = dt(&t, w, h, true); d.iter().map(|&v| (v <= 4.0) as u8).collect::<Vec<u8>>() } None => vec![0u8; n] };
-        for i in 0..n { if hueco[i] != 0 && suya[i] == 0 && !en_zona(x0 as f64 + (i % w) as f64 + 0.5, y0 as f64 + (i / w) as f64 + 0.5) { hueco[i] = 0; } }
+        // fuera de la zona solo sigue siendo hueco lo que pintaban las piezas escondidas (si volviera, la letra vieja volvería)
+        if std::env::var_os("RECREAR_SIN_ZONA").is_none() { for i in 0..n { let k = 4 * i; let cambia = bw[k] != vw[k] || bw[k + 1] != vw[k + 1] || bw[k + 2] != vw[k + 2];
+            if hueco[i] != 0 && suya[i] == 0 && !cambia && !en_zona(x0 as f64 + (i % w) as f64 + 0.5, y0 as f64 + (i / w) as f64 + 0.5) { hueco[i] = 0; } } }
         nh = hueco.iter().filter(|&&v| v != 0).count();
         if nh == 0 { return None; }
     }
@@ -521,7 +516,7 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     let mut kk = vw.clone(); let mut vuelve = vec![0u8; n];
     for i in 0..n { if hueco[i] != 0 || propia[i] != 0 { continue; } let k = 4 * i; if bw[k] == vw[k] && bw[k + 1] == vw[k + 1] && bw[k + 2] == vw[k + 2] { continue; } vuelve[i] = 1; kk[k..k + 3].copy_from_slice(&bw[k..k + 3]); }
     let aparte = modelo.clone(); for i in 0..n { if vetado[i] != 0 { modelo[i] = 1; } }
-    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte })
+    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte, vsin })
 }
 /// fondoLisoGrano: el hueco continuado desde el borde y, si alrededor hay grano, con su misma fuerza
 fn liso_grano(c: &Prep, k: &[u8], hueco: &[u8]) -> Vec<f32> {
@@ -589,7 +584,7 @@ pub fn linea_fin(c: &Prep, t: &[f32]) -> Vec<(u32, Vec<i32>)> {
         if l > 0 && a[l - 2] == y && a[l - 3] + a[l - 1] == x { a[l - 1] += 1; } else { a.extend([x, y, 1]); } };
     for y in 0..c.h { for x in 0..c.w {
         let i = y * c.w + x; let k = 4 * i; let (xx, yy) = ((c.x0 + x as i64) as i32, (c.y0 + y as i64) as i32);
-        if c.hueco[i] != 0 { let [r, g, b] = pal[out[i] as usize]; if c.vv[k] != r || c.vv[k + 1] != g || c.vv[k + 2] != b { pon(xx, yy, r, g, b); } }
+        if c.hueco[i] != 0 { let [r, g, b] = pal[out[i] as usize]; if c.vsin[k] != r || c.vsin[k + 1] != g || c.vsin[k + 2] != b { pon(xx, yy, r, g, b); } }
         else if c.vuelve[i] != 0 { pon(xx, yy, c.b[k], c.b[k + 1], c.b[k + 2]); }
     } }
     let _ = (c.x1, c.y1);
@@ -607,22 +602,44 @@ pub fn al_dia(sc: &mut EscenaDoc) -> Hecho {
     let t0 = Instant::now(); let mut hecho = Hecho::default();
     let cola = std::mem::take(&mut sc.pend);
     for (uid, gone) in cola {
-        let Some(ci) = sc.caja(&uid) else { continue; }; if sc.cajas[ci].doc_clean { continue; }
+        // también una caja borrada: lo de detrás de sus letras se reconstruye (la web lo deja sin rehacer; con «Precisión
+        // máxima» quedaría la corrección exacta de las letras viejas a la vista)
+        let Some(ci) = sc.cajas.iter().position(|x| x.uid == uid) else { continue; }; if sc.cajas[ci].doc_clean { continue; }
         let g: HashSet<usize> = gone.iter().copied().collect();
         let capa = gone.first().and_then(|&k| sc.piezas[k].doc_layer).unwrap_or(CAPA_REC);
         let geos = sc.cajas[ci].doc_geo.clone();
         let mut pares = vec![];
-        for (n, geo) in geos.iter().enumerate() { if let Some(c) = linea_prep(sc, geo, &g, &uid, n) { let t = linea_relleno(&c); hecho.lineas += 1; hecho.hueco += c.nh; pares.push(linea_fin(&c, &t)); } }
+        for (n, geo) in geos.iter().enumerate() { if let Some(c) = linea_prep(sc, geo, &g, &uid, n) { let t = linea_relleno(&c); hecho.lineas += 1; hecho.hueco += c.nh; pares.push(linea_fin(&c, &t)); quitar_exacta(sc, &c); } }
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().unwrap_or(0);
         let mut mid = sc.piezas.iter().map(|x| num(&x.id)).chain(sc.cajas.iter().map(|x| num(&x.id))).max().unwrap_or(0);
         let mut mz = sc.piezas.iter().map(|x| x.z).chain(sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);
         for runs in pares { for (col, r) in runs { for ch in r.chunks(3 * PM_TRAMOS) {
             mid += 1; mz += 1.0; sc.n_fondo += 1; let rr = ch.to_vec(); let bb = pix_box(&rr);
             sc.piezas.push(Pieza { id: format!("e{mid}"), uid: format!("u{}", crate::editable::fnv(&format!("fondo|{uid}|{}", sc.n_fondo))), z: mz, fill: hex([(col >> 16) as u8, (col >> 8) as u8, col as u8]),
-                paths: vec![], bb, layer: capa, doc_of: None, del: false, runs: Some(rr), fondo: Some(uid.clone()), doc_cover: Some(uid.clone()), doc_layer: None, by: "ocr" });
+                paths: vec![], bb, layer: capa, doc_of: None, del: false, runs: Some(rr), fondo: Some(uid.clone()), doc_cover: Some(uid.clone()), doc_layer: None, by: "ocr", exacta: false });
             hecho.piezas += 1;
         } } }
     }
     let _ = CAPA_OCULTA;
     hecho.ms = t0.elapsed().as_secs_f64() * 1000.0; hecho
+}
+
+/// Con «Precisión máxima»: fuera la corrección exacta del hueco (eran las letras viejas, píxel a píxel), como fondoLineaFin.
+fn quitar_exacta(sc: &mut EscenaDoc, c: &Prep) {
+    let (x0, y0, x1, y1, w) = (c.x0 as i32, c.y0 as i32, c.x1 as i32, c.y1 as i32, c.w);
+    for e in sc.piezas.iter_mut() {
+        if !e.exacta || e.del { continue; } let Some(r) = e.runs.as_ref() else { continue };
+        let mut out: Vec<i32> = Vec::with_capacity(r.len()); let mut toco = false;
+        for t in r.chunks_exact(3) {
+            let (rx, ry, rl) = (t[0], t[1], t[2]);
+            if ry < y0 || ry >= y1 || rx + rl <= x0 || rx >= x1 { out.extend([rx, ry, rl]); continue; }
+            let mut s0 = -1i32;
+            for xx in rx..rx + rl {
+                let en = xx >= x0 && xx < x1 && c.hueco[(ry - y0) as usize * w + (xx - x0) as usize] != 0;
+                if en { toco = true; if s0 >= 0 { out.extend([s0, ry, xx - s0]); s0 = -1; } } else if s0 < 0 { s0 = xx; }
+            }
+            if s0 >= 0 { out.extend([s0, ry, rx + rl - s0]); }
+        }
+        if toco { if out.is_empty() { e.del = true; } else { let b = pix_box(&out); e.bb = b; } e.runs = Some(out); }
+    }
 }

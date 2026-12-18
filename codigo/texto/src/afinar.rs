@@ -95,11 +95,13 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let mut ink = vec![0f32; w * h];
     for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
         ink[yy * w + xx] = ((((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0)) as f32; } }
-    // la caja de la tinta (con giro: en el marco de la línea se mide igual, el giro es pequeño)
-    let (mut ix0, mut iy0, mut ix1, mut iy1) = (usize::MAX, usize::MAX, 0usize, 0usize);
-    for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { ix0 = ix0.min(xx); ix1 = ix1.max(xx + 1); iy0 = iy0.min(yy); iy1 = iy1.max(yy + 1); } } }
-    if ix0 == usize::MAX || ix1 <= ix0 + 2 || iy1 <= iy0 + 2 { return vec![]; }
-    let (wi, hi) = ((ix1 - ix0) as f64, (iy1 - iy0) as f64);
+    // la caja de la tinta en el marco de la línea (sin su giro): u a lo largo, v hacia abajo
+    let (mut u0, mut v0, mut u1, mut v1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let (px, py) = (xx as f64 + dx, yy as f64 + dy); let (u, v) = (c * px + s * py, -s * px + c * py);
+        u0 = u0.min(u); u1 = u1.max(u); v0 = v0.min(v); v1 = v1.max(v); } } } }
+    if u0 == f64::MAX || u1 <= u0 + 2.0 || v1 <= v0 + 2.0 { return vec![]; }
+    let (wi, hi) = (u1 - u0, v1 - v0);
     let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
     // las caras, en paralelo (cada hilo con su lienzo)
     let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
@@ -113,10 +115,11 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz < 8.0 * size) { return None; }
         let sp = if n > 1 { (wi - b.width() as f64 * sz / 100.0) / (n - 1) as f64 } else { 0.0 };
         if sp.abs() > 0.5 * sz { return None; }
-        let mut pth = cara.trazo(text, sz, sp, 0.0, 0.0);
-        if f.ang != 0.0 { let mut m = Matrix::new_identity(); m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); pth = pth.with_transform(&m); }
-        let bb = pth.bounds(); let (tx, ty) = (ix0 as f64 - bb.left as f64, iy0 as f64 - bb.top as f64);
-        let mut m = Matrix::new_identity(); m.pre_translate((tx as f32, ty as f32));
+        let pth = cara.trazo(text, sz, sp, 0.0, 0.0);
+        // su esquina sobre la de la tinta en el marco de la línea, y luego el giro de la línea
+        let bb = pth.bounds(); let (du, dv) = (u0 - bb.left as f64, v0 - bb.top as f64);
+        let mut m = Matrix::new_identity(); if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); } m.pre_translate((du as f32, dv as f32));
+        let (tx, ty) = (c * du - s * dv, s * du + c * dv);
         let a = tin.pintar(&pth.with_transform(&m));
         let (mut e, mut sa) = (0f64, 0f64); for i in 0..ink.len() { let al = a[i] as f64 / 255.0; let d = ink[i] as f64 - al; e += d * d; sa += al; }
         Some((fm.clone(), *wt, *it, sz, sp, x0 as f64 + tx, y0 as f64 + ty, e / (suma_ink + sa).max(1.0)))
@@ -167,4 +170,42 @@ pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let ib = (0..res.len()).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()).unwrap();
     let pick = match i0 { Some(i0) if res[ib].3.err > 0.97 * res[i0].3.err => i0, _ => ib };
     Some(res.swap_remove(pick))
+}
+
+/// El color del texto medido dentro de sus letras (nativo): con la línea ya afinada se dibuja su opacidad exacta y se
+/// toma la mediana del Original en los píxeles que quedan del todo dentro de una letra (opacidad plena en él y en sus
+/// cuatro vecinos). Así no entra el borde suavizado ni se extrapola. None si hay menos de 12 píxeles así (letra fina o
+/// muy pequeña): entonces se queda el color de la lectura.
+pub fn color_dentro(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, x: f64, y: f64, ang: f64) -> Option<String> {
+    if text.trim().is_empty() || size < 4.0 { return None; }
+    let w0 = cara.ancho(text, size, sp); let (c, s) = (ang.cos(), ang.sin());
+    let pts: Vec<(f64, f64)> = [(-0.4 * size, -1.2 * size), (w0 + 0.4 * size, -1.2 * size), (-0.4 * size, 0.5 * size), (w0 + 0.4 * size, 0.5 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
+    let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
+    let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
+    if x1 <= x0 + 2 || y1 <= y0 + 2 { return None; }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut tin = Tinta::nueva(w, h);
+    let mut m = Matrix::new_identity(); m.pre_translate(((x - x0 as f64) as f32, (y - y0 as f64) as f32)); if ang != 0.0 { m.pre_rotate((ang * 180.0 / std::f64::consts::PI) as f32, None); }
+    let a = tin.pintar(&cara.trazo(text, size, sp, 0.0, 0.0).with_transform(&m)).to_vec();
+    let mut ch: [Vec<u8>; 3] = [vec![], vec![], vec![]];
+    for yy in 1..h.saturating_sub(1) { for xx in 1..w.saturating_sub(1) {
+        let i = yy * w + xx; if a[i] < 255 || a[i - 1] < 255 || a[i + 1] < 255 || a[i - w] < 255 || a[i + w] < 255 { continue; }
+        let j = ((y0 + yy) * src.w + x0 + xx) * 4; for q in 0..3 { ch[q].push(src.rgba[j + q]); }
+    } }
+    if ch[0].len() < 12 { return None; }
+    let med = |v: &mut Vec<u8>| { v.sort_unstable(); v[v.len() / 2] };
+    let (r, g, b) = (med(&mut ch[0]), med(&mut ch[1]), med(&mut ch[2]));
+    // dentro de las letras el color tiene que ser parejo (si no, la línea no cae sobre su tinta)
+    let iqr = ch.iter().map(|v| v[3 * v.len() / 4] as i32 - v[v.len() / 4] as i32).max().unwrap_or(0);
+    if iqr > 40 { return None; }
+    Some(format!("#{r:02X}{g:02X}{b:02X}"))
+}
+
+/// color_dentro, aceptado solo si sigue siendo el color del texto: al menos al 60 % de la distancia al fondo del color leído.
+pub fn color_texto(src: &Img, cara: &Cara, f: &crate::ocr::Fuente) -> Option<String> {
+    let c = color_dentro(src, cara, &f.text, f.size, f.sp, f.x, f.y, f.ang)?;
+    let (n, o, b) = (rgb(&c), rgb(&f.fill), rgb(&f.bg));
+    let d = |a: [f64; 3], z: [f64; 3]| ((a[0] - z[0]).powi(2) + (a[1] - z[1]).powi(2) + (a[2] - z[2]).powi(2)).sqrt();
+    if d(n, b) < 0.6 * d(o, b) { return None; }
+    Some(c)
 }

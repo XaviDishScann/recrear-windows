@@ -200,7 +200,9 @@ pub const CAPA_OCULTA: u8 = 0; pub const CAPA_REC: u8 = 1; pub const CAPA_TEXTOS
 #[derive(Clone, Debug)]
 pub struct Pieza { pub id: String, pub uid: String, pub z: f64, pub fill: String, pub paths: Vec<Vec<Node>>, pub bb: [f64; 4], pub layer: u8, pub doc_of: Option<String>, pub del: bool,
     /// p19: una pieza del fondo reconstruido, en tramos de píxeles (x, y, largo), de qué caja es y la capa que tenía antes de esconderse
-    pub runs: Option<Vec<i32>>, pub fondo: Option<String>, pub doc_cover: Option<String>, pub doc_layer: Option<u8>, pub by: &'static str }
+    pub runs: Option<Vec<i32>>, pub fondo: Option<String>, pub doc_cover: Option<String>, pub doc_layer: Option<u8>, pub by: &'static str,
+    /// de la capa «Corrección exacta» («Precisión máxima»): tramos con el color exacto del Original, encima de la recreación
+    pub exacta: bool }
 #[derive(Clone, Debug)]
 pub struct InstDoc { pub uid: String, pub start: usize, pub end: usize, pub case: &'static str, pub label: Option<String>, pub inside: bool, pub template: bool }
 #[derive(Clone, Debug)]
@@ -231,9 +233,24 @@ impl EscenaDoc {
             let bb = recrear_nucleo::escena::vp_box(&paths);
             let base = format!("u{}", fnv(&format!("vpath|{}|{}|", bb.iter().map(|v| (jsm::round(v * 100.0) as i64).to_string()).collect::<Vec<_>>().join("|"), fill)));
             let mut u = base.clone(); let mut k = 2; while seen.contains(&u) { u = format!("{base}-{k}"); k += 1; } seen.insert(u.clone());
-            piezas.push(Pieza { id: format!("e{}", i + 1), uid: u, z: i as f64, fill, paths, bb, layer: CAPA_REC, doc_of: None, del: false, runs: None, fondo: None, doc_cover: None, doc_layer: None, by: "vec" });
+            piezas.push(Pieza { id: format!("e{}", i + 1), uid: u, z: i as f64, fill, paths, bb, layer: CAPA_REC, doc_of: None, del: false, runs: None, fondo: None, doc_cover: None, doc_layer: None, by: "vec", exacta: false });
         }
         EscenaDoc { w: r.w as f64, h: r.h as f64, background: r.background.clone(), piezas, cajas: vec![], doc: None, orig: None, masc: Default::default(), pend: vec![], n_fondo: 0 }
+    }
+    /// «Precisión máxima» (pmExacta): las piezas con sus nodos afinados y, encima, la capa «Corrección exacta» de la escena
+    /// de precisión (`pe`, hecha desde la misma recreación). Las piezas se casan por su número (e1, e2…).
+    pub fn poner_exacta(&mut self, pe: &recrear_nucleo::precision::Escena) {
+        let por_id: HashMap<String, usize> = self.piezas.iter().enumerate().map(|(i, e)| (e.id.clone(), i)).collect();
+        for q in &pe.piezas { if let Some(&i) = por_id.get(&format!("e{}", q.id)) { self.piezas[i].paths = q.paths.clone(); self.piezas[i].bb = recrear_nucleo::escena::vp_box(&q.paths); } }
+        let mut mz = self.piezas.iter().map(|x| x.z).fold(0.0, f64::max);
+        for (k, (c, runs)) in pe.exacta.iter().enumerate() {
+            let rr: Vec<i32> = runs.iter().map(|&v| v as i32).collect(); if rr.is_empty() { continue; }
+            let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+            for t in rr.chunks_exact(3) { x0 = x0.min(t[0]); x1 = x1.max(t[0] + t[2]); y0 = y0.min(t[1]); y1 = y1.max(t[1] + 1); }
+            mz += 1.0;
+            self.piezas.push(Pieza { id: format!("x{}", k + 1), uid: format!("u{}", fnv(&format!("exacta|{k}"))), z: mz, fill: format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), paths: vec![],
+                bb: [x0 as f64, y0 as f64, (x1 - x0) as f64, (y1 - y0) as f64], layer: CAPA_REC, doc_of: None, del: false, runs: Some(rr), fondo: None, doc_cover: None, doc_layer: None, by: "exacta", exacta: true });
+        }
     }
     pub fn caja(&self, uid: &str) -> Option<usize> { self.cajas.iter().position(|x| x.uid == uid && !x.del) }
     fn add(&mut self, mut e: Caja, cat: &Catalogo) -> usize {
