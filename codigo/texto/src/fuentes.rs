@@ -178,7 +178,9 @@ impl Cara {
 /// Una familia del catálogo: sus grosores y dónde están sus archivos.
 pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
     /// las cursivas (los -italic.woff2 del paquete), por grosor
-    pub pesos_it: Vec<u16>, archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras_it: HashMap<u16, OnceLock<Option<Arc<Cara>>>> }
+    pub pesos_it: Vec<u16>, archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras_it: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
+    /// los bytes de una familia de una sola cara (la incrustada de un PDF o una fuente del usuario), para incrustarla al exportar
+    crudos: Option<Vec<u8>> }
 
 impl Familia {
     /// Una familia de una sola cara, de los bytes de la fuente (TrueType u OpenType): la fuente incrustada de un PDF
@@ -189,7 +191,7 @@ impl Familia {
         let (mut caras, mut caras_it) = (HashMap::new(), HashMap::new());
         if it { caras_it.insert(wt, cell); } else { caras.insert(wt, cell); }
         Some(Familia { nombre: nombre.to_string(), pesos: if it { vec![] } else { vec![wt] }, src: 'u', cat: String::new(), licencia: String::new(), archivos: HashMap::new(), caras,
-            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it })
+            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it, crudos: Some(bytes.to_vec()) })
     }
     /// La cara más cercana a ese grosor y estilo: la cursiva si se pide y la hay; si no, la normal; y una familia solo cursiva, la suya.
     pub fn cara_cerca(&self, wt: u16, it: bool) -> Option<Arc<Cara>> {
@@ -198,6 +200,17 @@ impl Familia {
         cerca(&self.pesos, false).or_else(|| cerca(&self.pesos_it, true))
     }
     pub fn cara(&self, wt: u16) -> Option<Arc<Cara>> { self.cara_estilo(wt, false) }
+    /// Los archivos de la cara más cercana a ese grosor y estilo, tal cual (woff2, ttf u otf), con el rango de Unicode que
+    /// cubre cada uno (vacío: todo): para incrustarlos en un SVG con @font-face. Devuelve también el grosor y el estilo usados.
+    pub fn archivos_cara(&self, wt: u16, it: bool) -> Option<(u16, bool, Vec<(Vec<u8>, &'static str)>)> {
+        if let Some(b) = &self.crudos { let (w, i) = if !self.pesos.is_empty() { (self.pesos[0], false) } else { (self.pesos_it[0], true) }; return Some((w, i, vec![(b.clone(), "")])); }
+        let usar_it = it && !self.archivos_it.is_empty();
+        let arch = if usar_it { &self.archivos_it } else { &self.archivos };
+        let mut ws: Vec<u16> = arch.keys().copied().collect(); ws.sort_by_key(|w| ((*w as i32 - wt as i32).abs(), *w));
+        let w = *ws.first()?;
+        let v: Vec<(Vec<u8>, &'static str)> = arch.get(&w)?.iter().filter_map(|(f, s)| std::fs::read(f).ok().map(|b| (b, if *s == "latin" { LATIN } else { LATIN_EXT }))).collect();
+        Some((w, usar_it, v))
+    }
     /// Los bytes (TrueType u OpenType, ya sin comprimir) del trozo latino de la cara más cercana: para dibujar con ella un
     /// PDF que pide una fuente estándar sin incrustarla (Helvetica → Arimo…). La cursiva si se pide y la hay.
     pub fn sfnt_latin(&self, wt: u16, it: bool) -> Option<Vec<u8>> {
@@ -251,7 +264,7 @@ impl Catalogo {
             let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect();
             let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
             let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
-            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it }));
+            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None }));
         }
         Catalogo { familias }
     }

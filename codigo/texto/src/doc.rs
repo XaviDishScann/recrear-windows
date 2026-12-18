@@ -550,4 +550,10 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     harmonize(src, rows, todas);
     weight_check(src, rows, d, todas);
     variant_pass(src, rows, d, todas);
+    // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro)
+    if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
+        rows.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() { if let Some(c) = f.fam.cara(f.wt) {
+            if let Some(a) = crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.x, f.y, f.ang, &f.fill, &f.bg) { if a.ganancia > 0.0 { f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
+        } } });
+    }
 }

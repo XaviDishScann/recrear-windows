@@ -14,3 +14,5 @@ pub mod pdf_doc;
 pub mod informe;
 pub mod medida;
 pub mod motor;
+pub mod afinar;
+pub mod svg_editable;

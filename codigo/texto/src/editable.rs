@@ -549,6 +549,11 @@ fn fit_box(e: &mut Caja, cat: &Catalogo, th: f64) -> Ajuste {
 pub fn touch(sc: &mut EscenaDoc, i: usize) -> bool {
     if !sc.cajas[i].doc_clean { return false; }
     if sc.cajas[i].sig() == sc.cajas[i].doc_sig { return false; }
+    touch_ya(sc, i)
+}
+/// La caja limpia pasa a ser texto aunque no haya cambiado (exportar todo el texto como editable)
+pub fn touch_ya(sc: &mut EscenaDoc, i: usize) -> bool {
+    if !sc.cajas[i].doc_clean { return false; }
     sc.cajas[i].doc_clean = false;
     let uid = sc.cajas[i].uid.clone();
     let cand: Vec<usize> = (0..sc.piezas.len()).filter(|&k| sc.piezas[k].doc_of.as_deref() == Some(&uid) && !sc.piezas[k].del && sc.piezas[k].layer != CAPA_OCULTA).collect();

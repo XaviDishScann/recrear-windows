@@ -15,6 +15,9 @@ regex = "1.13"
 # PDF en Rust puro: la página dibujada y su capa de texto exacta, sin navegador
 hayro = "0.10.0"
 hayro-font = "0.6.0"
+base64 = "0.22"
+# SVG: dibujar un SVG (abrir archivos SVG y comprobar lo que se exporta)
+resvg = "0.51"
 
 # Tesseract 5 nativo. En Windows se compila de su código (5.5) y queda dentro del .exe; en Linux, para desarrollar, el del sistema.
 [target.'cfg(windows)'.dependencies]
