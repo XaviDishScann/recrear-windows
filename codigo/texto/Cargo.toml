@@ -12,6 +12,9 @@ serde_json = "1.0.157"
 harfrust = "0.16"
 wuff = "0.2"
 regex = "1.13"
+# PDF en Rust puro: la página dibujada y su capa de texto exacta, sin navegador
+hayro = "0.10.0"
+hayro-font = "0.6.0"
 
 # Tesseract 5 nativo. En Windows se compila de su código (5.5) y queda dentro del .exe; en Linux, para desarrollar, el del sistema.
 [target.'cfg(windows)'.dependencies]

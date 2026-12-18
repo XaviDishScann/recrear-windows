@@ -24,7 +24,7 @@ fn entrada(r: &Value) -> Entrada {
     Entrada { text: r["text"].as_str().unwrap().into(), fam: r["fam"].as_str().unwrap().into(), wt: r["wt"].as_u64().unwrap() as u16,
         size: r["size"].as_f64().unwrap(), sp: r["sp"].as_f64().unwrap(), x: r["x"].as_f64().unwrap(), y: r["y"].as_f64().unwrap(), ang: r["ang"].as_f64().unwrap(), fill: r["fill"].as_str().unwrap().into(),
         conf: r["conf"].as_f64().unwrap(), sc: r["sc"].as_f64().unwrap(), w: r["w"].as_f64().unwrap(),
-        p: r["p"].as_array().map(|a| [0, 1, 2, 3, 4].map(|k| a[k].as_f64().unwrap_or(0.0))).unwrap_or([0.0; 5]), bg: r["bg"].as_str().unwrap_or("#FFFFFF").into() }
+        p: r["p"].as_array().map(|a| [0, 1, 2, 3, 4].map(|k| a[k].as_f64().unwrap_or(0.0))).unwrap_or([0.0; 5]), bg: r["bg"].as_str().unwrap_or("#FFFFFF").into(), it: r["it"].as_bool().unwrap_or(false) }
 }
 /// la lectura del documento (docDetect + docFit), como la deja sonda_detect con FIT=1
 fn leer(src: &recrear_texto::lienzo::Img, lector: &mut recrear_texto::tess::Lector, fams: &[recrear_texto::tipografia::Fam]) -> Value {

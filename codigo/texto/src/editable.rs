@@ -77,12 +77,9 @@ impl Caja {
 fn is_id(t: &Giro) -> bool { t.dx == 0.0 && t.dy == 0.0 && t.rot == 0.0 }
 
 /// Las fuentes de las cajas: la cara de la familia con su grosor (o el más cercano que tenga).
-pub fn cara_de(cat: &Catalogo, font: &str, wt: u16) -> Option<Arc<Cara>> {
-    let f = cat.familia(font)?;
-    if let Some(c) = f.cara(wt) { return Some(c); }
-    let mut p = f.pesos.clone(); p.sort_by_key(|w| (*w as i32 - wt as i32).abs());
-    p.into_iter().find_map(|w| f.cara(w))
-}
+pub fn cara_de(cat: &Catalogo, font: &str, wt: u16) -> Option<Arc<Cara>> { cara_de_it(cat, font, wt, false) }
+/// La cara con su estilo: la cursiva si la caja es cursiva y la familia la tiene (con el grosor más cercano); si no, la normal.
+pub fn cara_de_it(cat: &Catalogo, font: &str, wt: u16, it: bool) -> Option<Arc<Cara>> { cat.familia(font)?.cara_cerca(wt, it) }
 
 #[derive(Clone, Copy, Debug)]
 struct Ch { c: char, seg: usize, i: usize }
@@ -95,7 +92,7 @@ pub struct Maq { pub lines: Vec<Lin>, pub n: usize, pub k: f64, pub broke: bool,
 
 struct Medidor { cara: Option<Arc<Cara>>, asc: f64, desc: f64 }
 impl Medidor {
-    fn de(cat: &Catalogo, e: &Caja) -> Medidor { let cara = cara_de(cat, &e.font, e.wt); let (asc, desc) = cara.as_ref().map(|c| c.lineas()).unwrap_or((0.8, 0.2)); Medidor { cara, asc, desc } }
+    fn de(cat: &Catalogo, e: &Caja) -> Medidor { let cara = cara_de_it(cat, &e.font, e.wt, e.it); let (asc, desc) = cara.as_ref().map(|c| c.lineas()).unwrap_or((0.8, 0.2)); Medidor { cara, asc, desc } }
     /// tbW: measureText(t).width a ese tamaño (sin espaciado)
     fn w(&self, t: &str, size: f64) -> f64 { match &self.cara { Some(c) => c.ancho(t, size, 0.0), None => 0.5 * size * nch(t) as f64 } }
 }
@@ -254,6 +251,7 @@ impl EscenaDoc {
 /// ocrBox: la caja que reproduce la línea medida
 pub fn ocr_box(f: &crate::analisis::Entrada, text: &str, size: f64, sp: f64, anchor: &'static str, cat: &Catalogo) -> Caja {
     let mut e = Caja::nueva(tf(f.x, 3), tf(f.y, 3), &f.fam, f.wt, tf(size, 3), &f.fill, tf(sp / size * 1000.0, 2), text);
+    e.it = f.it;
     if anchor != "left" {
         let aw = maquetar(&e, cat).lines[0].aw; let k = if anchor == "right" { 1.0 } else { 0.5 };
         e.anchor = anchor; e.x = tf(f.x + f.ang.cos() * aw * k, 3); e.y = tf(f.y + f.ang.sin() * aw * k, 3);
@@ -801,7 +799,7 @@ pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>)
     els.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap()));
     for (_, _, i, caja) in els {
         if !caja { pieza(cv, &sc.piezas[i], None); } else {
-            let e = &sc.cajas[i]; let Some(cara) = cara_de(cat, &e.font, e.wt) else { continue; }; let l = maquetar(e, cat);
+            let e = &sc.cajas[i]; let Some(cara) = cara_de_it(cat, &e.font, e.wt, e.it) else { continue; }; let l = maquetar(e, cat);
             cv.save();
             if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
                 cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
@@ -821,7 +819,7 @@ pub fn pintar_textos(sc: &EscenaDoc, cat: &Catalogo) -> Vec<u8> {
     let mut s = surfaces::raster_n32_premul((w, h)).expect("lienzo"); let cv = s.canvas(); cv.clear(skia_safe::Color::TRANSPARENT);
     let mut els: Vec<&Caja> = sc.cajas.iter().filter(|e| !e.del && !e.doc_clean).collect(); els.sort_by(|a, b| a.z.partial_cmp(&b.z).unwrap());
     for e in els {
-        let Some(cara) = cara_de(cat, &e.font, e.wt) else { continue; }; let l = maquetar(e, cat);
+        let Some(cara) = cara_de_it(cat, &e.font, e.wt, e.it) else { continue; }; let l = maquetar(e, cat);
         cv.save();
         if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
             cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }

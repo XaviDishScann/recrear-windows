@@ -13,7 +13,9 @@ fn med0(v: &[f64], d: f64) -> f64 { let m = med(v); if m == 0.0 || !m.is_finite(
 #[derive(Clone, Debug, Default)]
 pub struct Entrada { pub text: String, pub fam: String, pub wt: u16, pub size: f64, pub sp: f64, pub x: f64, pub y: f64, pub ang: f64, pub fill: String, pub conf: f64, pub sc: f64, pub w: f64,
     /// la caja leída (R.P: centro, ancho, alto y giro) y el color del fondo que midió la fuente (R.F.bg)
-    pub p: [f64; 5], pub bg: String }
+    pub p: [f64; 5], pub bg: String,
+    /// cursiva (las líneas de un PDF con su fuente exacta; el OCR no la mide)
+    pub it: bool }
 
 #[derive(Clone, Debug)]
 pub struct Tramo { pub role: &'static str, pub a: usize, pub b: usize, pub value: String, pub label: Option<String>, pub conf: f64 }
