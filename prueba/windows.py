@@ -1,6 +1,7 @@
-"""Prueba real en Windows: recrea las 14 imágenes de la REGLA 0 y pasa «Precisión máxima» a tres.
-Cada SVG tiene que ser byte a byte el mismo que da la app web (REGLA 0) y que da Linux (precisión máxima)."""
+"""Prueba real en Windows: recrea las 14 imágenes de la app web en Chrome y pasa «Precisión máxima» a tres.
+Cada SVG tiene que ser byte a byte el mismo que da la app web (app web en Chrome) y que da Linux (precisión máxima)."""
 import hashlib, json, os, subprocess, sys, time, platform
+EXE = ".exe" if os.name == "nt" else ""
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1]
@@ -18,12 +19,15 @@ def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
 fallos, filas = [], []
-for prog, ref, extra in (("recrear", "regla0-sha256.txt", ""), ("recrear_pm", "precision-maxima-sha256.txt", ".pm")):
+# La segunda pasada fuerza las funciones matemáticas para CPU sin AVX2: tiene que dar los mismos bits.
+for prog, ref, extra, entorno in (("recrear", "app-web-sha256.txt", "", {}),
+                                  ("recrear", "app-web-sha256.txt", ".basica", {"RECREAR_CPU_BASICA": "1"}),
+                                  ("recrear_pm", "precision-maxima-sha256.txt", ".pm", {})):
     for svg, h in sorted(lista(ref).items()):
         img = os.path.join(AQUI, "imagenes", svg[:-4])
         out = os.path.join(SAL, svg[:-4] + extra + ".svg")
         t = time.time()
-        p = subprocess.run([os.path.join(BIN, prog + ".exe"), img, out], capture_output=True, text=True, timeout=3600)
+        p = subprocess.run([os.path.join(BIN, prog + EXE), img, out], capture_output=True, text=True, timeout=3600, env={**os.environ, **entorno})
         s = time.time() - t
         ok = p.returncode == 0 and os.path.exists(out) and sha(out) == h
         info = {}
@@ -33,9 +37,9 @@ for prog, ref, extra in (("recrear", "regla0-sha256.txt", ""), ("recrear_pm", "p
             pass
         if prog == "recrear_pm":
             ok = ok and info.get("nota_despues") == 100 and info.get("quedan") == 0 and info.get("quedan_svg") == 0
-        filas.append({"programa": prog, "imagen": svg[:-4], "igual": ok, "segundos": round(s, 2), "salida": p.returncode,
+        filas.append({"programa": prog + (" (cpu básica)" if entorno else ""), "imagen": svg[:-4], "igual": ok, "segundos": round(s, 2), "salida": p.returncode,
                       "nota": info.get("nota_txt", info.get("nota_despues")), "error": p.stderr[-400:]})
-        print(("OK   " if ok else "FALLO"), prog, svg[:-4], f"{s:.1f} s", flush=True)
+        print(("OK   " if ok else "FALLO"), prog + (" (cpu básica)" if entorno else ""), svg[:-4], f"{s:.1f} s", flush=True)
         if not ok:
             fallos.append(svg)
 
@@ -43,7 +47,7 @@ for prog, ref, extra in (("recrear", "regla0-sha256.txt", ""), ("recrear_pm", "p
 import re, zipfile
 zref = lista("zip-castillo-sha256.txt")
 zout = os.path.join(SAL, "openmoji_castillo-recreacion.zip")
-p = subprocess.run([os.path.join(BIN, "recrear_zip.exe"), os.path.join(AQUI, "imagenes", "openmoji_castillo.png"), zout], capture_output=True, text=True, timeout=600)
+p = subprocess.run([os.path.join(BIN, "recrear_zip" + EXE), os.path.join(AQUI, "imagenes", "openmoji_castillo.png"), zout], capture_output=True, text=True, timeout=600)
 zok = p.returncode == 0 and p.stdout.strip() == "openmoji_castillo-recreacion.zip"
 if zok:
     z = zipfile.ZipFile(zout)

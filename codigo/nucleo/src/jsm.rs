@@ -1,12 +1,39 @@
 //! Matemáticas con los mismos resultados que V8 (Chromium 156): redondeo correcto (CORE-MATH),
 //! Math.hypot con el algoritmo de V8 y Math.round / Number.toString / toFixed de JavaScript.
 
-#[inline] pub fn cbrt(x: f64) -> f64 { core_math::cbrt(x) }
-#[inline] pub fn exp(x: f64) -> f64 { core_math::exp(x) }
-#[inline] pub fn sin(x: f64) -> f64 { core_math::sin(x) }
-#[inline] pub fn cos(x: f64) -> f64 { core_math::cos(x) }
-#[inline] pub fn acos(x: f64) -> f64 { core_math::acos(x) }
-#[inline] pub fn atan2(y: f64, x: f64) -> f64 { core_math::atan2(y, x) }
+// CORE-MATH en C, compilado dos veces (build.rs). Se elige una vez, según la CPU:
+// AVX2+FMA si la hay, y si no la versión para cualquier x86-64. Los bits son los mismos.
+mod cm {
+    type F1 = unsafe extern "C" fn(f64) -> f64;
+    type F2 = unsafe extern "C" fn(f64, f64) -> f64;
+    unsafe extern "C" {
+        fn cr_cbrt_base(x: f64) -> f64; fn cr_exp_base(x: f64) -> f64; fn cr_sin_base(x: f64) -> f64;
+        fn cr_cos_base(x: f64) -> f64; fn cr_acos_base(x: f64) -> f64; fn cr_atan2_base(y: f64, x: f64) -> f64;
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe extern "C" {
+        fn cr_cbrt_v3(x: f64) -> f64; fn cr_exp_v3(x: f64) -> f64; fn cr_sin_v3(x: f64) -> f64;
+        fn cr_cos_v3(x: f64) -> f64; fn cr_acos_v3(x: f64) -> f64; fn cr_atan2_v3(y: f64, x: f64) -> f64;
+    }
+    pub struct T { pub cbrt: F1, pub exp: F1, pub sin: F1, pub cos: F1, pub acos: F1, pub atan2: F2, pub avanzada: bool }
+    fn elegir() -> T {
+        #[cfg(target_arch = "x86_64")]
+        if std::env::var_os("RECREAR_CPU_BASICA").is_none()
+            && std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            return T { cbrt: cr_cbrt_v3, exp: cr_exp_v3, sin: cr_sin_v3, cos: cr_cos_v3, acos: cr_acos_v3, atan2: cr_atan2_v3, avanzada: true };
+        }
+        T { cbrt: cr_cbrt_base, exp: cr_exp_base, sin: cr_sin_base, cos: cr_cos_base, acos: cr_acos_base, atan2: cr_atan2_base, avanzada: false }
+    }
+    pub static F: std::sync::LazyLock<T> = std::sync::LazyLock::new(elegir);
+}
+/// true si las funciones matemáticas usan la versión con AVX2+FMA de esta CPU.
+pub fn cpu_avanzada() -> bool { cm::F.avanzada }
+#[inline] pub fn cbrt(x: f64) -> f64 { unsafe { (cm::F.cbrt)(x) } }
+#[inline] pub fn exp(x: f64) -> f64 { unsafe { (cm::F.exp)(x) } }
+#[inline] pub fn sin(x: f64) -> f64 { unsafe { (cm::F.sin)(x) } }
+#[inline] pub fn cos(x: f64) -> f64 { unsafe { (cm::F.cos)(x) } }
+#[inline] pub fn acos(x: f64) -> f64 { unsafe { (cm::F.acos)(x) } }
+#[inline] pub fn atan2(y: f64, x: f64) -> f64 { unsafe { (cm::F.atan2)(y, x) } }
 #[inline] pub fn sqrt(x: f64) -> f64 { x.sqrt() }
 
 /// `x ** y` y Math.pow de JavaScript.

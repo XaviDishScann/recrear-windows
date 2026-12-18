@@ -27,28 +27,13 @@ jobs:
           workspaces: |
             codigo/nucleo -> target
             codigo/app -> target
-      - name: Diagnóstico de core-math con clang
-        continue-on-error: true
-        shell: pwsh
-        working-directory: codigo/nucleo
-        run: |
-          cargo fetch --locked
-          $d = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src" -Directory | ForEach-Object { Get-ChildItem $_.FullName -Directory -Filter "core-math-sys-*" } | Select-Object -First 1
-          $f = Join-Path $d.FullName "vendor\src\binary64\exp\exp.c"
-          $g = Join-Path $d.FullName "vendor\src\binary32\acos\acosf.c"
-          foreach ($x in @($f, $g)) {
-            Write-Host "=== clang-cl $x"
-            & clang-cl -nologo -MD -O2 --target=x86_64-pc-windows-msvc -c $x -Fo:NUL 2>&1 | Select-Object -First 25
-            Write-Host "=== clang $x"
-            & clang --target=x86_64-pc-windows-msvc -O2 -c $x -o NUL 2>&1 | Select-Object -First 25
-          }
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
         run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
-      - name: Prueba real (REGLA 0 y precisión máxima)
+      - name: Prueba real (14 imágenes como la app web, precisión máxima y .zip)
         run: python prueba/windows.py codigo/nucleo/target/release salida
       - name: Prueba de la ventana (pulsa los botones sin pantalla)
         continue-on-error: true
