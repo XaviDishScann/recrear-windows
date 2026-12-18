@@ -1,0 +1,23 @@
+[package]
+name = "recrear-texto"
+version = "0.1.0"
+edition = "2024"
+description = "Recrear: el texto editable (lector de textos, tipografía, documento y fondo), nativo"
+
+[dependencies]
+recrear-nucleo = { path = "../nucleo" }
+skia-safe = "0.159.0"
+rayon = "1"
+serde_json = "1.0.157"
+harfrust = "0.16"
+wuff = "0.2"
+regex = "1.13"
+
+# Tesseract 5 nativo. En Windows se compila de su código (5.5) y queda dentro del .exe; en Linux, para desarrollar, el del sistema.
+[target.'cfg(windows)'.dependencies]
+tesseract-rs = { version = "=0.6.1", default-features = false, features = ["build-tesseract"] }
+[target.'cfg(not(windows))'.dependencies]
+tesseract-rs = { version = "=0.6.1", default-features = false, features = ["use-system-tesseract"] }
+
+[profile.release]
+lto = "thin"

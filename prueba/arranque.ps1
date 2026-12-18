@@ -11,10 +11,13 @@ New-Item -ItemType Directory -Force $Salida | Out-Null
 function Autoprueba([string]$exe, [string]$img, [string]$dir, [string]$que) {
   New-Item -ItemType Directory -Force $dir | Out-Null
   $t = Get-Date
-  $p = Start-Process -FilePath $exe -ArgumentList "--autoprueba `"$img`" `"$dir`"" -Wait -PassThru
+  $p = Start-Process -FilePath $exe -ArgumentList "--autoprueba `"$img`" `"$dir`"" -Wait -PassThru -RedirectStandardOutput (Join-Path $dir "stdout.txt") -RedirectStandardError (Join-Path $dir "stderr.txt")
   $s = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
   $inf = Join-Path $dir "informe.json"
-  if (-not (Test-Path $inf)) { Write-Host "FALLO $que $(Split-Path -Leaf $img): sin informe (salida $($p.ExitCode))"; return $false }
+  if (-not (Test-Path $inf)) {
+    Write-Host ("FALLO {0} {1}: sin informe (salida {2}, 0x{3:X8})" -f $que, (Split-Path -Leaf $img), $p.ExitCode, $p.ExitCode)
+    foreach ($f in Get-ChildItem $dir) { Write-Host "  --- $($f.Name)"; Get-Content $f.FullName -TotalCount 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" } }
+    return $false }
   $j = Get-Content $inf -Raw | ConvertFrom-Json
   $ok = $j.ok -and $p.ExitCode -eq 0 -and (Test-Path (Join-Path $dir "ventana.png"))
   Write-Host ("{0} {1} {2}: salida {3}, motor {4}, distintos {5}/{6}/{7}, {8} s, GPU {9} {10}" -f ($(if ($ok) {"OK   "} else {"FALLO"})), $que, (Split-Path -Leaf $img), $p.ExitCode, $j.motor, $j.distintos, $j.quedan, $j.quedan_svg, $s, $j.gpu, $j.error)

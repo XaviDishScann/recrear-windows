@@ -119,6 +119,10 @@ fn main() -> eframe::Result {
     if args.get(1).map(|a| a == "--autoprueba").unwrap_or(false) && args.len() >= 4 {
         let salida = PathBuf::from(&args[3]);
         let _ = std::fs::create_dir_all(&salida);
+        // lo que pase antes de la ventana también queda escrito: el arranque y, si algo se rompe, el porqué
+        let _ = std::fs::write(salida.join("arranque.txt"), format!("arrancó {:?}\n", args));
+        let s3 = salida.clone();
+        std::panic::set_hook(Box::new(move |i| { let _ = std::fs::write(s3.join("informe.json"), format!("{{\"ok\":false,\"error\":{}}}\n", json(&format!("pánico: {i}")))); }));
         let mut app = App::default();
         app.inicial = Some(PathBuf::from(&args[2]));
         let s2 = salida.clone();

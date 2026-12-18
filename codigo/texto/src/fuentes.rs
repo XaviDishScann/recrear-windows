@@ -1,0 +1,196 @@
+//! Las fuentes: se cargan del archivo (woff2, ttf u otf), se componen con HarfRust (el HarfBuzz de Rust)
+//! y se dibujan con sus contornos exactos, sin pasar por el sistema (ni DirectWrite ni fontconfig), así que el
+//! mismo texto sale igual en cualquier PC.
+use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
+use harfrust::font::Font;
+use harfrust::{Buffer, Direction, Feature, GlyphId, ShapeOptions, ShaperFont};
+use skia_safe::{Path, PathBuilder};
+use std::collections::HashMap;
+use std::path::{Path as FsPath, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Los rangos de Unicode de los dos trozos de Google Fonts que se usan (los mismos que la app web).
+pub const LATIN: &str = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
+pub const LATIN_EXT: &str = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF";
+
+pub fn rangos(s: &str) -> Vec<(u32, u32)> {
+    s.split(',').filter_map(|t| {
+        let t = t.trim().trim_start_matches("U+").trim_start_matches("u+");
+        let mut it = t.split('-');
+        let a = u32::from_str_radix(it.next()?, 16).ok()?;
+        let b = it.next().map(|b| u32::from_str_radix(b, 16).ok()).unwrap_or(Some(a))?;
+        Some((a, b))
+    }).collect()
+}
+
+/// Un trozo de una fuente (por ejemplo el latino de Inter 700) con su rango.
+pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>> }
+
+/// Una orden de un contorno en unidades de la fuente (y hacia abajo); se guarda así para poder compartirla entre hilos.
+#[derive(Clone, Copy)]
+pub enum Orden { M(f32, f32), L(f32, f32), Q(f32, f32, f32, f32), C(f32, f32, f32, f32, f32, f32), Z }
+
+impl Trozo {
+    pub fn de_bytes(bytes: &[u8], rango: Vec<(u32, u32)>) -> Option<Trozo> {
+        let datos = if bytes.starts_with(b"wOF2") { wuff::decompress_woff2(bytes).ok()? } else if bytes.starts_with(b"wOFF") { wuff::decompress_woff1(bytes).ok()? } else { bytes.to_vec() };
+        let font = Font::new(datos, 0)?;
+        let upem = font.units_per_em() as f32;
+        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()) })
+    }
+    pub fn cubre(&self, c: u32) -> bool { self.rango.is_empty() || self.rango.iter().any(|&(a, b)| c >= a && c <= b) }
+    pub fn tiene(&self, c: u32) -> bool { self.font.charmap().map_unicode(c).is_some() }
+    pub fn upem(&self) -> f32 { self.upem }
+    /// El contorno de un glifo en unidades de la fuente, con la y hacia abajo.
+    pub fn contorno(&self, g: u32) -> Arc<Vec<Orden>> {
+        if let Some(p) = self.contornos.lock().unwrap().get(&g) { return p.clone(); }
+        let mut s = Sumidero { v: Vec::new() };
+        if let Some(o) = self.font.outline_glyphs().get(GlyphId::new(g)) { let _ = o.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut s); }
+        let p = Arc::new(s.v);
+        self.contornos.lock().unwrap().insert(g, p.clone());
+        p
+    }
+}
+
+struct Sumidero { v: Vec<Orden> }
+impl PathSink for Sumidero {
+    fn move_to(&mut self, x: f32, y: f32) { self.v.push(Orden::M(x, -y)); }
+    fn line_to(&mut self, x: f32, y: f32) { self.v.push(Orden::L(x, -y)); }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) { self.v.push(Orden::Q(cx, -cy, x, -y)); }
+    fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) { self.v.push(Orden::C(a, -b, c, -d, x, -y)); }
+    fn close(&mut self) { self.v.push(Orden::Z); }
+}
+
+/// Una cara: una familia en un grosor, hecha de trozos (como los @font-face con unicode-range de la web).
+pub struct Cara { pub fam: String, pub wt: u16, pub trozos: Vec<Trozo>, formas: Mutex<HashMap<(String, bool), Arc<Corrida>>> }
+
+/// Un glifo ya colocado, en unidades de la fuente salvo `ch`, que es el índice del carácter (para el espaciado).
+#[derive(Clone, Copy, Debug)]
+pub struct Glifo { pub trozo: u16, pub gid: u32, pub x: f32, pub y: f32, pub ch: u32 }
+
+/// El texto compuesto en una cara: los glifos y lo que avanza, a 1 px de tamaño (se escala al dibujar).
+#[derive(Debug)]
+pub struct Corrida { pub glifos: Vec<Glifo>, pub avance: f32, pub nch: u32 }
+
+impl Cara {
+    pub fn nueva(fam: &str, wt: u16, trozos: Vec<Trozo>) -> Cara { Cara { fam: fam.to_string(), wt, trozos, formas: Mutex::new(HashMap::new()) } }
+    /// Qué trozo pinta cada carácter: el primero cuyo rango lo cubre y que tiene el glifo.
+    fn trozo_de(&self, c: u32) -> usize {
+        self.trozos.iter().position(|t| t.cubre(c) && t.tiene(c)).or_else(|| self.trozos.iter().position(|t| t.tiene(c))).unwrap_or(0)
+    }
+    /// Compone el texto (con su interletraje) a 1 px. Con espaciado entre letras, sin ligaduras (como Chrome).
+    pub fn componer(&self, texto: &str, sin_lig: bool) -> Arc<Corrida> {
+        let k = (texto.to_string(), sin_lig);
+        if let Some(c) = self.formas.lock().unwrap().get(&k) { return c.clone(); }
+        let chars: Vec<char> = texto.chars().collect();
+        let mut glifos = Vec::new();
+        let mut pen = 0f32;
+        let mut i = 0;
+        let feats: Vec<Feature> = if sin_lig { ["liga=0", "clig=0"].iter().filter_map(|s| s.parse().ok()).collect() } else { vec![] };
+        while i < chars.len() {
+            let t = self.trozo_de(chars[i] as u32);
+            let mut j = i + 1;
+            while j < chars.len() && self.trozo_de(chars[j] as u32) == t { j += 1; }
+            let tz = &self.trozos[t];
+            let s: String = chars[i..j].iter().collect();
+            // los índices de bytes de cada carácter, para pasar del grupo de HarfRust al índice del carácter
+            let offs: Vec<usize> = s.char_indices().map(|(b, _)| b).collect();
+            let mut buf = Buffer::new();
+            buf.push_str(&s);
+            buf.set_direction(Direction::LeftToRight);
+            buf.guess_segment_properties();
+            let sf = ShaperFont::new(&tz.font);
+            let _ = harfrust::shape(&sf, &mut buf, ShapeOptions::new().features(&feats));
+            let k1 = 1.0 / tz.upem;
+            for (gi, gp) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
+                let ch = i as u32 + offs.partition_point(|&b| b <= gi.cluster as usize).saturating_sub(1) as u32;
+                glifos.push(Glifo { trozo: t as u16, gid: gi.glyph_id, x: pen + gp.x_offset as f32 * k1, y: -(gp.y_offset as f32) * k1, ch });
+                pen += gp.x_advance as f32 * k1;
+            }
+            i = j;
+        }
+        let c = Arc::new(Corrida { glifos, avance: pen, nch: chars.len() as u32 });
+        self.formas.lock().unwrap().insert(k, c.clone());
+        c
+    }
+    /// measureText(text).width a ese tamaño y espaciado.
+    pub fn ancho(&self, texto: &str, size: f64, sp: f64) -> f64 {
+        let c = self.componer(texto, sp.abs() > 1e-9);
+        c.avance as f64 * size + sp * c.nch as f64
+    }
+    /// El contorno del texto con su línea base en (x, y), como fillText con letterSpacing.
+    pub fn trazo(&self, texto: &str, size: f64, sp: f64, x: f64, y: f64) -> Path {
+        let c = self.componer(texto, sp.abs() > 1e-9);
+        let mut pb = PathBuilder::new();
+        for g in &c.glifos {
+            let tz = &self.trozos[g.trozo as usize];
+            let p = tz.contorno(g.gid);
+            if p.is_empty() { continue; }
+            let s = size as f32 / tz.upem;
+            let gx = x + g.x as f64 * size + sp * g.ch as f64;
+            let gy = y + g.y as f64 * size;
+            let (gx, gy) = (gx as f32, gy as f32);
+            let t = |x: f32, y: f32| (gx + x * s, gy + y * s);
+            for o in p.iter() { match *o {
+                Orden::M(a, b) => { pb.move_to(t(a, b)); }
+                Orden::L(a, b) => { pb.line_to(t(a, b)); }
+                Orden::Q(a, b, c, d) => { pb.quad_to(t(a, b), t(c, d)); }
+                Orden::C(a, b, c, d, e, f) => { pb.cubic_to(t(a, b), t(c, d), t(e, f)); }
+                Orden::Z => { pb.close(); }
+            } }
+        }
+        pb.detach()
+    }
+}
+
+/// Una familia del catálogo: sus grosores y dónde están sus archivos.
+pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>> }
+
+impl Familia {
+    pub fn cara(&self, wt: u16) -> Option<Arc<Cara>> {
+        let cell = self.caras.get(&wt)?;
+        cell.get_or_init(|| {
+            let mut tz = Vec::new();
+            for (f, sub) in self.archivos.get(&wt)? {
+                let b = std::fs::read(f).ok()?;
+                tz.push(Trozo::de_bytes(&b, rangos(if *sub == "latin" { LATIN } else { LATIN_EXT }))?);
+            }
+            if tz.is_empty() { None } else { Some(Arc::new(Cara::nueva(&self.nombre, wt, tz))) }
+        }).clone()
+    }
+}
+
+/// El catálogo de Google Fonts que lleva la app (los paquetes @fontsource: latin y latin-ext, estilo normal).
+pub struct Catalogo { pub familias: Vec<Arc<Familia>> }
+
+impl Catalogo {
+    pub fn cargar(dir: &FsPath) -> Catalogo {
+        let mut familias = Vec::new();
+        let mut ds: Vec<_> = std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).collect()).unwrap_or_default();
+        ds.sort();
+        for d in ds {
+            let pk = if d.join("package").is_dir() { d.join("package") } else { d.clone() };
+            let Ok(meta) = std::fs::read(pk.join("metadata.json")) else { continue };
+            let Ok(m) = serde_json::from_slice::<serde_json::Value>(&meta) else { continue };
+            let Some(nombre) = m["family"].as_str() else { continue };
+            let mut archivos: HashMap<u16, Vec<(PathBuf, &'static str)>> = HashMap::new();
+            let mut fs: Vec<_> = std::fs::read_dir(pk.join("files")).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).collect()).unwrap_or_default();
+            fs.sort();
+            for f in fs {
+                let n = f.file_name().unwrap().to_string_lossy().to_string();
+                let Some(r) = n.strip_suffix("-normal.woff2") else { continue };
+                let (sub, rest) = if let Some(p) = r.rfind("-latin-ext-") { ("latin-ext", &r[p + 11..]) } else if let Some(p) = r.rfind("-latin-") { ("latin", &r[p + 7..]) } else { continue };
+                let Ok(w) = rest.parse::<u16>() else { continue };
+                archivos.entry(w).or_default().push((f.clone(), sub));
+            }
+            if archivos.is_empty() { continue; }
+            let mut pesos: Vec<u16> = archivos.keys().copied().collect();
+            pesos.sort();
+            let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect();
+            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras }));
+        }
+        Catalogo { familias }
+    }
+    pub fn familia(&self, nombre: &str) -> Option<&Arc<Familia>> { self.familias.iter().find(|f| f.nombre == nombre) }
+    pub fn cara(&self, nombre: &str, wt: u16) -> Option<Arc<Cara>> { self.familia(nombre)?.cara(wt) }
+}
+#[allow(dead_code)] fn _sync_check() { fn s<T: Send + Sync>() {} s::<Familia>(); }

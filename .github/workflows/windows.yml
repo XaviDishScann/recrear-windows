@@ -2,6 +2,11 @@ name: Windows
 on:
   push:
   workflow_dispatch:
+    inputs:
+      solo_arranque:
+        description: Solo compilar y probar el instalador y el .exe portable
+        type: boolean
+        default: false
 jobs:
   compilar-y-probar:
     runs-on: windows-latest
@@ -47,12 +52,13 @@ jobs:
           cd ../..
           foreach ($b in "recrear", "recrear_pm", "recrear_zip") { Copy-Item "codigo/nucleo/target-avx2/release/$b.exe" "codigo/nucleo/target/release/$b-avx2.exe" }
       - name: Prueba real (14 imágenes como la app web, precisión máxima y .zip)
+        if: ${{ !inputs.solo_arranque }}
         run: python prueba/windows.py codigo/nucleo/target/release salida
       - name: Prueba real de la fase 3 (motor anterior igual que Chrome y recreación 1:1)
-        if: success() || failure()
+        if: (success() || failure()) && !inputs.solo_arranque
         run: python prueba/fase3.py codigo/nucleo/target/release codigo/app/target/release salida/fase3
       - name: Prueba de la ventana (suelta, recrea, compara y exporta sin pantalla)
-        if: success() || failure()
+        if: (success() || failure()) && !inputs.solo_arranque
         shell: pwsh
         working-directory: codigo/app
         env:
