@@ -1,3 +1,4 @@
 target/
 /salida/
 /entrega/
+__pycache__/
