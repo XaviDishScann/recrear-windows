@@ -1,0 +1,51 @@
+name: Windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  compilar-y-probar:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.97
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+      - uses: ilammy/setup-nasm@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            codigo/nucleo -> target
+            codigo/app -> target
+      - name: Compilar el núcleo
+        working-directory: codigo/nucleo
+        run: cargo build --release --locked --bin recrear --bin recrear_pm
+      - name: Compilar la app
+        working-directory: codigo/app
+        run: cargo build --release --locked
+      - name: Prueba real (REGLA 0 y precisión máxima)
+        run: python prueba/windows.py codigo/nucleo/target/release salida
+      - name: Prueba de la ventana (pulsa los botones sin pantalla)
+        continue-on-error: true
+        working-directory: codigo/app
+        env:
+          RECREAR_PRUEBA_IMG: ${{ github.workspace }}/prueba/imagenes/openmoji_castillo.png
+          RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/ventana
+          WGPU_BACKEND: dx12
+        run: cargo test --release --locked --test ventana -- --nocapture
+      - name: Reunir el programa
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force entrega | Out-Null
+          Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
+          Copy-Item codigo/nucleo/target/release/recrear.exe entrega/ -ErrorAction SilentlyContinue
+          Copy-Item codigo/nucleo/target/release/recrear_pm.exe entrega/ -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recrear-windows
+          path: |
+            entrega
+            salida

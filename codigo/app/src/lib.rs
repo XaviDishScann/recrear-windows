@@ -1,0 +1,3 @@
+//! Recrear para Windows: la app de escritorio (interfaz y trabajo), sin navegador ni WebView.
+pub mod trabajo;
+pub mod app;
