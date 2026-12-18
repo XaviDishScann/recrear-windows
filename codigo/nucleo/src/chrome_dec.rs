@@ -7,9 +7,14 @@ use skia_safe::{codec, AlphaType, ColorSpace, ColorType, Data, ImageInfo};
 
 #[repr(C)]
 struct BjSalida { estado: i32, w: i32, h: i32, rgba: *mut u8, cmyk: i32, icc: *mut u8, icc_len: usize, app1: *mut u8, app1_len: usize, color_space: i32 }
-unsafe extern "C" { fn bj_decodificar(d: *const u8, len: usize, max_px: usize, o: *mut BjSalida) -> i32; fn bj_liberar(o: *mut BjSalida); }
+unsafe extern "C" { fn bj_decodificar(d: *const u8, len: usize, max_px: usize, o: *mut BjSalida) -> i32; fn bj_decodificar_escala(d: *const u8, len: usize, max_px: usize, num: i32, mcu: *mut i32, o: *mut BjSalida) -> i32; fn bj_liberar(o: *mut BjSalida); }
 
-pub struct Decod { pub w: usize, pub h: usize, pub rgba: Vec<u8>, pub completa: bool, pub formato: &'static str }
+/// `rgba` es la imagen pintada sobre blanco; `premul`, si la imagen tiene transparencia, los píxeles premultiplicados
+/// tal como los guarda Chrome (lo que necesita drawImage a otra escala).
+/// `ori`: la orientación EXIF (1..8) que ya se aplicó a `rgba`; Chrome dibuja la imagen sin girar con la matriz girada.
+pub struct Decod { pub w: usize, pub h: usize, pub rgba: Vec<u8>, pub completa: bool, pub formato: &'static str, pub premul: Option<Vec<u8>>, pub ori: u16 }
+
+fn con_alfa(px: &[u8]) -> Option<Vec<u8>> { if px.chunks_exact(4).any(|p| p[3] != 255) { Some(px.to_vec()) } else { None } }
 
 /// Tope de Blink: ImageDecoder::SetSize rechaza w*h*4 que no quepa en un entero de 32 bits sin signo... y la app,
 /// más arriba, comprueba tamaños. Se deja amplio; la memoria la vigila quien llama.
@@ -71,6 +76,7 @@ fn icc_jpeg(raw: &[u8]) -> Option<Vec<u8>> {
 
 /// Convierte de un espacio de color a sRGB como al pintar la imagen etiquetada en el lienzo (tubería de Skia).
 fn a_srgb(w: usize, h: usize, px: &mut [u8], cs: &ColorSpace) {
+    if let Some(p) = crate::color_fma::Pasos::nuevos(cs, true, true, false) { p.aplicar(px); return; }
     let src = ImageInfo::new((w as i32, h as i32), ColorType::RGBA8888, AlphaType::Premul, cs.clone());
     let dst = ImageInfo::new((w as i32, h as i32), ColorType::RGBA8888, AlphaType::Premul, ColorSpace::new_srgb());
     let rb = w * 4; let mut copia = px.to_vec();
@@ -132,9 +138,33 @@ fn aplicar_perfil_opaco(w: usize, h: usize, px: &mut [u8], p: &PerfilBlink) {
 
 fn sobre_blanco_premul(px: &mut [u8]) { for p in px.chunks_exact_mut(4) { let a = p[3] as u32; for k in 0..3 { p[k] = (p[k] as u32 + 255 - a) as u8; } p[3] = 255; } }
 
-fn jpeg(b: &[u8]) -> Result<Decod, String> {
+fn jpeg(b: &[u8]) -> Result<Decod, String> { jpeg_num(b, 8, &mut [0; 4]) }
+
+/// Tamaños a los que Blink deja decodificar este JPG a escala (JPEGImageReader: numeradores 1..8 sobre 8,
+/// salvo que la imagen no tenga un número entero de MCU, crbug 890745). Vacío = solo tamaño original.
+/// Los tamaños son los de la imagen tal como está guardada (sin aplicar el giro EXIF).
+pub fn jpeg_tamanos(b: &[u8]) -> Vec<(usize, usize)> {
+    let mut mcu = [0i32; 4];
     let mut o: BjSalida = unsafe { std::mem::zeroed() };
-    let e = unsafe { bj_decodificar(b.as_ptr(), b.len(), MAX_PX, &mut o) };
+    let e = unsafe { bj_decodificar_escala(b.as_ptr(), b.len(), MAX_PX, 1, mcu.as_mut_ptr(), &mut o) };
+    let (w, h) = (mcu[2] as usize, mcu[3] as usize);
+    unsafe { bj_liberar(&mut o) };
+    if e == 0 || mcu[0] <= 0 || mcu[1] <= 0 { return vec![]; }
+    if w % mcu[0] as usize != 0 || h % mcu[1] as usize != 0 { return vec![]; }
+    // jpeg_calc_output_dimensions: ceil(dim * num / 8)
+    (1..=8).map(|n| ((w * n + 7) / 8, (h * n + 7) / 8)).collect()
+}
+
+/// Decodificación a escala num/8 como la de Blink (mismo color; premultiplicada y sin componer sobre blanco).
+pub fn jpeg_escala(b: &[u8], num: i32) -> Option<(usize, usize, Vec<u8>)> {
+    let d = jpeg_num(b, num, &mut [0; 4]).ok()?;
+    let px = d.premul.unwrap_or(d.rgba);
+    Some((d.w, d.h, px))
+}
+
+fn jpeg_num(b: &[u8], num: i32, mcu: &mut [i32; 4]) -> Result<Decod, String> {
+    let mut o: BjSalida = unsafe { std::mem::zeroed() };
+    let e = unsafe { bj_decodificar_escala(b.as_ptr(), b.len(), MAX_PX, num, mcu.as_mut_ptr(), &mut o) };
     if e == 0 { unsafe { bj_liberar(&mut o) }; return Err("el JPG está dañado y no se puede leer su cabecera".into()); }
     let (w, h) = (o.w as usize, o.h as usize);
     let mut px = unsafe { std::slice::from_raw_parts(o.rgba, w * h * 4) }.to_vec();
@@ -149,8 +179,9 @@ fn jpeg(b: &[u8]) -> Result<Decod, String> {
         if vale { aplicar_perfil_opaco(w, h, &mut px, &p); }
     } }
     let (w, h, mut px) = orientar(w, h, px, ori);
+    let premul = con_alfa(&px);
     sobre_blanco_premul(&mut px);
-    Ok(Decod { w, h, rgba: px, completa: e == 1, formato: "jpeg" })
+    Ok(Decod { w, h, rgba: px, completa: e == 1, formato: "jpeg", premul, ori })
 }
 
 fn png(b: &[u8]) -> Result<Decod, String> {
@@ -161,10 +192,11 @@ fn png(b: &[u8]) -> Result<Decod, String> {
     let mut opt = codec::Options::default(); opt.zero_initialized = codec::ZeroInitialized::Yes;
     let r = c.start_incremental_decode(&info, &mut px, rb, &opt);
     let completa = if r == codec::Result::Success { c.incremental_decode().0 == codec::Result::Success } else { false };
-    let ori = c.origin() as u16; let _ = ori;
-    let (w, h, mut px) = orientar(w, h, px, skia_origen(c.origin()));
+    let ori = skia_origen(c.origin());
+    let (w, h, mut px) = orientar(w, h, px, ori);
+    let premul = con_alfa(&px);
     sobre_blanco_premul(&mut px);
-    Ok(Decod { w, h, rgba: px, completa, formato: "png" })
+    Ok(Decod { w, h, rgba: px, completa, formato: "png", premul, ori })
 }
 
 
@@ -346,8 +378,9 @@ fn png_chrome(b: &[u8]) -> Result<Decod, String> {
     let _ = completa;
     if let Some(cs) = cs_conv.as_ref() { desde_sin_premul(w, h, &crudo, cs, &mut px); }
     let (w, h, mut px) = orientar(w, h, px, orient);
+    let premul = con_alfa(&px);
     if cs_conv.is_some() { sobre_blanco_premul(&mut px); } else { match perfil.as_ref() { Some(Ok(cs)) if !es_srgb(cs) => pintar_sobre_blanco(w, h, &mut px, cs), _ => sobre_blanco_premul(&mut px) } }
-    Ok(Decod { w, h, rgba: px, completa, formato: "png" })
+    Ok(Decod { w, h, rgba: px, completa, formato: "png", premul, ori: orient })
 }
 
 fn mul255(c: u8, a: u8) -> u8 { let p = c as u32 * a as u32 + 128; ((p + (p >> 8)) >> 8) as u8 }
@@ -365,6 +398,7 @@ fn pintar_sobre_blanco(w: usize, h: usize, px: &mut [u8], cs: &ColorSpace) {
 fn desde_sin_premul(w: usize, h: usize, crudo: &[u16], cs: &ColorSpace, px: &mut [u8]) {
     let dst = ImageInfo::new((w as i32, h as i32), ColorType::RGBA8888, AlphaType::Premul, ColorSpace::new_srgb());
     let mut b: Vec<u8> = crudo.iter().map(|&v| v as u8).collect();
+    if let Some(p) = crate::color_fma::Pasos::nuevos(cs, false, true, false) { p.aplicar(&mut b); px.copy_from_slice(&b); return; }
     let src = ImageInfo::new((w as i32, h as i32), ColorType::RGBA8888, AlphaType::Unpremul, cs.clone());
     if let Some(pm) = skia_safe::Pixmap::new(&src, &mut b, w * 4) { let _ = pm.read_pixels(&dst, px, w * 4, (0, 0)); }
 }
@@ -381,4 +415,10 @@ pub fn abrir(b: &[u8]) -> Result<Decod, String> {
         Some("png") => png_chrome(b),
         _ => Err("no es una imagen PNG ni JPG que Chrome reconozca".into()),
     }
+}
+
+/// Solo para sondas: aplica un perfil ICC a RGBA8 opaco. modo 0 = skcms_Transform a sRGB; 1 = SkColorSpace (lectura con conversión).
+pub fn sonda_xform(icc: &[u8], w: usize, h: usize, px: &mut [u8], modo: u8) {
+    if modo == 0 { if let Some(s) = skcms_leer(icc) { skcms_rgba(px, &s, &perfil_de(&ColorSpace::new_srgb()), 0, 0); } }
+    else if let Some(cs) = ColorSpace::new_icc(icc) { a_srgb(w, h, px, &cs); }
 }

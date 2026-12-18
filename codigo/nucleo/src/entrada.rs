@@ -1,6 +1,8 @@
 //! Abrir un PNG o JPG como lo abre la app: decodificado y pintado sobre blanco (drawImage en un lienzo blanco).
 //! Mezcla sobre blanco comprobada contra Chrome 153 en las 65.536 parejas (valor, alfa): sale = mul255(v, a) + 255 − a.
-pub struct Imagen { pub w: usize, pub h: usize, pub rgba: Vec<u8>, pub jpeg: bool }
+/// `premul`: los píxeles premultiplicados si la imagen tiene transparencia (los usa el motor anterior al reescalar).
+/// `ori`: orientación EXIF ya aplicada (1 = ninguna).
+pub struct Imagen { pub w: usize, pub h: usize, pub rgba: Vec<u8>, pub jpeg: bool, pub premul: Option<Vec<u8>>, pub ori: u16 }
 
 #[inline] fn mul255(a: u32, b: u32) -> u32 { let p = a * b + 128; (p + (p >> 8)) >> 8 }
 
@@ -27,7 +29,7 @@ pub fn abrir_con_nombre(nombre: &str, bytes: &[u8]) -> Result<Imagen, String> {
         return Err(format!("No pude abrir «{nombre}»: los PDF y SVG todavía no se abren en la versión de escritorio."));
     }
     match crate::chrome_dec::abrir(bytes) {
-        Ok(d) => Ok(Imagen { w: d.w, h: d.h, rgba: d.rgba, jpeg: n.ends_with(".jpg") || n.ends_with(".jpeg") }),
+        Ok(d) => Ok(Imagen { w: d.w, h: d.h, rgba: d.rgba, jpeg: n.ends_with(".jpg") || n.ends_with(".jpeg"), premul: d.premul, ori: d.ori }),
         Err(motivo) => Err(format!("No pude abrir «{nombre}» ({motivo}). Prueba con PNG, JPG, TIFF, PDF, WebP o SVG.")),
     }
 }
@@ -56,12 +58,12 @@ fn png_rgba(bytes: &[u8]) -> Result<Imagen, String> {
         c => return Err(format!("PNG con color {c:?}")),
     }
     sobre_blanco(&mut rgba);
-    Ok(Imagen { w, h, rgba, jpeg: false })
+    Ok(Imagen { w, h, rgba, jpeg: false, premul: None, ori: 1 })
 }
 
 fn jpg_rgba(bytes: &[u8]) -> Result<Imagen, String> {
     let img: turbojpeg::Image<Vec<u8>> = turbojpeg::decompress(bytes, turbojpeg::PixelFormat::RGBA).map_err(|e| e.to_string())?;
-    Ok(Imagen { w: img.width, h: img.height, rgba: img.pixels, jpeg: true })
+    Ok(Imagen { w: img.width, h: img.height, rgba: img.pixels, jpeg: true, premul: None, ori: 1 })
 }
 
 /// Recrea sin que un fallo interno cierre el programa: cualquier error sale como un mensaje para el usuario.

@@ -77,7 +77,9 @@ static int todas_vistas(j_decompress_ptr d) {
   return jpeg_input_complete(d);
 }
 
-int bj_decodificar(const unsigned char *datos, size_t len, size_t max_px, bj_salida *o) {
+/* num = numerador de escala de libjpeg (1..8, denominador 8): la decodificación a escala de Blink
+   (JPEGImageReader con SetSupportedDecodeSizes). mcu (si no es NULL) recibe {ancho MCU, alto MCU, ancho, alto}. */
+int bj_decodificar_escala(const unsigned char *datos, size_t len, size_t max_px, int num, int *mcu, bj_salida *o) {
   memset(o, 0, sizeof *o);
   struct jpeg_decompress_struct d; bj_err e; bj_src s; memset(&s, 0, sizeof s); memset(&e, 0, sizeof e);
   struct jpeg_progress_mgr pm; memset(&pm, 0, sizeof pm);
@@ -110,8 +112,9 @@ int bj_decodificar(const unsigned char *datos, size_t len, size_t max_px, bj_sal
       for (jpeg_saved_marker_ptr m = d.marker_list; m; m = m->next) if (m->marker == JPEG_APP0 + 2 && m->data_length > 14 && !memcmp(m->data, "ICC_PROFILE\0", 12)) {
         unsigned L = m->data_length; memcpy(o->icc + o->icc_len, &L, 4); memcpy(o->icc + o->icc_len + 4, m->data, L); o->icc_len += L + 4; }
     } }
+  if (mcu) { mcu[0] = d.max_h_samp_factor * DCTSIZE; mcu[1] = d.max_v_samp_factor * DCTSIZE; mcu[2] = d.image_width; mcu[3] = d.image_height; }
   fase = 1; o->w = d.image_width; o->h = d.image_height;
-  d.scale_num = 8; d.scale_denom = 8; jpeg_calc_output_dimensions(&d);
+  d.scale_num = (num >= 1 && num <= 8) ? num : 8; d.scale_denom = 8; jpeg_calc_output_dimensions(&d);
   o->w = d.output_width; o->h = d.output_height;
   o->rgba = calloc((size_t)o->w * o->h, 4);
   if (!o->rgba) { o->estado = 2; jpeg_destroy_decompress(&d); return 2; }
@@ -152,5 +155,7 @@ int bj_decodificar(const unsigned char *datos, size_t len, size_t max_px, bj_sal
   jpeg_destroy_decompress(&d);
   return o->estado;
 }
+
+int bj_decodificar(const unsigned char *datos, size_t len, size_t max_px, bj_salida *o) { return bj_decodificar_escala(datos, len, max_px, 8, NULL, o); }
 
 void bj_liberar(bj_salida *o) { free(o->rgba); free(o->icc); free(o->app1); memset(o, 0, sizeof *o); }

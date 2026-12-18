@@ -24,6 +24,7 @@ jobs:
           & "C:\Program Files\LLVM\bin\clang-cl.exe" --version
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           workspaces: |
             codigo/nucleo -> target
             codigo/app -> target
