@@ -168,7 +168,14 @@ fn md(a: &[f64]) -> f64 { let mut b = a.to_vec(); b.sort_by(|p, q| p.partial_cmp
 
 /// ocrPropose: una línea de Tesseract → la línea propuesta (sin los signos sueltos de los extremos).
 pub fn propose(l: &TLin) -> Prop {
-    let mut ws: Vec<&TPal> = l.words.iter().collect(); let mut cut: Vec<String> = Vec::new();
+    // nativo: «| want» es «I want» (Tesseract lee la I mayúscula como barra): si la barra no es más alta que las letras
+    // de la palabra siguiente, no baja de su línea y esta empieza en minúscula, es la letra
+    let mut propias: Vec<TPal> = l.words.clone();
+    if propias.len() > 1 && propias[0].t == "|" && propias[1].t.chars().next().map_or(false, |c| c.is_lowercase()) {
+        let h0 = propias[0].b.y1 - propias[0].b.y0; let h1 = propias[1].s.iter().map(|q| q.y1 - q.y0).fold(propias[1].b.y1 - propias[1].b.y0, f64::max);
+        if h0 <= 1.2 * h1 && propias[0].b.y1 <= propias[1].b.y1 + 0.05 * h1 { propias[0].t = "I".into(); for q in propias[0].s.iter_mut() { if q.t == "|" { q.t = "I".into(); } } }
+    }
+    let mut ws: Vec<&TPal> = propias.iter().collect(); let mut cut: Vec<String> = Vec::new();
     while ws.len() > 1 && RE_SYM.is_match(&ws[0].t) { cut.push(ws.remove(0).t.clone()); }
     while ws.len() > 1 && RE_SYM.is_match(&ws[ws.len() - 1].t) { cut.push(ws.pop().unwrap().t.clone()); }
     let k = l.k;
@@ -603,6 +610,10 @@ pub fn fit_best(src: &Img, rp: &mut Prop, text: &str, todas: &[Fam], fams: Optio
     let f2 = fit(src, &p2, &alt.text, &o2, todas);
     let Some(f2) = f2 else { return Some(f) };
     if !bad && !sym && !(one && far) && !(f2.sc > f.sc + 0.02) { return Some(f); }
+    // nativo: una primera palabra de letras («I», «A») solo se quita si la línea sin ella dibuja mejor la tinta
+    if std::env::var_os("RECREAR_SIN_PRIMERA").is_none() && !w0.is_empty() && w0.chars().all(|c| c.is_alphabetic()) && nch(&w0) <= 2 {
+        if crate::afinar::mejor_texto(src, &f, &f2) == Some(true) { return Some(f); }
+    }
     *rp = p2; rp.text = alt.text.clone(); rp.gaps = alt.gaps.clone(); rp.narrow = alt.narrow.clone(); rp.alt = None; Some(f2)
 }
 
