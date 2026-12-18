@@ -90,6 +90,21 @@ impl App {
         res
     }
 
+    /// Guardar el .zip en una ruta dada (lo que hace «Guardar todo (.zip)…» tras elegir el archivo).
+    pub fn guardar_zip_en(&mut self, p: &std::path::Path) -> Result<(), String> {
+        let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return Err("No hay recreación.".into()) };
+        let Some((_, z)) = trabajo::zip(d, r) else { return Err("El .zip se guarda de la recreación, no de «Precisión máxima».".into()) };
+        let res = trabajo::guardar(p, &z);
+        self.aviso = match &res { Ok(()) => format!("Guardado en «{}».", p.display()), Err(e) => e.clone() };
+        res
+    }
+
+    fn guardar_zip(&mut self) {
+        let (Some(d), Some(_)) = (&self.doc, &self.rec) else { return };
+        let nombre = recrear_nucleo::exportar::nombre_zip(&d.nombre);
+        if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter("ZIP", &["zip"]).save_file() { let _ = self.guardar_zip_en(&p); }
+    }
+
     fn guardar_svg(&mut self) {
         let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return };
         let base = std::path::Path::new(&d.nombre).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or("recreacion".into());
@@ -127,6 +142,8 @@ impl eframe::App for App {
                 }
                 ui.separator();
                 if ui.add_enabled(hay_rec && libre, egui::Button::new("Guardar SVG…")).clicked() { self.guardar_svg(); }
+                let hay_escena = self.rec.as_ref().is_some_and(|r| r.escena.is_some());
+                if ui.add_enabled(hay_escena && libre, egui::Button::new("Guardar todo (.zip)…")).clicked() { self.guardar_zip(); }
             });
         });
         egui::Panel::bottom("estado").show(ui, |ui| {

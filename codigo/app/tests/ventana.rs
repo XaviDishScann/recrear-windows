@@ -35,10 +35,21 @@ fn abrir_recrear_precision_guardar() {
     println!("RECREAR {}", h.state().aviso());
     assert_eq!(h.state().vista(), Vista::Recreacion);
     std::fs::write(salida.join("recreacion.svg"), &r.svg).unwrap();
+    let svg_rec = r.svg.clone();
     captura(&mut h, &salida, "2-recreacion");
     h.get_by_label("Diferencias").click(); h.run_steps(3);
     assert_eq!(h.state().vista(), Vista::Diferencias);
     captura(&mut h, &salida, "3-diferencias");
+    // «Guardar todo (.zip)»: un zip sin comprimir con la recreación dentro, byte a byte
+    let pz = salida.join(recrear_nucleo::exportar::nombre_zip(std::path::Path::new(&img).file_name().unwrap().to_str().unwrap()));
+    h.state_mut().guardar_zip_en(&pz).unwrap(); h.run_steps(2);
+    let z = std::fs::read(&pz).unwrap();
+    assert!(z.starts_with(b"PK\x03\x04"), "no es un zip");
+    assert!(z.windows(svg_rec.len()).any(|w| w == &svg_rec[..]), "el zip no lleva la recreación");
+    for n in ["recreacion.svg", "recreacion.html", "recrear_cairo.py", "plantilla.json", "escena.json", "recreacion-limpia.svg"] {
+        assert!(z.windows(n.len()).any(|w| w == n.as_bytes()), "falta {n} en el zip");
+    }
+    println!("ZIP {} ({} bytes)", pz.display(), z.len());
 
     h.get_by_label("Precisión máxima").click(); h.step(); esperar(&mut h, 7200);
     let r = h.state().recreacion().expect("no hizo precisión máxima"); assert!(r.pm);
@@ -51,4 +62,5 @@ fn abrir_recrear_precision_guardar() {
     h.state_mut().guardar_svg_en(&p).unwrap(); h.run_steps(2);
     assert!(std::fs::metadata(&p).unwrap().len() > 0);
     assert!(h.state().aviso().starts_with("Guardado en"));
+    assert!(h.state_mut().guardar_zip_en(&salida.join("no.zip")).is_err(), "tras «Precisión máxima» el zip no debe guardarse");
 }

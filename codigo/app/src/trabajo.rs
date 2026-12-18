@@ -1,8 +1,10 @@
 //! Lo que hacen los botones, sin interfaz: abrir, recrear, «Precisión máxima» y guardar.
 //! La interfaz (main.rs) y la prueba real de la fase 3 llaman a estas mismas funciones.
-use recrear_nucleo::{entrada, nucleo, pintor, precision, svg};
+use recrear_nucleo::{entrada, exportar, nucleo, pintor, precision, svg};
+use std::sync::Arc;
 
-pub struct Documento { pub nombre: String, pub im: entrada::Imagen }
+/// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app
+pub struct Documento { pub nombre: String, pub im: entrada::Imagen, pub dpi: u32 }
 
 pub struct Recreacion {
     /// SVG de la recreación (el mismo, byte a byte, que la app web)
@@ -18,6 +20,8 @@ pub struct Recreacion {
     /// si es la de «Precisión máxima»
     pub pm: bool,
     pub quedan: usize,
+    /// la escena de la recreación, para «Guardar todo (.zip)» (no la hay tras «Precisión máxima»)
+    pub escena: Option<Arc<nucleo::Result_>>,
 }
 
 pub enum Motor { Fiel, Planas }
@@ -25,7 +29,8 @@ pub enum Motor { Fiel, Planas }
 pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> {
     let im = entrada::abrir_archivo(ruta)?;
     let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(Documento { nombre, im })
+    let dpi = std::fs::File::open(ruta).ok().map(|f| { use std::io::Read; let mut b = Vec::new(); let _ = f.take(262144).read_to_end(&mut b); exportar::dpi_de(&b) }).unwrap_or(0);
+    Ok(Documento { nombre, im, dpi })
 }
 
 fn opts(d: &Documento, m: &Motor) -> nucleo::Opts { nucleo::Opts { jpeg: d.im.jpeg, tol_poli: 0.02, nb: 8, planas: matches!(m, Motor::Planas) } }
@@ -36,7 +41,7 @@ pub fn recrear(d: &Documento, m: &Motor) -> Result<Recreacion, String> {
     let mut s = Vec::new(); svg::scene_svg_en(&r, &mut s).map_err(|e| e.to_string())?;
     let pintado = pintor::pintar(&r);
     let nota = pintor::nota(&pintado, &d.im.rgba, 0.0, true);
-    Ok(Recreacion { svg: s, nota_txt: pintor::nota_txt(nota, nota < 100.0), nota, tintas: r.tintas, piezas: r.elements.len(), pintado, ms: t0.elapsed().as_millis(), pm: false, quedan: 0 })
+    Ok(Recreacion { svg: s, nota_txt: pintor::nota_txt(nota, nota < 100.0), nota, tintas: r.tintas, piezas: r.elements.len(), pintado, ms: t0.elapsed().as_millis(), pm: false, quedan: 0, escena: Some(Arc::new(r)) })
 }
 
 /// «Precisión máxima»: recrea, afina los contornos y añade la capa «Corrección exacta» hasta 0 píxeles distintos.
@@ -47,7 +52,7 @@ pub fn precision_maxima(d: &Documento, m: &Motor) -> Result<Recreacion, String> 
     let reg = precision::precision_maxima(&mut sc, &d.im.rgba, 0.0);
     let pintado = precision::pintar(&sc, false);
     let nota = pintor::nota(&pintado, &d.im.rgba, 0.0, true);
-    Ok(Recreacion { svg: sc.svg().into_bytes(), nota_txt: pintor::nota_txt(nota, nota < 100.0), nota, tintas: r.tintas, piezas: sc.piezas.len(), pintado, ms: t0.elapsed().as_millis(), pm: true, quedan: reg.quedan_svg })
+    Ok(Recreacion { svg: sc.svg().into_bytes(), nota_txt: pintor::nota_txt(nota, nota < 100.0), nota, tintas: r.tintas, piezas: sc.piezas.len(), pintado, ms: t0.elapsed().as_millis(), pm: true, quedan: reg.quedan_svg, escena: None })
 }
 
 /// Vista «Diferencias», con los mismos colores y la misma regla que el editor de la app (edMeasure, tolerancia 0):
@@ -66,6 +71,12 @@ pub fn diferencias(original: &[u8], rec: &[u8]) -> (Vec<u8>, usize) {
 }
 
 /// Guarda escribiendo primero a un archivo temporal al lado y luego renombrando, para no dejar un archivo a medias.
+/// «Descargar todo (.zip)» de la app: recreacion.svg, .html, recrear_cairo.py, plantilla.json, escena.json y la versión limpia.
+pub fn zip(d: &Documento, r: &Recreacion) -> Option<(String, Vec<u8>)> {
+    let e = r.escena.as_ref()?;
+    Some((exportar::nombre_zip(&d.nombre), exportar::zip(e, &d.nombre, d.dpi, &exportar::ahora_iso())))
+}
+
 pub fn guardar(ruta: &std::path::Path, datos: &[u8]) -> Result<(), String> {
     let tmp = ruta.with_extension("recrear-tmp");
     std::fs::write(&tmp, datos).and_then(|_| std::fs::rename(&tmp, ruta)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("No pude guardar «{}»: {e}", ruta.display()) })
