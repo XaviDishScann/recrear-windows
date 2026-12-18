@@ -11,3 +11,4 @@ pub mod pintor;
 pub mod precision;
 pub mod equipo;
 pub mod escena;
+pub mod exportar;

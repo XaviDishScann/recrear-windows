@@ -39,6 +39,23 @@ for prog, ref, extra in (("recrear", "regla0-sha256.txt", ""), ("recrear_pm", "p
         if not ok:
             fallos.append(svg)
 
+# «Descargar todo (.zip)»: los mismos archivos que da la app web (plantilla.json sin su hora de creación)
+import re, zipfile
+zref = lista("zip-castillo-sha256.txt")
+zout = os.path.join(SAL, "openmoji_castillo-recreacion.zip")
+p = subprocess.run([os.path.join(BIN, "recrear_zip.exe"), os.path.join(AQUI, "imagenes", "openmoji_castillo.png"), zout], capture_output=True, text=True, timeout=600)
+zok = p.returncode == 0 and p.stdout.strip() == "openmoji_castillo-recreacion.zip"
+if zok:
+    z = zipfile.ZipFile(zout)
+    zok = z.namelist() == list(zref)
+    for n in z.namelist():
+        b = z.read(n)
+        if n == "plantilla.json": b = re.sub(rb'"created": "[^"]*"', b"", b)
+        if hashlib.sha256(b).hexdigest() != zref.get(n): zok = False
+filas.append({"programa": "recrear_zip", "imagen": "openmoji_castillo.png", "igual": zok, "segundos": None, "salida": p.returncode, "nota": None, "error": p.stderr[-400:]})
+print(("OK   " if zok else "FALLO"), "recrear_zip openmoji_castillo.png", flush=True)
+if not zok: fallos.append("zip")
+
 res = {"sistema": platform.platform(), "procesador": platform.processor(), "hilos": os.cpu_count(),
        "pruebas": len(filas), "iguales": len(filas) - len(fallos), "filas": filas}
 json.dump(res, open(os.path.join(SAL, "resultados.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

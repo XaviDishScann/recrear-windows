@@ -100,9 +100,9 @@ pub fn escena_json(r: &Result_) -> String {
             ("smooth", J::S("0".repeat(sp.len()))),
         ])).collect();
         els.push(J::O(vec![
-            ("id", J::S(id)), ("layer", J::Null), ("group", J::Null), ("type", J::S("vpath".into())), ("fill", J::S(fill)),
+            ("id", J::S(id)), ("z", J::N(i as f64)), ("layer", J::Null), ("group", J::Null), ("type", J::S("vpath".into())), ("fill", J::S(fill)),
             ("alpha", J::N(1.0)), ("ink", J::S(format!("c{}", e.ink))), ("paths", J::A(jp)),
-            ("box", J::A(bb.iter().map(|v| J::N(r3(*v))).collect())), ("fit_px", J::Null),
+            ("box", J::A(bb.iter().map(|v| J::N(r3(*v))).collect())), ("fit_px", J::O(vec![("mean", J::N(0.0)), ("max", J::N(r3(r.tol)))])),
         ]));
     }
     let fondo = r.background.to_uppercase();

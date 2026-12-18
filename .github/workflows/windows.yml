@@ -6,6 +6,10 @@ jobs:
   compilar-y-probar:
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      # core-math (funciones matemáticas con redondeo correcto) está escrito para GCC/Clang: se compila con clang-cl
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CXX_x86_64_pc_windows_msvc: clang-cl
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.97
@@ -13,6 +17,11 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
       - uses: ilammy/setup-nasm@v1
+      - name: LLVM en el PATH
+        shell: pwsh
+        run: |
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          & "C:\Program Files\LLVM\bin\clang-cl.exe" --version
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -20,7 +29,7 @@ jobs:
             codigo/app -> target
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
-        run: cargo build --release --locked --bin recrear --bin recrear_pm
+        run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
@@ -42,6 +51,7 @@ jobs:
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/nucleo/target/release/recrear.exe entrega/ -ErrorAction SilentlyContinue
           Copy-Item codigo/nucleo/target/release/recrear_pm.exe entrega/ -ErrorAction SilentlyContinue
+          Copy-Item codigo/nucleo/target/release/recrear_zip.exe entrega/ -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:

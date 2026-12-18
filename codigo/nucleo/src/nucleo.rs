@@ -867,7 +867,7 @@ pub fn reconstruct_b(p: &Prep, f1: Fase1, inks: &[Ink], z: &[i32], bg_k: usize, 
 
 /// planas: el motor «Tintas planas» de la app (una forma plana por color: tau = máx(8, 6σ) en vez de máx(1,5, 3σ))
 pub struct Opts { pub jpeg: bool, pub tol_poli: f64, pub nb: usize, pub planas: bool }
-pub struct Result_ { pub w: usize, pub h: usize, pub background: String, pub inks: Vec<String>, pub order: Vec<usize>, pub elements: Vec<Element>, pub sigma: f64, pub tau: f64, pub tintas: usize, pub descartadas: Vec<Disc>, pub added: usize }
+pub struct Result_ { pub w: usize, pub h: usize, pub background: String, pub inks: Vec<String>, pub order: Vec<usize>, pub elements: Vec<Element>, pub sigma: f64, pub tau: f64, pub tintas: usize, pub descartadas: Vec<Disc>, pub added: usize, pub tol: f64 }
 
 /// Una sola tesela (imágenes ≤ tile): el mismo camino que analyzeTiled con tiles.length === 1
 pub fn analyze_single(data: &[u8], ww: usize, hh: usize, opts: &Opts) -> Result_ {
@@ -895,10 +895,10 @@ pub fn analyze_single(data: &[u8], ww: usize, hh: usize, opts: &Opts) -> Result_
     let mut rest: Vec<usize> = (0..kk).filter(|&k| k != bg_k).collect(); rest.sort_by(|&p, &q| cmpf(area[q], area[p]));
     let mut order = vec![bg_k]; order.extend(rest); let mut z = vec![0i32; kk]; for (i, &k) in order.iter().enumerate() { z[k] = i as i32; }
     let r = reconstruct(&p, &inks, &z, bg_k, ruido, [0.0, 0.0], opts.tol_poli, None, &mut (1, 1)); marca("reconstruct");
-    let mut elements = r.elements; elements.sort_by(|a, b| z[a.ink].cmp(&z[b.ink]).then(a.tile.cmp(&b.tile)));
+    let tol = r.tol; let mut elements = r.elements; elements.sort_by(|a, b| z[a.ink].cmp(&z[b.ink]).then(a.tile.cmp(&b.tile)));
     let hx: Vec<String> = inks.iter().map(|k| hex(&to_srgb3(&k.lab))).collect();
     for e in elements.iter_mut() { e.fill = hx[e.ink].clone(); }
-    Result_ { w: ww, h: hh, background: hx[bg_k].clone(), inks: hx, order, elements, sigma, tau, tintas: kk, descartadas: pp.discarded, added: p1.added }
+    Result_ { w: ww, h: hh, background: hx[bg_k].clone(), inks: hx, order, elements, sigma, tau, tintas: kk, descartadas: pp.discarded, added: p1.added, tol }
 }
 
 fn recorte(data: &[u8], ww: usize, r: [usize; 4]) -> Vec<u8> {
@@ -963,7 +963,7 @@ pub fn analyze_tiled(data: &[u8], ww: usize, hh: usize, opts: &Opts, tile: usize
     // 5. reconstrucción por teselas, cada una recortada a su zona con 0,5 px de solape a la derecha y abajo
     // las teselas de cada grupo se preparan a la vez (asignación y zonas); el lienzo del navegador se acumula en su orden y
     // después cada tesela termina sus contornos con el lienzo que le toca. Mismo resultado que una tras otra.
-    let mut elements: Vec<Element> = vec![]; let mut lienzo = (1usize, 1usize);
+    let mut elements: Vec<Element> = vec![]; let mut tol = 0f64; let mut lienzo = (1usize, 1usize);
     let ids: Vec<usize> = (0..tiles.len()).collect();
     // cuántas teselas a la vez se decide antes de cada grupo con la memoria libre de ese momento (las piezas ya hechas ocupan)
     let mut g0 = 0usize;
@@ -979,14 +979,14 @@ pub fn analyze_tiled(data: &[u8], ww: usize, hh: usize, opts: &Opts, tile: usize
             let core = [t[0] as f64, t[1] as f64, (t[0] + t[2]) as f64 + if t[0] + t[2] < ww { 0.5 } else { 0.0 }, (t[1] + t[3]) as f64 + if t[1] + t[3] < hh { 0.5 } else { 0.0 }];
             reconstruct_b(&p, f, &inks, &z, bg_k, ruido, [r[0] as f64, r[1] as f64], opts.tol_poli, Some(core), base)
         }).collect();
-        for (rr, &ti) in res.into_iter().zip(grupo.iter()) { for mut e in rr.elements { e.tile = ti; e.loops = vec![]; elements.push(e); } }
+        for (rr, &ti) in res.into_iter().zip(grupo.iter()) { if ti == tiles.len() - 1 { tol = rr.tol; } for mut e in rr.elements { e.tile = ti; e.loops = vec![]; elements.push(e); } }
         marca(&format!("teselas {}/{}", grupo[grupo.len() - 1] + 1, tiles.len()));
     }
     crate::equipo::fijar_concurrentes(1);
     elements.sort_by(|a, b| z[a.ink].cmp(&z[b.ink]).then(a.tile.cmp(&b.tile)));
     let hx: Vec<String> = inks.iter().map(|k| hex(&to_srgb3(&k.lab))).collect();
     for e in elements.iter_mut() { e.fill = hx[e.ink].clone(); }
-    Result_ { w: ww, h: hh, background: hx[bg_k].clone(), inks: hx, order, elements, sigma, tau, tintas: kk, descartadas: pp.discarded, added: p1.added }
+    Result_ { w: ww, h: hh, background: hx[bg_k].clone(), inks: hx, order, elements, sigma, tau, tintas: kk, descartadas: pp.discarded, added: p1.added, tol }
 }
 
 /// Lo que hace la app: teselas de 2048 px
