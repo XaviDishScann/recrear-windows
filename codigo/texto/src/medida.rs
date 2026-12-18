@@ -312,7 +312,9 @@ pub fn setup(src: &Img, e: &Caja, cat: &Catalogo) -> Result<(Linea, Vec<Letra>),
     let (lay, stops) = paradas(e, cat); if lay.lines.len() != 1 { return Err("La tipografía a medida trabaja por líneas: deja la caja en una sola línea.".into()); }
     let ln = &lay.lines[0]; let [bx, by, bw, bh] = lay.caja; let ang = e.t.as_ref().map_or(0.0, |t| t.rot * std::f64::consts::PI / 180.0);
     let flat = ang.abs() < 1e-9;
-    let (mut cxl, mut cyl) = (bx + bw / 2.0, by + bh / 2.0); let (cx0, cy0) = (cxl, cyl);
+    let (mut cxl, mut cyl) = (bx + bw / 2.0, by + bh / 2.0);
+    // edAff: la caja girada alrededor del centro de su caja (pivot), con su desplazamiento
+    let (cx0, cy0) = match e.t.as_ref() { Some(t) if !flat || t.dx != 0.0 || t.dy != 0.0 => { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0); let (u, v) = (cxl - px, cyl - py); let (c, sn) = (ang.cos(), ang.sin()); (px + t.dx + u * c - v * sn, py + t.dy + u * sn + v * c) } _ => (cxl, cyl) };
     let mut p = Prop { cx: cx0, cy: cy0, w: bw, h: bh, ang, ..Default::default() };
     let k = if flat { 1.0 } else { 1f64.max(4f64.min(72.0 / ln.sz.max(1.0)).min(2600.0 / (bw + 0.7 * bh).max(1.0))) };
     let jr = crate::tipografia::jround;
