@@ -78,14 +78,16 @@ pub fn rec_py(escena_json: &str) -> String { PLANTILLA_PY.replacen("{{ESCENA}}",
 fn tpl_num(v: f64) -> f64 { jsm::to_fixed(v, 4).parse::<f64>().unwrap_or(f64::NAN) + 0.0 }
 
 /// tplContract({...escena, preview: false}) de una recreación sin textos ni QR. `creado` = new Date().toISOString().
-pub fn plantilla_json(r: &Result_, dpi: u32, creado: &str) -> String {
+pub fn plantilla_json(r: &Result_, dpi: u32, creado: &str) -> String { plantilla_wh(r.w as f64, r.h as f64, &r.background.to_uppercase(), dpi, creado) }
+/// tplContract de una escena sin textos ni QR cuya ventana es la imagen entera.
+pub fn plantilla_wh(w: f64, h: f64, fondo: &str, dpi: u32, creado: &str) -> String {
     use escena::J;
-    let (w, h) = (r.w as f64, r.h as f64); let dpi_f = dpi as f64;
+    let dpi_f = dpi as f64;
     escena::texto(&J::O(vec![
         ("format", J::S("recrear-plantilla".into())), ("version", J::N(1.0)), ("generator", J::S("Recrear".into())), ("created", J::S(creado.into())),
         ("canvas", J::O(vec![
             ("viewBox", J::A(vec![J::N(0.0), J::N(0.0), J::N(tpl_num(w)), J::N(tpl_num(h))])), ("width", J::N(tpl_num(w))), ("height", J::N(tpl_num(h))),
-            ("unit", J::S("px".into())), ("dpi", J::N(dpi_f)), ("px_to_pt", J::N(72.0 / dpi_f)), ("background", J::S(r.background.to_uppercase())),
+            ("unit", J::S("px".into())), ("dpi", J::N(dpi_f)), ("px_to_pt", J::N(72.0 / dpi_f)), ("background", J::S(fondo.into())),
         ])),
         ("variables", J::A(vec![])), ("boxes", J::A(vec![])), ("qrs", J::A(vec![])), ("fonts", J::A(vec![])), ("testData", J::O(vec![])),
         ("expected", J::O(vec![("boxes", J::A(vec![])), ("qrs", J::A(vec![]))])),
@@ -209,6 +211,26 @@ pub fn zip(r: &Result_, nombre: &str, dpi: u32, creado: &str) -> Vec<u8> {
     let svg = svg::scene_svg(r); let esc = escena::escena_json(r);
     let html = rec_html(&svg, &format!("Recreación de {}", if nombre.is_empty() { "mi diseño" } else { nombre }));
     let py = rec_py(&esc); let tpl = plantilla_json(r, dpi, creado); let limpio = svg_limpio(r, dpi);
+    zip_store(&[("recreacion.svg", svg.as_bytes()), ("recreacion.html", html.as_bytes()), ("recrear_cairo.py", py.as_bytes()),
+                ("plantilla.json", tpl.as_bytes()), ("escena.json", esc.as_bytes()), ("recreacion-limpia.svg", limpio.as_bytes())])
+}
+
+/// cleanSVG(tidyScene(escena).sc, {unit: 'mm', dpi}) de una escena del motor anterior.
+pub fn svg_limpio_anterior(sc: &crate::escena_ant::Escena, dpi: u32) -> String {
+    use crate::escena_ant as ea; let n2 = svg::n2; let t = ea::tidy(sc); let w = t.window; let dpi = dpi as f64;
+    let quita = |s: String| { let mut o = String::with_capacity(s.len()); let mut r = &s[..];
+        while let Some(p) = r.find(" id=\"") { let q = &r[p + 5..]; if q.starts_with("gr-") { o.push_str(&r[..p + 5]); r = q; continue; } o.push_str(&r[..p]); r = match q.find('"') { Some(k) => &q[k + 1..], None => "" }; }
+        o.push_str(r); o };
+    let cuerpo: Vec<String> = ea::live_els(&t).into_iter().map(|i| quita(ea::el_svg(&t.elements[i]))).collect();
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}mm\" height=\"{}mm\" viewBox=\"{} {} {} {}\">\n<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n{}\n</svg>\n",
+        mm(w.w, dpi), mm(w.h, dpi), n2(w.x), n2(w.y), n2(w.w), n2(w.h), n2(w.x), n2(w.y), n2(w.w), n2(w.h), t.background, cuerpo.join("\n"))
+}
+/// El zip entero de una recreación del motor anterior.
+pub fn zip_anterior(sc: &crate::escena_ant::Escena, nombre: &str, dpi: u32, creado: &str) -> Vec<u8> {
+    use crate::escena_ant as ea; let dpi = if dpi == 0 { 300 } else { dpi };
+    let svg = ea::scene_svg(sc, false); let esc = ea::scene_json(sc);
+    let html = rec_html(&svg, &format!("Recreación de {}", if nombre.is_empty() { "mi diseño" } else { nombre }));
+    let py = rec_py(&esc); let tpl = plantilla_wh(sc.window.w, sc.window.h, &sc.background, dpi, creado); let limpio = svg_limpio_anterior(sc, dpi);
     zip_store(&[("recreacion.svg", svg.as_bytes()), ("recreacion.html", html.as_bytes()), ("recrear_cairo.py", py.as_bytes()),
                 ("plantilla.json", tpl.as_bytes()), ("escena.json", esc.as_bytes()), ("recreacion-limpia.svg", limpio.as_bytes())])
 }

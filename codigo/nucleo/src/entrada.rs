@@ -78,3 +78,22 @@ pub fn recrear(nombre: &str, im: &Imagen, opts: &crate::nucleo::Opts) -> Result<
         else { format!("No pude recrear «{nombre}» por un fallo interno ({det}). Si se repite, dime este mensaje.") }
     })
 }
+
+/// El motor anterior de la app web (recreateOld → recreateExact), sin que un fallo interno cierre el programa.
+/// `bytes` = el archivo tal cual (los JPG los vuelve a leer como Chrome).
+pub fn recrear_anterior(nombre: &str, im: &Imagen, bytes: Option<Vec<u8>>) -> Result<crate::escena_ant::RecAnt, String> {
+    let previo = std::panic::take_hook(); std::panic::set_hook(Box::new(|_| {}));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let img = crate::teselas::Px { w: im.w, h: im.h, d: im.premul.clone().unwrap_or_else(|| im.rgba.clone()) };
+        let mut c = crate::teselas::CacheCc::nueva(img, if im.jpeg { bytes } else { None }, im.ori);
+        c.setup(false, false);
+        let nj = { let l = nombre.to_lowercase(); l.ends_with(".jpg") || l.ends_with(".jpeg") };
+        let mut an = crate::anterior::Anterior::nuevo(c, nj, crate::anterior::Ajustes::default());
+        crate::escena_ant::recrear(&mut an)
+    }));
+    std::panic::set_hook(previo);
+    r.map_err(|e| {
+        let det = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        format!("No pude recrear «{nombre}» ni con el motor anterior ({det}). Si se repite, dime este mensaje.")
+    })
+}

@@ -1,36 +1,106 @@
-//! La ventana de Recrear (interfaz egui).
-use crate::trabajo;
-use eframe::egui;
+//! La ventana de Recrear: una sola pantalla, minimalista.
+//!
+//! 1. Sin imagen: una zona grande «Suelta aquí tu imagen» (también se puede pulsar para elegirla).
+//! 2. Con imagen: la imagen y un botón grande «Recrear».
+//! 3. Con la recreación: Original y Recreación en la misma vista con una barra para comparar, el resultado en una línea
+//!    y un solo botón, «Exportar». Lo demás (abrir otra, afinar contornos, motores, diferencias, tema) va en el menú «•••».
+use crate::trabajo::{self, Modo, Motor};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use std::sync::mpsc;
 
-#[derive(PartialEq, Clone, Copy, Debug)]
-pub enum Vista { Original, Recreacion, Diferencias }
-
 enum Msg { Abierto(Result<trabajo::Documento, String>), Recreado(Result<trabajo::Recreacion, String>) }
+
+/// Qué exportar con «Exportar».
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Formato { Svg, Png, Zip }
 
 pub struct App {
     doc: Option<std::sync::Arc<trabajo::Documento>>,
     pub inicial: Option<std::path::PathBuf>,
     rec: Option<trabajo::Recreacion>,
-    vista: Vista,
-    planas: bool,
     ocupado: Option<(String, std::time::Instant)>,
     rx: Option<mpsc::Receiver<Msg>>,
+    /// mensaje de error o aviso (abajo, en pequeño)
     aviso: String,
-    texturas: [Option<egui::TextureHandle>; 3],
+    tex_orig: Option<egui::TextureHandle>,
+    tex_rec: Option<egui::TextureHandle>,
+    tex_dif: Option<egui::TextureHandle>,
     distintos: usize,
+    /// dónde está la barra de comparar: 0 = todo Recreación, 1 = todo Original
+    corte: f32,
+    ver_dif: bool,
+    pub motor: Motor,
+    pub modo: Modo,
+    /// zoom relativo al encaje (1 = la imagen cabe entera) y desplazamiento en px de pantalla
     zoom: f32,
+    pan: Vec2,
+    preparado: bool,
+    /// el último archivo guardado (para la prueba y para el aviso)
+    pub guardado: Option<std::path::PathBuf>,
+    /// dónde se pintó la imagen la última vez (para la prueba)
+    rect_img: Rect,
 }
 
 impl Default for App {
     fn default() -> Self {
-        App { doc: None, inicial: None, rec: None, vista: Vista::Original, planas: false, ocupado: None, rx: None, aviso: "Abre una imagen PNG o JPG para empezar.".into(), texturas: [None, None, None], distintos: 0, zoom: 0.0 }
+        App { doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
+            distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING }
     }
 }
+
+const ACENTO: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+const ACENTO_OSCURO: Color32 = Color32::from_rgb(0x4F, 0x86, 0xF7);
+const BIEN: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
 
 fn textura(ctx: &egui::Context, nombre: &str, w: usize, h: usize, rgba: &[u8]) -> egui::TextureHandle {
     ctx.load_texture(nombre, egui::ColorImage::from_rgba_unmultiplied([w, h], rgba), egui::TextureOptions::NEAREST)
 }
+
+/// 1234567 → «1.234.567»
+pub fn miles(n: usize) -> String {
+    let s = n.to_string(); let b = s.as_bytes(); let mut o = String::new();
+    for (i, c) in b.iter().enumerate() { if i > 0 && (b.len() - i) % 3 == 0 { o.push('.'); } o.push(*c as char); }
+    o
+}
+/// 97.25 → «97,25»; nunca redondea a 100 algo que no lo es
+pub fn pct(p: f64) -> String { let t = (p * 100.0).floor() / 100.0; format!("{t:.2}").replace('.', ",") }
+fn segundos(ms: u128) -> String { if ms < 1000 { format!("{ms} ms") } else { format!("{:.1} s", ms as f64 / 1000.0).replace('.', ",") } }
+
+/// Inter (licencia OFL, en fuentes/) para toda la ventana.
+fn fuentes(ctx: &egui::Context) {
+    let mut f = egui::FontDefinitions::default();
+    f.font_data.insert("Inter".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../fuentes/Inter-Regular.otf"))));
+    f.font_data.insert("InterSB".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../fuentes/Inter-SemiBold.otf"))));
+    f.families.get_mut(&egui::FontFamily::Proportional).unwrap().insert(0, "Inter".into());
+    let mut fuerte = vec!["InterSB".to_string()]; fuerte.extend(f.families[&egui::FontFamily::Proportional].iter().skip(1).cloned());
+    f.families.insert(egui::FontFamily::Name("fuerte".into()), fuerte);
+    ctx.set_fonts(f);
+}
+
+fn estilo(ctx: &egui::Context) {
+    for (tema, mut v) in [(egui::Theme::Light, egui::Visuals::light()), (egui::Theme::Dark, egui::Visuals::dark())] {
+        let claro = tema == egui::Theme::Light;
+        let acento = if claro { ACENTO } else { ACENTO_OSCURO };
+        v.panel_fill = if claro { Color32::from_rgb(0xF5, 0xF5, 0xF7) } else { Color32::from_rgb(0x17, 0x17, 0x1A) };
+        v.window_fill = if claro { Color32::WHITE } else { Color32::from_rgb(0x22, 0x22, 0x26) };
+        v.selection.bg_fill = acento;
+        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+        v.hyperlink_color = acento;
+        v.widgets.inactive.corner_radius = CornerRadius::same(8); v.widgets.hovered.corner_radius = CornerRadius::same(8);
+        v.widgets.active.corner_radius = CornerRadius::same(8); v.widgets.noninteractive.corner_radius = CornerRadius::same(8);
+        v.window_corner_radius = CornerRadius::same(12); v.menu_corner_radius = CornerRadius::same(10);
+        ctx.set_visuals_of(tema, v);
+    }
+    ctx.all_styles_mut(|s| {
+        s.spacing.button_padding = egui::vec2(12.0, 6.0);
+        s.spacing.item_spacing = egui::vec2(8.0, 8.0);
+        s.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.5));
+        s.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.5));
+        s.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.5));
+    });
+}
+
+fn fuerte(t: &str, tam: f32) -> RichText { RichText::new(t).family(egui::FontFamily::Name("fuerte".into())).size(tam) }
 
 impl App {
     fn en_segundo_plano(&mut self, ctx: &egui::Context, que: &str, f: impl FnOnce() -> Msg + Send + 'static) {
@@ -41,15 +111,19 @@ impl App {
 
     pub fn abrir_ruta(&mut self, ctx: &egui::Context, ruta: std::path::PathBuf) {
         if self.ocupado.is_some() { return; }
-        let n = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.en_segundo_plano(ctx, &format!("Abriendo «{n}»…"), move || Msg::Abierto(trabajo::abrir(&ruta)));
+        self.en_segundo_plano(ctx, "Abriendo…", move || Msg::Abierto(trabajo::abrir(&ruta)));
     }
 
-    fn recrear(&mut self, ctx: &egui::Context, pm: bool) {
-        let Some(d2) = self.doc.clone() else { return };
-        let m = if self.planas { trabajo::Motor::Planas } else { trabajo::Motor::Fiel };
-        self.en_segundo_plano(ctx, if pm { "«Precisión máxima»: afinando contornos y corrigiendo hasta 0 píxeles distintos…" } else { "Recreando…" },
-            move || Msg::Recreado(if pm { trabajo::precision_maxima(&d2, &m) } else { trabajo::recrear(&d2, &m) }));
+    fn elegir(&mut self, ctx: &egui::Context) {
+        if self.ocupado.is_some() { return; }
+        if let Some(p) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg"]).pick_file() { self.abrir_ruta(ctx, p); }
+    }
+
+    pub fn recrear(&mut self, ctx: &egui::Context) {
+        let Some(d) = self.doc.clone() else { return };
+        if self.ocupado.is_some() { return; }
+        let (m, o) = (self.motor, self.modo);
+        self.en_segundo_plano(ctx, if o == Modo::Afinada { "Afinando contornos…" } else { "Recreando…" }, move || Msg::Recreado(trabajo::recrear(&d, m, o)));
     }
 
     fn recibir(&mut self, ctx: &egui::Context) {
@@ -58,113 +132,248 @@ impl App {
         self.rx = None; self.ocupado = None;
         match m {
             Msg::Abierto(Ok(d)) => {
-                self.texturas = [Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba)), None, None];
-                self.aviso = format!("«{}»: {} × {} px.", d.nombre, d.im.w, d.im.h);
-                self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.vista = Vista::Original; self.zoom = 0.0;
+                self.tex_orig = Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba));
+                self.tex_rec = None; self.tex_dif = None; self.aviso.clear();
+                self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
             }
             Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
             Msg::Recreado(Ok(r)) => {
                 let d = self.doc.as_ref().unwrap();
                 let (dif, n) = trabajo::diferencias(&d.im.rgba, &r.pintado);
-                self.texturas[1] = Some(textura(ctx, "recreacion", d.im.w, d.im.h, &r.pintado));
-                self.texturas[2] = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
-                self.distintos = n;
-                self.aviso = format!("{}{} {} tintas, {} piezas, {:.1} s. {}", if r.pm { "«Precisión máxima»: " } else { "" }, r.nota_txt, r.tintas, r.piezas, r.ms as f64 / 1000.0,
-                    if n == 0 { "0 píxeles distintos del Original.".to_string() } else { format!("{n} píxeles distintos del Original.") });
-                self.rec = Some(r); self.vista = Vista::Recreacion;
+                self.tex_rec = Some(textura(ctx, "recreacion", d.im.w, d.im.h, &r.pintado));
+                self.tex_dif = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
+                self.distintos = n; self.aviso = r.aviso.clone().unwrap_or_default(); self.corte = 0.5;
+                self.rec = Some(r);
             }
         }
     }
 
-    /// Para la prueba: qué dice la barra de estado y si hay un trabajo en marcha.
+    // ---- para la prueba real (lo mismo que hacen los botones y la barra)
     pub fn aviso(&self) -> &str { &self.aviso }
     pub fn ocupado(&self) -> bool { self.ocupado.is_some() }
+    pub fn documento(&self) -> Option<&trabajo::Documento> { self.doc.as_deref() }
     pub fn recreacion(&self) -> Option<&trabajo::Recreacion> { self.rec.as_ref() }
-    pub fn vista(&self) -> Vista { self.vista }
     pub fn distintos(&self) -> usize { self.distintos }
-    /// Guardar el SVG en una ruta dada (lo que hace el diálogo «Guardar SVG…» tras elegir el archivo).
-    pub fn guardar_svg_en(&mut self, p: &std::path::Path) -> Result<(), String> {
-        let Some(r) = &self.rec else { return Err("No hay recreación.".into()) };
-        let res = trabajo::guardar(p, &r.svg);
-        self.aviso = match &res { Ok(()) => format!("Guardado en «{}».", p.display()), Err(e) => e.clone() };
+    pub fn corte(&self) -> f32 { self.corte }
+    pub fn rect_imagen(&self) -> Rect { self.rect_img }
+    pub fn ver_diferencias(&self) -> bool { self.ver_dif }
+
+    /// Lo que hace «Exportar» tras elegir el archivo en el diálogo.
+    pub fn exportar_en(&mut self, f: Formato, p: &std::path::Path) -> Result<(), String> {
+        let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return Err("Aún no hay recreación.".into()) };
+        let datos = match f {
+            Formato::Svg => r.svg.clone(),
+            Formato::Png => trabajo::png(d, r)?,
+            Formato::Zip => trabajo::zip(d, r).ok_or("Esta recreación no tiene escena editable.")?.1,
+        };
+        let res = trabajo::guardar(p, &datos);
+        match &res { Ok(()) => { self.guardado = Some(p.to_path_buf()); self.aviso = format!("Guardado en «{}».", p.display()); } Err(e) => self.aviso = e.clone() }
         res
     }
 
-    /// Guardar el .zip en una ruta dada (lo que hace «Guardar todo (.zip)…» tras elegir el archivo).
-    pub fn guardar_zip_en(&mut self, p: &std::path::Path) -> Result<(), String> {
-        let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return Err("No hay recreación.".into()) };
-        let Some((_, z)) = trabajo::zip(d, r) else { return Err("El .zip se guarda de la recreación, no de «Precisión máxima».".into()) };
-        let res = trabajo::guardar(p, &z);
-        self.aviso = match &res { Ok(()) => format!("Guardado en «{}».", p.display()), Err(e) => e.clone() };
-        res
-    }
-
-    fn guardar_zip(&mut self) {
-        let (Some(d), Some(_)) = (&self.doc, &self.rec) else { return };
-        let nombre = recrear_nucleo::exportar::nombre_zip(&d.nombre);
-        if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter("ZIP", &["zip"]).save_file() { let _ = self.guardar_zip_en(&p); }
-    }
-
-    fn guardar_svg(&mut self) {
-        let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return };
+    fn exportar(&mut self, f: Formato) {
+        let Some(d) = &self.doc else { return };
         let base = std::path::Path::new(&d.nombre).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or("recreacion".into());
-        if let Some(p) = rfd::FileDialog::new().set_file_name(format!("{base}-recreacion.svg")).add_filter("SVG", &["svg"]).save_file() {
-            self.aviso = match trabajo::guardar(&p, &r.svg) { Ok(()) => format!("Guardado en «{}».", p.display()), Err(e) => e };
+        let (nombre, filtro, ext) = match f {
+            Formato::Svg => (format!("{base}-recreacion.svg"), "SVG", "svg"),
+            Formato::Png => (format!("{base}-recreacion.png"), "PNG", "png"),
+            Formato::Zip => (recrear_nucleo::exportar::nombre_zip(&d.nombre), "ZIP", "zip"),
+        };
+        if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter(filtro, &[ext]).save_file() { let _ = self.exportar_en(f, &p); }
+    }
+
+    /// El menú «•••»: lo que no hace falta a cada rato.
+    fn menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let libre = self.ocupado.is_none();
+        if ui.add_enabled(libre, egui::Button::new("Abrir otra imagen…").shortcut_text("Ctrl+O")).clicked() { ui.close(); self.elegir(ctx); }
+        ui.separator();
+        let mut afinar = self.modo == Modo::Afinada;
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut afinar, "Afinar contornos (más lento)")).on_hover_text("Ajusta cada forma al borde real antes de corregir: menos píxeles en la capa de corrección.").changed() {
+            self.modo = if afinar { Modo::Afinada } else { Modo::Exacta };
         }
+        let mut planas = self.motor == Motor::Planas;
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut planas, "Tintas planas")).changed() { self.motor = if planas { Motor::Planas } else { Motor::Fiel }; }
+        let mut ant = self.motor == Motor::Anterior;
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut ant, "Motor anterior")).on_hover_text("Círculos, elipses, rectángulos y arcos medidos, como el motor anterior de la app web.").changed() { self.motor = if ant { Motor::Anterior } else { Motor::Fiel }; }
+        let mut sin = self.modo == Modo::Formas;
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut sin, "Solo formas, sin corrección")).on_hover_text("Como la app web: sin la capa que deja la recreación idéntica al Original.").changed() { self.modo = if sin { Modo::Formas } else { Modo::Exacta }; }
+        ui.separator();
+        ui.add_enabled(self.rec.is_some(), egui::Checkbox::new(&mut self.ver_dif, "Ver diferencias")).on_hover_text("Rojo: falta en la recreación. Azul: sobra.");
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label("Tema");
+            let mut t = ctx.options(|o| o.theme_preference);
+            let a = t;
+            ui.selectable_value(&mut t, egui::ThemePreference::System, "Sistema");
+            ui.selectable_value(&mut t, egui::ThemePreference::Light, "Claro");
+            ui.selectable_value(&mut t, egui::ThemePreference::Dark, "Oscuro");
+            if t != a { ctx.set_theme(t); }
+        });
+    }
+
+    /// La vista de la imagen. Con recreación: la barra de comparar (izquierda Original, derecha Recreación).
+    fn vista(&mut self, ui: &mut egui::Ui, zona: Rect) {
+        let Some(t0) = self.tex_orig.clone() else { return };
+        let tam = t0.resolution_vec2();
+        // cabe entera; una imagen pequeña se amplía por un factor entero (píxeles nítidos) hasta unos 320 px de lado
+        let cabe = (zona.width() / tam.x).min(zona.height() / tam.y);
+        let encaje = if cabe <= 1.0 { cabe } else { cabe.min((320.0 / tam.x.max(tam.y)).floor().max(1.0)) }.max(0.001);
+        let esc = encaje * self.zoom;
+        let r = Rect::from_center_size(zona.center() + self.pan, tam * esc);
+        let resp = ui.interact(zona, ui.scope_id().with("vista"), Sense::click_and_drag()).on_hover_cursor(if self.rec.is_some() { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::Default });
+        // zoom con Ctrl + rueda, centrado en el cursor; desplazar con la rueda; doble clic: volver a encajar
+        if resp.hovered() {
+            let (dz, ds, cur) = ui.input(|i| (if i.modifiers.command { i.smooth_scroll_delta.y } else { 0.0 }, if i.modifiers.command { Vec2::ZERO } else { i.smooth_scroll_delta }, i.pointer.hover_pos()));
+            if dz != 0.0 { let z0 = self.zoom; self.zoom = (self.zoom * (1.0 + dz / 300.0)).clamp(1.0, 64.0 / encaje.max(1e-3)); if let Some(c) = cur { let k = self.zoom / z0; let o = c - zona.center(); self.pan = o - (o - self.pan) * k; } }
+            if ds != Vec2::ZERO && self.zoom > 1.0 { self.pan += ds; }
+        }
+        if resp.double_clicked() { self.zoom = 1.0; self.pan = Vec2::ZERO; }
+        let hay = self.rec.is_some();
+        resp.widget_info(|| egui::WidgetInfo::labeled(if hay { egui::accesskit::Role::Slider } else { egui::accesskit::Role::Image }, true, if hay { "Comparar" } else { "Imagen" }));
+        let pintor = ui.painter_at(zona);
+        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        // tablero sutil bajo la imagen para ver su borde
+        pintor.rect_stroke(r.expand(0.5), 0, Stroke::new(1.0, ui.visuals().weak_text_color().gamma_multiply(0.25)), StrokeKind::Outside);
+        let Some(trec) = (if self.ver_dif { self.tex_dif.clone() } else { self.tex_rec.clone() }) else {
+            pintor.image(t0.id(), r, uv, Color32::WHITE);
+            return;
+        };
+        if resp.dragged() || resp.clicked() || resp.drag_started() {
+            if let Some(p) = resp.interact_pointer_pos() { self.corte = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0); }
+        }
+        self.rect_img = r;
+        let x = r.left() + r.width() * self.corte;
+        let izq = Rect::from_min_max(r.min, Pos2::new(x, r.max.y)); let der = Rect::from_min_max(Pos2::new(x, r.min.y), r.max);
+        pintor.with_clip_rect(izq.intersect(zona)).image(t0.id(), r, uv, Color32::WHITE);
+        pintor.with_clip_rect(der.intersect(zona)).image(trec.id(), r, uv, Color32::WHITE);
+        // la barra y su asa
+        let yv = (r.top().max(zona.top()), r.bottom().min(zona.bottom()));
+        pintor.line_segment([Pos2::new(x, yv.0), Pos2::new(x, yv.1)], Stroke::new(2.0, Color32::WHITE));
+        pintor.line_segment([Pos2::new(x - 1.5, yv.0), Pos2::new(x - 1.5, yv.1)], Stroke::new(1.0, Color32::from_black_alpha(60)));
+        let c = Pos2::new(x, (yv.0 + yv.1) / 2.0);
+        pintor.circle_filled(c, 15.0, Color32::WHITE); pintor.circle_stroke(c, 15.0, Stroke::new(1.0, Color32::from_black_alpha(70)));
+        let fl = Color32::from_rgb(0x33, 0x33, 0x38);
+        pintor.add(egui::Shape::convex_polygon(vec![c + egui::vec2(-10.0, 0.0), c + egui::vec2(-4.0, -5.0), c + egui::vec2(-4.0, 5.0)], fl, Stroke::NONE));
+        pintor.add(egui::Shape::convex_polygon(vec![c + egui::vec2(10.0, 0.0), c + egui::vec2(4.0, 5.0), c + egui::vec2(4.0, -5.0)], fl, Stroke::NONE));
+        // etiquetas
+        let etiqueta = |texto: &str, a: Pos2, derecha: bool| {
+            let g = pintor.layout_no_wrap(texto.to_string(), egui::FontId::proportional(12.5), Color32::WHITE);
+            let mut rr = Rect::from_min_size(a, g.size() + egui::vec2(16.0, 8.0));
+            if derecha { rr = rr.translate(egui::vec2(-rr.width(), 0.0)); }
+            pintor.rect_filled(rr, 10, Color32::from_black_alpha(150));
+            pintor.galley(rr.min + egui::vec2(8.0, 4.0), g, Color32::WHITE);
+        };
+        let top = r.top().max(zona.top()) + 10.0;
+        let caben = r.width() >= 200.0;
+        if caben && self.corte > 0.08 { etiqueta("Original", Pos2::new(r.left().max(zona.left()) + 10.0, top), false); }
+        if caben && self.corte < 0.92 { etiqueta(if self.ver_dif { "Diferencias" } else { "Recreación" }, Pos2::new(r.right().min(zona.right()) - 10.0, top), true); }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if !self.preparado { fuentes(&ctx); estilo(&ctx); self.preparado = true; }
         self.recibir(&ctx);
         if let Some(p) = self.inicial.take() { self.abrir_ruta(&ctx, p); }
-        // arrastrar y soltar un archivo sobre la ventana
+        // soltar un archivo en cualquier sitio de la ventana
         if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())) { self.abrir_ruta(&ctx, p); }
+        let encima = ctx.input(|i| !i.raw.hovered_files.is_empty());
         let libre = self.ocupado.is_none();
-        egui::Panel::top("barra").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(libre, egui::Button::new("Abrir…")).clicked() {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg"]).pick_file() { self.abrir_ruta(&ctx, p); }
-                }
-                ui.separator();
-                let hay = self.doc.is_some() && libre;
-                if ui.add_enabled(hay, egui::Button::new("Recrear")).clicked() { self.recrear(&ctx, false); }
-                if ui.add_enabled(hay, egui::Button::new("Precisión máxima")).on_hover_text("Afina los contornos y corrige hasta que no quede ningún píxel distinto del Original.").clicked() { self.recrear(&ctx, true); }
-                ui.add_enabled(libre, egui::Checkbox::new(&mut self.planas, "Tintas planas"));
-                ui.separator();
-                let hay_rec = self.rec.is_some();
-                for (v, t) in [(Vista::Original, "Original"), (Vista::Recreacion, "Recreación"), (Vista::Diferencias, "Diferencias")] {
-                    let en = v == Vista::Original || hay_rec;
-                    let b = ui.add_enabled(en, egui::Button::new(t).selected(self.vista == v));
-                    let b = if v == Vista::Diferencias { b.on_hover_text("Rojo: falta en la recreación. Azul: sobra.") } else { b };
-                    if b.clicked() { self.vista = v; }
-                }
-                ui.separator();
-                if ui.add_enabled(hay_rec && libre, egui::Button::new("Guardar SVG…")).clicked() { self.guardar_svg(); }
-                let hay_escena = self.rec.as_ref().is_some_and(|r| r.escena.is_some());
-                if ui.add_enabled(hay_escena && libre, egui::Button::new("Guardar todo (.zip)…")).clicked() { self.guardar_zip(); }
-            });
-        });
-        egui::Panel::bottom("estado").show(ui, |ui| {
+        // atajos
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) { self.elegir(&ctx); }
+        if libre && self.doc.is_some() && self.rec.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) { self.recrear(&ctx); }
+        if libre && self.rec.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) { self.exportar(Formato::Svg); }
+        let acento = if ui.visuals().dark_mode { ACENTO_OSCURO } else { ACENTO };
+        let flojo = ui.visuals().weak_text_color();
+
+        egui::Panel::top("cabecera").frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(16, 10))).show(ui, |ui| {
             ui.horizontal(|ui| {
-                if let Some((t, t0)) = &self.ocupado { ui.spinner(); ui.label(format!("{t} {:.0} s", t0.elapsed().as_secs_f32())); ctx.request_repaint_after(std::time::Duration::from_millis(250)); }
-                else { ui.label(&self.aviso); }
+                // el nombre de la app, pintado (no es un botón ni se confunde con «Recrear»)
+                let g = ui.painter().layout_no_wrap("Recrear".into(), egui::FontId::new(16.0, egui::FontFamily::Name("fuerte".into())), ui.visuals().text_color());
+                let (rr, _) = ui.allocate_exact_size(g.size(), Sense::hover()); ui.painter().galley(rr.min, g, Color32::WHITE);
+                if let Some(d) = &self.doc { ui.label(RichText::new(format!("  {}  ·  {} × {} px", d.nombre, miles(d.im.w), miles(d.im.h))).color(flojo).size(13.0)); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.menu_button(RichText::new("•••").size(15.0), |ui| { ui.set_min_width(250.0); self.menu(ui, &ctx); }).response.on_hover_text("Más opciones");
+                });
             });
         });
-        egui::CentralPanel::default().show(ui, |ui| {
-            let i = match self.vista { Vista::Original => 0, Vista::Recreacion => 1, Vista::Diferencias => 2 };
-            let Some(t) = self.texturas[i].clone().or_else(|| self.texturas[0].clone()) else {
-                ui.centered_and_justified(|ui| ui.label("Arrastra aquí una imagen o pulsa «Abrir…»."));
+
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 24, right: 24, top: 8, bottom: 20 })).show(ui, |ui| {
+            let total = ui.available_rect_before_wrap();
+            // 1. sin imagen: la zona para soltar
+            if self.doc.is_none() {
+                let caja = Rect::from_center_size(total.center(), egui::vec2(total.width().min(560.0), total.height().min(320.0)));
+                let resp = ui.interact(caja, ui.scope_id().with("soltar"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                let activo = encima || resp.hovered();
+                let p = ui.painter();
+                p.rect_filled(caja, 18, if activo { acento.gamma_multiply(0.08) } else { ui.visuals().window_fill });
+                p.rect_stroke(caja, 18, Stroke::new(if activo { 2.0 } else { 1.5 }, if activo { acento } else { flojo.gamma_multiply(0.45) }), StrokeKind::Inside);
+                let c = caja.center();
+                // flecha hacia arriba
+                p.circle_filled(c - egui::vec2(0.0, 46.0), 26.0, acento.gamma_multiply(0.12));
+                p.line_segment([c - egui::vec2(0.0, 58.0), c - egui::vec2(0.0, 34.0)], Stroke::new(2.5, acento));
+                p.line_segment([c - egui::vec2(0.0, 58.0), c - egui::vec2(9.0, 49.0)], Stroke::new(2.5, acento));
+                p.line_segment([c - egui::vec2(0.0, 58.0), c - egui::vec2(-9.0, 49.0)], Stroke::new(2.5, acento));
+                let tc = ui.visuals().text_color();
+                p.text(c + egui::vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, if self.ocupado.is_some() { "Abriendo…" } else { "Suelta aquí tu imagen" }, egui::FontId::new(22.0, egui::FontFamily::Name("fuerte".into())), tc);
+                p.text(c + egui::vec2(0.0, 38.0), egui::Align2::CENTER_CENTER, "o haz clic para elegirla  ·  PNG o JPG", egui::FontId::proportional(14.0), flojo);
+                if !self.aviso.is_empty() { p.text(c + egui::vec2(0.0, 78.0), egui::Align2::CENTER_CENTER, &self.aviso, egui::FontId::proportional(13.0), ui.visuals().error_fg_color); }
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Elegir imagen"));
+                if resp.clicked() { self.elegir(&ctx); }
                 return;
-            };
-            let tam = t.size_vec2(); let disp = ui.available_size();
-            if self.zoom == 0.0 { self.zoom = (disp.x / tam.x).min(disp.y / tam.y).min(1.0).max(0.01); }
-            // rueda con Ctrl: zoom
-            let dz = ui.input(|i| if i.modifiers.command { i.smooth_scroll_delta.y } else { 0.0 });
-            if dz != 0.0 { self.zoom = (self.zoom * (1.0 + dz / 400.0)).clamp(0.01, 64.0); }
-            egui::ScrollArea::both().show(ui, |ui| { ui.add(egui::Image::new(&t).fit_to_exact_size(tam * self.zoom)); });
+            }
+            // 2 y 3: la imagen arriba, la barra de abajo con el resultado y el botón
+            let alto_pie = 84.0;
+            let zona = Rect::from_min_max(total.min, Pos2::new(total.max.x, total.max.y - alto_pie));
+            self.vista(ui, zona);
+            if encima { ui.painter().rect_stroke(zona, 14, Stroke::new(2.0, acento), StrokeKind::Inside); }
+            if let Some((t, t0)) = &self.ocupado {
+                let caja = Rect::from_center_size(zona.center(), egui::vec2(240.0, 56.0));
+                ui.painter().rect_filled(caja, 14, ui.visuals().window_fill.gamma_multiply(0.96));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(caja.shrink2(egui::vec2(18.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                    ui.spinner(); ui.label(format!("{t}  {:.0} s", t0.elapsed().as_secs_f32()));
+                });
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+            let pie = Rect::from_min_max(Pos2::new(total.min.x, total.max.y - alto_pie + 12.0), total.max);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(pie).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
+                match &self.rec {
+                    None => {
+                        let b = egui::Button::new(fuerte("Recrear", 17.0).color(Color32::WHITE)).fill(acento).min_size(egui::vec2(200.0, 46.0)).corner_radius(23);
+                        if ui.add_enabled(libre, b).on_hover_text("Intro").clicked() { self.recrear(&ctx); }
+                        if !self.aviso.is_empty() { ui.label(RichText::new(&self.aviso).color(ui.visuals().error_fg_color).size(13.0)); }
+                    }
+                    Some(r) => {
+                        let identica = r.quedan == 0 && r.quedan_svg == 0;
+                        let (linea, detalle) = (
+                            if identica { "✓ Idéntica al original: 0 píxeles distintos".to_string() } else { format!("{} píxeles distintos del original", miles(self.distintos)) },
+                            {
+                                let mut s = format!("Formas editables: {} %  ·  {} piezas", pct(r.nota_formas), miles(r.piezas));
+                                if r.corregidos > 0 { s.push_str(&format!("  ·  corrección exacta: {} px", miles(r.corregidos))); }
+                                s.push_str(&format!("  ·  {}", segundos(r.ms))); s
+                            });
+                        let mut exportar = None;
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(fuerte(&linea, 15.5).color(if identica { BIEN } else { ui.visuals().text_color() }));
+                                ui.label(RichText::new(&detalle).color(flojo).size(12.5));
+                                if !self.aviso.is_empty() { ui.label(RichText::new(&self.aviso).color(flojo).size(12.0)); }
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let b = ui.add_enabled(libre, egui::Button::new(fuerte("Exportar", 15.0).color(Color32::WHITE)).fill(acento).min_size(egui::vec2(132.0, 40.0)).corner_radius(20));
+                                egui::Popup::menu(&b).show(|ui| {
+                                    ui.set_min_width(230.0);
+                                    if ui.button("SVG idéntico (.svg)").clicked() { exportar = Some(Formato::Svg); }
+                                    if ui.button("Imagen (.png)").clicked() { exportar = Some(Formato::Png); }
+                                    if ui.add_enabled(r.escena.is_some(), egui::Button::new("Paquete editable (.zip)")).clicked() { exportar = Some(Formato::Zip); }
+                                });
+                            });
+                        });
+                        if let Some(f) = exportar { self.exportar(f); }
+                    }
+                }
+            });
         });
     }
 }
-

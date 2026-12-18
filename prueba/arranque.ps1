@@ -1,0 +1,52 @@
+# Prueba real de la fase 3 en Windows: el .exe portable y el instalador arrancan la ventana de verdad, recrean,
+# exportan SVG, PNG y .zip con 0 píxeles distintos y se cierran solos; el instalador instala sin administrador,
+# crea el acceso del menú Inicio y la entrada de «Aplicaciones instaladas», y el desinstalador lo quita todo.
+param([string]$Entrega, [string]$Salida)
+$ErrorActionPreference = "Stop"
+$raiz = Split-Path -Parent $PSScriptRoot
+$imagenes = @("$raiz\prueba\imagenes\openmoji_castillo.png", "$raiz\prueba\fase3\punto_1x1.png", "$raiz\prueba\fase3\castillo_foto.jpg", "$raiz\prueba\imagenes\skimage_texto_escaneado.png")
+$mal = 0
+New-Item -ItemType Directory -Force $Salida | Out-Null
+
+function Autoprueba([string]$exe, [string]$img, [string]$dir, [string]$que) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $t = Get-Date
+  $p = Start-Process -FilePath $exe -ArgumentList "--autoprueba `"$img`" `"$dir`"" -Wait -PassThru
+  $s = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
+  $inf = Join-Path $dir "informe.json"
+  if (-not (Test-Path $inf)) { Write-Host "FALLO $que $(Split-Path -Leaf $img): sin informe (salida $($p.ExitCode))"; return $false }
+  $j = Get-Content $inf -Raw | ConvertFrom-Json
+  $ok = $j.ok -and $p.ExitCode -eq 0 -and (Test-Path (Join-Path $dir "ventana.png"))
+  Write-Host ("{0} {1} {2}: salida {3}, motor {4}, distintos {5}/{6}/{7}, {8} s, GPU {9} {10}" -f ($(if ($ok) {"OK   "} else {"FALLO"})), $que, (Split-Path -Leaf $img), $p.ExitCode, $j.motor, $j.distintos, $j.quedan, $j.quedan_svg, $s, $j.gpu, $j.error)
+  return $ok
+}
+
+# 1. El .exe portable: se descomprime en una carpeta cualquiera y se abre tal cual
+$port = Join-Path $Salida "portable"
+Expand-Archive -Force (Join-Path $Entrega "Recrear-portable.zip") (Join-Path $port "programa")
+foreach ($img in $imagenes) {
+  if (-not (Autoprueba (Join-Path $port "programa\Recrear.exe") $img (Join-Path $port (Split-Path -LeafBase $img)) "portable")) { $mal++ }
+}
+# la versión normal (sin AVX2), forzada, da lo mismo
+$env:RECREAR_CPU_BASICA = "1"
+if (-not (Autoprueba (Join-Path $port "programa\Recrear.exe") $imagenes[0] (Join-Path $port "castillo-cpu-basica") "portable (cpu básica)")) { $mal++ }
+Remove-Item Env:RECREAR_CPU_BASICA
+
+# 2. El instalador, en silencio y sin administrador
+$dest = Join-Path $env:LOCALAPPDATA "Programs\RecrearPrueba"
+$p = Start-Process -FilePath (Join-Path $Entrega "Recrear-instalador.exe") -ArgumentList "/S /D=$dest" -Wait -PassThru
+$lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Recrear.lnk"
+$reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Recrear"
+$inst = ($p.ExitCode -eq 0) -and (Test-Path "$dest\Recrear.exe") -and (Test-Path $lnk) -and (Test-Path $reg)
+Write-Host ("{0} instalador: salida {1}, programa {2}, acceso en Inicio {3}, en Aplicaciones instaladas {4}" -f ($(if ($inst) {"OK   "} else {"FALLO"})), $p.ExitCode, (Test-Path "$dest\Recrear.exe"), (Test-Path $lnk), (Test-Path $reg))
+if (-not $inst) { $mal++ }
+foreach ($img in $imagenes[0..1]) {
+  if (-not (Autoprueba "$dest\Recrear.exe" $img (Join-Path $Salida ("instalado-" + (Split-Path -LeafBase $img))) "instalado")) { $mal++ }
+}
+# 3. El desinstalador lo quita todo
+$p = Start-Process -FilePath "$dest\Desinstalar Recrear.exe" -ArgumentList "/S _?=$dest" -Wait -PassThru
+$fuera = ($p.ExitCode -eq 0) -and -not (Test-Path "$dest\Recrear.exe") -and -not (Test-Path $lnk) -and -not (Test-Path $reg)
+Write-Host ("{0} desinstalador: salida {1}, quedan programa {2}, acceso {3}, registro {4}" -f ($(if ($fuera) {"OK   "} else {"FALLO"})), $p.ExitCode, (Test-Path "$dest\Recrear.exe"), (Test-Path $lnk), (Test-Path $reg))
+if (-not $fuera) { $mal++ }
+Write-Host "Fallos: $mal"
+exit $mal

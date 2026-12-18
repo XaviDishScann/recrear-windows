@@ -32,7 +32,7 @@ jobs:
             codigo/app -> target-avx2
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
-        run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip
+        run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip --bin sonda_escena
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
@@ -48,25 +48,52 @@ jobs:
           foreach ($b in "recrear", "recrear_pm", "recrear_zip") { Copy-Item "codigo/nucleo/target-avx2/release/$b.exe" "codigo/nucleo/target/release/$b-avx2.exe" }
       - name: Prueba real (14 imágenes como la app web, precisión máxima y .zip)
         run: python prueba/windows.py codigo/nucleo/target/release salida
-      - name: Prueba de la ventana (pulsa los botones sin pantalla)
+      - name: Prueba real de la fase 3 (motor anterior igual que Chrome y recreación 1:1)
         if: success() || failure()
-        continue-on-error: true
+        run: python prueba/fase3.py codigo/nucleo/target/release codigo/app/target/release salida/fase3
+      - name: Prueba de la ventana (suelta, recrea, compara y exporta sin pantalla)
+        if: success() || failure()
+        shell: pwsh
         working-directory: codigo/app
         env:
-          RECREAR_PRUEBA_IMG: ${{ github.workspace }}/prueba/imagenes/openmoji_castillo.png
-          RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/ventana
           WGPU_BACKEND: dx12
-        run: cargo test --release --locked --test ventana -- --nocapture
-      - name: Reunir el programa
+        run: |
+          $casos = @(
+            @("prueba/imagenes/openmoji_castillo.png", "castillo-claro", "claro"),
+            @("prueba/imagenes/openmoji_castillo.png", "castillo-oscuro", "oscuro"),
+            @("prueba/fase3/punto_1x1.png", "punto-1x1", "claro"),
+            @("prueba/fase3/castillo_foto.jpg", "foto-jpg", "claro"))
+          $mal = 0
+          foreach ($c in $casos) {
+            $env:RECREAR_PRUEBA_IMG = "${{ github.workspace }}/" + $c[0]
+            $env:RECREAR_PRUEBA_SALIDA = "${{ github.workspace }}/salida/ventana/" + $c[1]
+            $env:RECREAR_PRUEBA_TEMA = $c[2]
+            cargo test --release --locked --test ventana -- --nocapture
+            if ($LASTEXITCODE) { Write-Host "FALLO ventana" $c[1]; $mal++ } else { Write-Host "OK ventana" $c[1] }
+          }
+          exit $mal
+      - name: Reunir el programa, el instalador y el .exe portable
         if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force entrega | Out-Null
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
+          Copy-Item codigo/app/fuentes/LICENCIA-Inter.txt entrega/
           foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {
             Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/ -ErrorAction SilentlyContinue
           }
+          if (Test-Path entrega/Recrear.exe) {
+            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt -DestinationPath entrega/Recrear-portable.zip
+            $m = "C:\Program Files (x86)\NSIS\makensis.exe"
+            if (-not (Test-Path $m)) { choco install nsis -y --no-progress | Out-Null }
+            & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: Prueba real del instalador y del .exe portable (ventana de verdad)
+        if: success() || failure()
+        shell: pwsh
+        run: ./prueba/arranque.ps1 -Entrega "$pwd\entrega" -Salida "$pwd\salida\arranque"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

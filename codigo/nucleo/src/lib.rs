@@ -14,4 +14,8 @@ pub mod escena;
 pub mod exportar;
 pub mod cpu;
 pub mod teselas;
+pub mod anterior;
+pub mod trazado;
+pub mod lienzo;
+pub mod escena_ant;
 pub mod color_fma;

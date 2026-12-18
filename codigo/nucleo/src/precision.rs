@@ -326,6 +326,20 @@ pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro 
     }
     log.malos = distintos(&pintar(sc, false), original, thr);
     log.ms_afinado = t0.elapsed().as_millis();
+    corregir(sc, original, &mut log, t0);
+    log
+}
+
+/// Solo la corrección exacta, sin afinar los contornos: 0 píxeles distintos al momento (la recreación de «Recrear»).
+pub fn solo_exacta(sc: &mut Escena, original: &[u8]) -> Registro {
+    let t0 = std::time::Instant::now(); let mut log = Registro::default();
+    log.malos0 = distintos(&pintar(sc, false), original, 0); log.malos = log.malos0;
+    corregir(sc, original, &mut log, t0);
+    log
+}
+
+fn corregir(sc: &mut Escena, original: &[u8], log: &mut Registro, t0: std::time::Instant) {
+    let (w, h) = (sc.w, sc.h);
     // la corrección exacta: tramos de píxeles seguidos que difieren (en el lienzo o en el SVG) con el mismo color en el Original
     let t1 = std::time::Instant::now();
     sc.exacta.clear();
@@ -352,5 +366,56 @@ pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro 
     log.quedan = distintos(&vl, original, 0);
     log.quedan_svg = distintos(&vs, original, 0);
     log.total = w * h; log.ms_exacta = t1.elapsed().as_millis(); log.ms = t0.elapsed().as_millis();
-    log
+}
+
+/// La corrección exacta para cualquier recreación ya pintada (la usa el motor anterior). Un píxel lleva su color exacto si
+/// difiere del Original o si algún vecino suyo (3 × 3) tiene otro color en el pintado: por ahí pasa un borde, y otro
+/// programa que pinte el SVG puede suavizarlo distinto. Así el SVG queda igual al Original en cualquier visor que pinte
+/// los rellenos opacos sin borde con su color exacto, no solo en el pintor de la app.
+pub fn exacta_robusta(base: &[u8], original: &[u8], w: usize, h: usize) -> Vec<([u8; 3], Vec<u32>)> {
+    let px = |i: usize| -> u32 { (base[i] as u32) << 16 | (base[i + 1] as u32) << 8 | base[i + 2] as u32 };
+    let ori = |i: usize| -> u32 { (original[i] as u32) << 16 | (original[i + 1] as u32) << 8 | original[i + 2] as u32 };
+    let malo = |x: usize, y: usize| -> bool {
+        let i = (y * w + x) * 4; if px(i) != ori(i) { return true; }
+        let c = px(i);
+        for dy in -1i64..=1 { for dx in -1i64..=1 {
+            let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+            if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 { continue; }
+            if px((yy as usize * w + xx as usize) * 4) != c { return true; }
+        } }
+        false
+    };
+    let filas: Vec<Vec<(u32, u32, u32, u32)>> = (0..h).into_par_iter().map(|y| {
+        let mut v = Vec::new(); let mut x = 0usize;
+        while x < w {
+            if !malo(x, y) { x += 1; continue; }
+            let c = ori((y * w + x) * 4); let xs = x;
+            loop { x += 1; if x >= w || ori((y * w + x) * 4) != c || !malo(x, y) { break; } }
+            v.push((c, xs as u32, y as u32, (x - xs) as u32));
+        }
+        v
+    }).collect();
+    let mut por_color: Vec<(u32, Vec<u32>)> = Vec::new(); let mut donde: HashMap<u32, usize> = HashMap::new();
+    for f in &filas { for &(c, x, y, l) in f { let k = *donde.entry(c).or_insert_with(|| { por_color.push((c, Vec::new())); por_color.len() - 1 }); por_color[k].1.extend_from_slice(&[x, y, l]); } }
+    let mut out = Vec::new();
+    for (c, todos) in por_color { let rgb = [(c >> 16) as u8, (c >> 8) as u8, c as u8]; for t in todos.chunks(3 * 2000) { out.push((rgb, t.to_vec())); } }
+    out
+}
+
+/// Pinta los tramos exactos sobre un pintado RGBA (rectángulos de 1 px alineados a la rejilla: el color queda tal cual).
+pub fn aplicar_exacta(px: &mut [u8], w: usize, exacta: &[([u8; 3], Vec<u32>)]) {
+    for (c, runs) in exacta { for r in runs.chunks(3) { for x in r[0]..r[0] + r[2] { let i = (r[1] as usize * w + x as usize) * 4; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; } } }
+}
+
+/// Añade la capa «Corrección exacta» al final de un SVG (antes de su `</svg>`), con el mismo formato que la de «Precisión máxima».
+pub fn svg_con_exacta(svg: &str, exacta: &[([u8; 3], Vec<u32>)]) -> String {
+    let Some(fin) = svg.rfind("</svg>") else { return svg.to_string() };
+    let mut s = String::with_capacity(svg.len() + exacta.iter().map(|e| e.1.len() * 6).sum::<usize>());
+    s.push_str(&svg[..fin]);
+    for (k, (c, runs)) in exacta.iter().enumerate() {
+        s.push_str(&format!("<path id=\"px{}\" fill-rule=\"evenodd\" fill=\"{}\" d=\"", k + 1, hexs(*c)));
+        for r in runs.chunks(3) { s.push_str(&format!("M{} {}h{}v1h-{}z", r[0], r[1], r[2], r[2])); }
+        s.push_str("\"/>\n");
+    }
+    s.push_str(&svg[fin..]); s
 }
