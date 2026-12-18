@@ -150,14 +150,19 @@ impl Cara {
 }
 
 /// Una familia del catálogo: sus grosores y dónde están sus archivos.
-pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>> }
+pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
+    /// las cursivas (los -italic.woff2 del paquete), por grosor
+    pub pesos_it: Vec<u16>, archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras_it: HashMap<u16, OnceLock<Option<Arc<Cara>>>> }
 
 impl Familia {
-    pub fn cara(&self, wt: u16) -> Option<Arc<Cara>> {
-        let cell = self.caras.get(&wt)?;
+    pub fn cara(&self, wt: u16) -> Option<Arc<Cara>> { self.cara_estilo(wt, false) }
+    /// La cara de ese grosor, normal o cursiva.
+    pub fn cara_estilo(&self, wt: u16, it: bool) -> Option<Arc<Cara>> {
+        let (caras, archivos) = if it { (&self.caras_it, &self.archivos_it) } else { (&self.caras, &self.archivos) };
+        let cell = caras.get(&wt)?;
         cell.get_or_init(|| {
             let mut tz = Vec::new();
-            for (f, sub) in self.archivos.get(&wt)? {
+            for (f, sub) in archivos.get(&wt)? {
                 let b = std::fs::read(f).ok()?;
                 tz.push(Trozo::de_bytes(&b, rangos(if *sub == "latin" { LATIN } else { LATIN_EXT }))?);
             }
@@ -179,21 +184,23 @@ impl Catalogo {
             let Ok(meta) = std::fs::read(pk.join("metadata.json")) else { continue };
             let Ok(m) = serde_json::from_slice::<serde_json::Value>(&meta) else { continue };
             let Some(nombre) = m["family"].as_str() else { continue };
-            let mut archivos: HashMap<u16, Vec<(PathBuf, &'static str)>> = HashMap::new();
+            let mut archivos: HashMap<u16, Vec<(PathBuf, &'static str)>> = HashMap::new(); let mut archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>> = HashMap::new();
             let mut fs: Vec<_> = std::fs::read_dir(pk.join("files")).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).collect()).unwrap_or_default();
             fs.sort();
             for f in fs {
                 let n = f.file_name().unwrap().to_string_lossy().to_string();
-                let Some(r) = n.strip_suffix("-normal.woff2") else { continue };
+                let (r, it) = match (n.strip_suffix("-normal.woff2"), n.strip_suffix("-italic.woff2")) { (Some(r), _) => (r, false), (_, Some(r)) => (r, true), _ => continue };
                 let (sub, rest) = if let Some(p) = r.rfind("-latin-ext-") { ("latin-ext", &r[p + 11..]) } else if let Some(p) = r.rfind("-latin-") { ("latin", &r[p + 7..]) } else { continue };
                 let Ok(w) = rest.parse::<u16>() else { continue };
-                archivos.entry(w).or_default().push((f.clone(), sub));
+                if it { archivos_it.entry(w).or_default().push((f.clone(), sub)); } else { archivos.entry(w).or_default().push((f.clone(), sub)); }
             }
             if archivos.is_empty() { continue; }
             let mut pesos: Vec<u16> = archivos.keys().copied().collect();
             pesos.sort();
             let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect();
-            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras }));
+            let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
+            let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
+            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it }));
         }
         Catalogo { familias }
     }

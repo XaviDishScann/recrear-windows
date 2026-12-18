@@ -346,7 +346,7 @@ fn style_vote(src: &Img, rows: &mut [Fila], fams: &[Fam], sg: Option<f64>, todas
         } }
 }
 /// ocrHarmonize: una línea pasa a la familia que más pesa en el resto, si estaba entre sus candidatas casi empatadas.
-fn harmonize(src: &Img, rows: &mut [Fila], todas: &[Fam]) {
+pub fn harmonize(src: &Img, rows: &mut [Fila], todas: &[Fam]) {
     let ok: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.as_ref().map_or(false, |f| !f.cand.is_empty())).collect();
     let wt = |r: &Fila| { let f = r.f.as_ref().unwrap(); f.size * (nch(&r.text).max(1) as f64) * 0.2f64.max(f.sc) };
     for &ri in &ok {

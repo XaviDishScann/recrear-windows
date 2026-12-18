@@ -8,3 +8,5 @@ pub mod doc;
 pub mod analisis;
 pub mod editable;
 pub mod fondo;
+pub mod medida;
+pub mod motor;

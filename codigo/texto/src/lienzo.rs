@@ -80,6 +80,16 @@ impl Tinta {
         if self.w > 0 && self.h > 0 { let _ = self.s.read_pixels(&info, &mut self.alfa, self.w, (0, 0)); }
         &self.alfa
     }
+    /// Varios trazos, uno tras otro (cada uno como un fillText: el alfa se compone encima).
+    pub fn pintar_varios(&mut self, ps: &[Path]) -> &[u8] {
+        let c = self.s.canvas();
+        c.clear(Color::TRANSPARENT);
+        let mut pt = Paint::default(); pt.set_anti_alias(true); pt.set_color(Color::BLACK);
+        for p in ps { c.draw_path(p, &pt); }
+        let info = ImageInfo::new((self.w as i32, self.h as i32), ColorType::Alpha8, AlphaType::Premul, None);
+        if self.w > 0 && self.h > 0 { let _ = self.s.read_pixels(&info, &mut self.alfa, self.w, (0, 0)); }
+        &self.alfa
+    }
 }
 
 /// Un lienzo RGBA para componer recortes (el de la lectura de una línea): rellenar, dibujar el Original con una
