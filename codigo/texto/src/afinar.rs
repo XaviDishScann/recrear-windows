@@ -12,7 +12,7 @@ fn rgb(h: &str) -> [f64; 3] { if h.len() < 7 { return [0.0; 3]; } [1, 3, 5].map(
 
 /// Lo afinado de una línea: origen, cuerpo, espaciado y giro, y cuánto bajó la diferencia (0..1).
 #[derive(Clone, Debug)]
-pub struct Afinado { pub x: f64, pub y: f64, pub size: f64, pub sp: f64, pub ang: f64, pub ganancia: f64 }
+pub struct Afinado { pub x: f64, pub y: f64, pub size: f64, pub sp: f64, pub ang: f64, pub ganancia: f64, pub err: f64 }
 
 /// Afina una línea escrita con `cara` (texto, cuerpo, espaciado, origen y giro) sobre el Original `src`, con su color
 /// de texto `fg` y de fondo `bg` (#RRGGBB). None si la línea es demasiado pequeña o el contraste no da.
@@ -68,5 +68,103 @@ pub fn linea(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, x: f64, y: 
     // no se mueve más de lo razonable: una línea bien leída no está a más de un cuarto de cuerpo de su sitio
     if (p[0] - x).abs() > 0.25 * size || (p[1] - y).abs() > 0.25 * size || (p[2] / size - 1.0).abs() > 0.08 || (p[4] - ang).abs() > 0.03 { return None; }
     let ganancia = if e0 > 0.0 { 1.0 - e / e0 } else { 0.0 };
-    Some(Afinado { x: p[0], y: p[1], size: p[2], sp: p[3], ang: p[4], ganancia })
+    Some(Afinado { x: p[0], y: p[1], size: p[2], sp: p[3], ang: p[4], ganancia, err: e })
+}
+
+/// Una cara candidata con su colocación de partida: familia, grosor, cursiva, cuerpo, espaciado, origen (x, y) y su nota de
+/// la criba (la diferencia con la tinta, menor es mejor; 0 si no viene de la criba).
+pub type Cand = (std::sync::Arc<crate::fuentes::Familia>, u16, bool, f64, f64, f64, f64, f64);
+
+/// La criba de todas las caras del catálogo (nativo; la web compara solo unas pocas): cada cara se dibuja con el texto
+/// leído, con el alto y el ancho de la tinta de la línea (cuerpo y espaciado salen de ahí) y su esquina sobre la de la
+/// tinta, y se mide cuánto difiere de la tinta. Devuelve las `k` que menos difieren, cada una con su colocación.
+pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], k: usize) -> Vec<Cand> {
+    use std::sync::Arc;
+    let text = f.text.as_str(); let n = text.chars().count(); let size = f.size;
+    if text.trim().is_empty() || size < 6.0 || n == 0 { return vec![]; }
+    let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if vv.sqrt() < 40.0 { return vec![]; }
+    let Some(c0) = f.fam.cara_cerca(f.wt, f.it) else { return vec![] };
+    let w0 = c0.ancho(text, size, f.sp);
+    let (c, s) = (f.ang.cos(), f.ang.sin()); let (x, y) = (f.x, f.y);
+    let pts: Vec<(f64, f64)> = [(-0.6 * size, -1.3 * size), (w0 + 0.6 * size, -1.3 * size), (-0.6 * size, 0.6 * size), (w0 + 0.6 * size, 0.6 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
+    let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
+    let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
+    if x1 <= x0 + 4 || y1 <= y0 + 4 { return vec![]; }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut ink = vec![0f32; w * h];
+    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
+        ink[yy * w + xx] = ((((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0)) as f32; } }
+    // la caja de la tinta (con giro: en el marco de la línea se mide igual, el giro es pequeño)
+    let (mut ix0, mut iy0, mut ix1, mut iy1) = (usize::MAX, usize::MAX, 0usize, 0usize);
+    for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { ix0 = ix0.min(xx); ix1 = ix1.max(xx + 1); iy0 = iy0.min(yy); iy1 = iy1.max(yy + 1); } } }
+    if ix0 == usize::MAX || ix1 <= ix0 + 2 || iy1 <= iy0 + 2 { return vec![]; }
+    let (wi, hi) = ((ix1 - ix0) as f64, (iy1 - iy0) as f64);
+    let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
+    // las caras, en paralelo (cada hilo con su lienzo)
+    let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
+    for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
+    use rayon::prelude::*;
+    let mut res: Vec<Cand> = caras.par_iter().map_init(|| Tinta::nueva(w, h), |tin, (fm, wt, it)| -> Option<Cand> {
+        let cara = fm.cara_estilo(*wt, *it)?;
+        if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
+        let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
+        if b.height() <= 0.0 || b.width() <= 0.0 { return None; }
+        let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz < 8.0 * size) { return None; }
+        let sp = if n > 1 { (wi - b.width() as f64 * sz / 100.0) / (n - 1) as f64 } else { 0.0 };
+        if sp.abs() > 0.5 * sz { return None; }
+        let mut pth = cara.trazo(text, sz, sp, 0.0, 0.0);
+        if f.ang != 0.0 { let mut m = Matrix::new_identity(); m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); pth = pth.with_transform(&m); }
+        let bb = pth.bounds(); let (tx, ty) = (ix0 as f64 - bb.left as f64, iy0 as f64 - bb.top as f64);
+        let mut m = Matrix::new_identity(); m.pre_translate((tx as f32, ty as f32));
+        let a = tin.pintar(&pth.with_transform(&m));
+        let (mut e, mut sa) = (0f64, 0f64); for i in 0..ink.len() { let al = a[i] as f64 / 255.0; let d = ink[i] as f64 - al; e += d * d; sa += al; }
+        Some((fm.clone(), *wt, *it, sz, sp, x0 as f64 + tx, y0 as f64 + ty, e / (suma_ink + sa).max(1.0)))
+    }).flatten().collect();
+    res.sort_by(|a, b| a.7.partial_cmp(&b.7).unwrap());
+    res.truncate(k); res
+}
+
+/// La fuente de la línea, decidida con su dibujo afinado: la elegida y, con ella, sus grosores vecinos y las otras familias
+/// que casi empataron; cada una se afina (mismo ancho de línea) y se queda la que menos difiere de la tinta. Otra fuente
+/// solo gana si baja la diferencia un 3 % o más (un empate no cambia lo elegido).
+pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam]) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> {
+    use std::sync::Arc;
+    let cara0 = f.fam.cara_cerca(f.wt, f.it)?; let n = f.text.chars().count();
+    let ancho = cara0.ancho(&f.text, f.size, 0.0) + f.sp * n.saturating_sub(1) as f64;
+    let prueba = |fm: &Arc<crate::fuentes::Familia>, w: u16, it: bool| -> Option<Afinado> {
+        let c = fm.cara_estilo(w, it)?;
+        let sp = if n > 1 { (ancho - c.ancho(&f.text, f.size, 0.0)) / (n - 1) as f64 } else { 0.0 };
+        linea(src, &c, &f.text, f.size, sp, f.x, f.y, f.ang, &f.fill, &f.bg)
+    };
+    // primero el estilo: recta o cursiva, con la familia y el grosor leídos (la cursiva gana solo si dibuja claramente mejor)
+    let mut it = f.it;
+    let recta = if f.fam.pesos.contains(&f.wt) { prueba(&f.fam, f.wt, false) } else { None };
+    let wi = { let mut p = f.fam.pesos_it.clone(); p.sort_by_key(|w| (*w as i32 - f.wt as i32).abs()); p.first().copied() };
+    if let (Some(r), Some(wi)) = (recta.as_ref(), wi) { if let Some(c) = prueba(&f.fam, wi, true) { if c.err < 0.9 * r.err { it = true; } } }
+    let pesos = |fm: &crate::fuentes::Familia| if it && !fm.pesos_it.is_empty() { fm.pesos_it.clone() } else { fm.pesos.clone() };
+    let it_de = |fm: &crate::fuentes::Familia| it && !fm.pesos_it.is_empty();
+    let w0 = { let mut p = pesos(&f.fam); p.sort_by_key(|w| (*w as i32 - f.wt as i32).abs()); p.first().copied().unwrap_or(f.wt) };
+    let mut cands: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![(f.fam.clone(), w0, it_de(&f.fam))];
+    for w in pesos(&f.fam) { if w != w0 && (w as i32 - f.wt as i32).abs() <= 200 { cands.push((f.fam.clone(), w, it_de(&f.fam))); } }
+    let best = f.cand.first().map(|c| c.2).unwrap_or(f.sc);
+    for (nm, wt, sc) in f.cand.iter().filter(|c| c.0 != f.fam.nombre).take(3) {
+        if *sc < 0.85 * best { continue; }
+        if let Some(fm) = todas.iter().find(|q| &q.f.nombre == nm) { for w in pesos(&fm.f) { if (w as i32 - *wt as i32).abs() <= 100 { cands.push((fm.f.clone(), w, it_de(&fm.f))); } } }
+    }
+    let mut res: Vec<(Arc<crate::fuentes::Familia>, u16, bool, Afinado)> = vec![];
+    for (fm, w, i) in cands { if let Some(a) = prueba(&fm, w, i) { res.push((fm, w, i, a)); } }
+    // y las que mejor dibujan la tinta entre todas las del catálogo (la criba), afinadas desde su propia colocación
+    if std::env::var_os("RECREAR_SIN_CRIBA").is_none() {
+        for (fm, w, i, sz, sp, cx, cy, _) in cribar(src, f, todas, 6) {
+            if res.iter().any(|r| Arc::ptr_eq(&r.0, &fm) && r.1 == w && r.2 == i) { continue; }
+            let Some(c) = fm.cara_estilo(w, i) else { continue };
+            if let Some(a) = linea(src, &c, &f.text, sz, sp, cx, cy, f.ang, &f.fill, &f.bg) { res.push((fm, w, i, a)); }
+        }
+    }
+    if res.is_empty() { return None; }
+    let i0 = res.iter().position(|r| Arc::ptr_eq(&r.0, &f.fam) && r.1 == w0);
+    let ib = (0..res.len()).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()).unwrap();
+    let pick = match i0 { Some(i0) if res[ib].3.err > 0.97 * res[i0].3.err => i0, _ => ib };
+    Some(res.swap_remove(pick))
 }

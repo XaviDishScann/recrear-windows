@@ -70,6 +70,9 @@ impl Lector {
         // sin avisos por la consola (lo de la resolución estimada)
         let (k, v) = (CString::new("debug_file").unwrap(), CString::new(if cfg!(windows) { "NUL" } else { "/dev/null" }).unwrap());
         unsafe { TessBaseAPISetVariable(h, k.as_ptr(), v.as_ptr()) };
+        // para probar ajustes de Tesseract sin recompilar: RECREAR_TESS_VARS="nombre=valor,nombre=valor"
+        if let Ok(vs) = std::env::var("RECREAR_TESS_VARS") { for kv in vs.split(',') { if let Some((a, b)) = kv.split_once('=') {
+            let (k, v) = (CString::new(a.trim()).unwrap(), CString::new(b.trim()).unwrap()); unsafe { TessBaseAPISetVariable(h, k.as_ptr(), v.as_ptr()) }; } } }
         Ok(Lector { h })
     }
     /// Lee una imagen RGBA (como el PNG del lienzo que lee la app web) con el modo de página `psm` (3 o 11).

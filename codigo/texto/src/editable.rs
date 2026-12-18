@@ -559,7 +559,8 @@ pub fn touch_ya(sc: &mut EscenaDoc, i: usize) -> bool {
     let cand: Vec<usize> = (0..sc.piezas.len()).filter(|&k| sc.piezas[k].doc_of.as_deref() == Some(&uid) && !sc.piezas[k].del && sc.piezas[k].layer != CAPA_OCULTA).collect();
     // p19 (docTouchFin): de sus piezas, solo las que caen sobre sus letras medidas en el Original pasan a la capa oculta
     let geos = sc.cajas[i].doc_geo.clone();
-    let gone = if sc.orig.is_some() { crate::fondo::solo_letras(sc, &geos, &cand) } else { cand };
+    let gone = if sc.orig.is_some() { crate::fondo::solo_letras(sc, &geos, &cand) } else { cand.clone() };
+    if std::env::var_os("RECREAR_DEPURA").is_some() { eprintln!("touch {uid}: cand {} gone {}", cand.len(), gone.len()); for &k in &gone { eprintln!("  gone {} bb {:?} layer {}", sc.piezas[k].id, sc.piezas[k].bb, sc.piezas[k].layer); } }
     for &k in &gone { sc.piezas[k].doc_layer = Some(sc.piezas[k].layer); sc.piezas[k].layer = CAPA_OCULTA; }
     let g: HashSet<usize> = gone.iter().copied().collect();
     for geo in &geos {
@@ -654,7 +655,9 @@ pub fn set_text(sc: &mut EscenaDoc, uid: &str, text: &str, cat: &Catalogo) -> Aj
     let mut uid = uid.to_string();
     let blk = sc.doc.as_ref().unwrap().blocks.iter().find(|b| b.id == sc.cajas[ei].sem.block).cloned();
     if let Some(blk) = blk { if blk.kind == "paragraph" && !(sc.cajas[ei].doc_offs.len() > 1) {
-        let mut mates: Vec<usize> = (0..sc.cajas.len()).filter(|&k| { let o = &sc.cajas[k]; !o.del && o.is_doc && o.sem.block == blk.id && !o.edit.locked }).collect();
+        // solo las líneas con su mismo estilo (familia y tamaño): una línea con otra letra no es del mismo párrafo, aunque el lector las juntara
+        let (f0, s0) = (sc.cajas[ei].font.clone(), sc.cajas[ei].size);
+        let mut mates: Vec<usize> = (0..sc.cajas.len()).filter(|&k| { let o = &sc.cajas[k]; !o.del && o.is_doc && o.sem.block == blk.id && !o.edit.locked && o.font == f0 && (o.size / s0.max(1e-9) - 1.0).abs() <= 0.15 }).collect();
         if mates.len() > 1 {
             mates.sort_by(|a, b| sc.cajas[*a].y.partial_cmp(&sc.cajas[*b].y).unwrap()); let host = mates[0];
             let wmax = mates.iter().flat_map(|&k| sc.cajas[k].doc_geo.iter().map(|g| g.p[2])).fold(f64::NEG_INFINITY, f64::max);

@@ -114,6 +114,8 @@ impl Cara {
     }
     /// fontBoundingBoxAscent y fontBoundingBoxDescent en em (los de la fuente de la «H»): la línea de OS/2 si la fuente
     /// pide USE_TYPO_METRICS, si no la de hhea (como Skia con FreeType). Sin ninguna, 0,8 y 0,2 (lo que usa la web).
+    /// ¿Tiene esta cara una letra propia para el carácter `c`?
+    pub fn tiene(&self, c: u32) -> bool { self.trozos.iter().any(|t| t.tiene(c)) }
     pub fn lineas(&self) -> (f64, f64) {
         let tz = &self.trozos[self.trozo_de('H' as u32)];
         let m = tz.font.metrics();

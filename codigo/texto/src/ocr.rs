@@ -108,6 +108,32 @@ pub fn digit_spaces(cv: &Img, b: &Caja, t: &str) -> Vec<usize> {
     gap.iter().enumerate().filter(|(_, v)| **v >= (1.6 * gm).max(gm + 0.1 * h as f64)).map(|(i, _)| i + 1).collect()
 }
 
+/// Más que la web: un punto suelto o pegado dentro de un correo o una web («rventura@ejemplo. com», «WWW . ejemplo. mx») se junta.
+/// Se aplica a la línea ya hecha (los huecos de espacio miden posiciones del texto leído, así que van fuera).
+pub fn junta_web(t: &str) -> String {
+    let mut ws: Vec<String> = t.split(' ').map(|s| s.to_string()).collect();
+    {
+        let es_web = |w: &str| w.contains('@') || w.to_lowercase().starts_with("www");
+        // el dominio aún sin terminación: «ejemplo.» tras la @ o tras «www.» (así «x@y.com. Es» no se junta)
+        let sin_tld = |w: &str| { let w = w.trim_end_matches('.'); let d = if let Some(k) = w.find('@') { &w[k + 1..] } else if w.len() >= 4 && w[..4].eq_ignore_ascii_case("www.") { &w[4..] } else { return false; }; !d.is_empty() && !d.contains('.') };
+        let mut i = 0;
+        while i < ws.len() {
+            if es_web(&ws[i]) {
+                while i + 1 < ws.len() {
+                    let (cur, nxt) = (ws[i].clone(), ws[i + 1].clone());
+                    if nxt == "." && i + 2 < ws.len() && RE_WORD.is_match(ws[i + 2].trim_end_matches('.')) { let m = format!("{}.{}", cur.trim_end_matches('.'), ws[i + 2]); ws.splice(i..i + 3, [m]); continue; }
+                    if cur.ends_with('.') && RE_WORD.is_match(nxt.trim_end_matches('.')) && (cur.eq_ignore_ascii_case("www.") || (RE_TLD.is_match(nxt.trim_end_matches('.')) && sin_tld(&cur))) { let m = format!("{cur}{nxt}"); ws.splice(i..i + 2, [m]); continue; }
+                    if nxt.len() > 1 && nxt.starts_with('.') && RE_WORD.is_match(nxt[1..].trim_end_matches('.')) && !cur.ends_with('.') { let m = format!("{cur}{nxt}"); ws.splice(i..i + 2, [m]); continue; }
+                    break;
+                }
+                if ws[i].len() > 4 && ws[i][..4].eq_ignore_ascii_case("www.") { ws[i] = format!("www.{}", &ws[i][4..]); }
+            }
+            i += 1;
+        }
+    }
+    ws.join(" ")
+}
+
 /// ocrWebCase: correos y webs en minúscula y sin espacios; en un grupo de cifras, la O es un cero y la l o la I un uno.
 pub fn web_case(t: &str) -> String {
     let mut ws: Vec<String> = t.split(' ').map(|s| s.to_string()).collect();
@@ -462,7 +488,9 @@ pub fn verify(c: &Cand, t: &Mapa, text: &str, gaps0: &[Hueco], k: f64, narrow: &
 /// Lo que mide ocrFit de una línea, en px del Original.
 #[derive(Clone)]
 pub struct Fuente { pub fam: Arc<Familia>, pub wt: u16, pub src: char, pub size: f64, pub sp: f64, pub x: f64, pub y: f64, pub ang: f64, pub fill: String, pub sg: f64, pub sg_px: f64,
-    pub cand: Vec<(String, u16, f64)>, pub bg: String, pub sc: f64, pub text: String, pub wsc: Option<Vec<f64>>, pub part: Option<String>, pub list: Vec<String> }
+    pub cand: Vec<(String, u16, f64)>, pub bg: String, pub sc: f64, pub text: String, pub wsc: Option<Vec<f64>>, pub part: Option<String>, pub list: Vec<String>,
+    /// cursiva (la decide afinar::elegir; la lectura de la web no la mira)
+    pub it: bool }
 impl Fuente { pub fn nombre(&self) -> &str { &self.fam.nombre } }
 
 #[derive(Clone, Default)]
@@ -527,7 +555,7 @@ pub fn fit(src: &Img, p: &Prop, text0: &str, opt: &OpcFit, todas: &[Fam]) -> Opt
     if sg > 0.0 { let pk = 0.35f64.max(tp::rendered(&up(&best, ks / kk), &ts, &text, sg, fr).1); if pk < 0.98 { for i in 0..3 { fg[i] = jround(ts.bg[i] + (fg[i] - ts.bg[i]) / pk).clamp(0.0, 255.0); } } }
     cand.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap());
     Some(Fuente { fam: best.fam.clone(), wt: best.wt, src: best.src, size, sp, x: p0[0], y: p0[1], ang: p.ang, fill: tp::hex(fg), sg, sg_px: sg / ks, cand, bg: tp::hex(t.bg), sc: best.sc, text,
-        wsc: Some(wsc), part: None, list: r.list.iter().map(|c| format!("{} {}", c.fam.nombre, c.wt)).collect() })
+        wsc: Some(wsc), part: None, list: r.list.iter().map(|c| format!("{} {}", c.fam.nombre, c.wt)).collect() , it: false})
 }
 
 /// ocrLeadColor: cuánto se aparta el color de la primera palabra del de las demás (un icono suele ir en otro color).
@@ -651,4 +679,18 @@ pub fn detect(src: &Img, lec: &mut Lector) -> (Vec<Prop>, f64) {
     }
     let nb = vecinas(&p); for (q, n) in p.iter_mut().zip(nb) { q.nbr = n; }
     (p, k)
+}
+
+#[cfg(test)]
+mod pruebas_web {
+    use super::junta_web;
+    #[test]
+    fn junta() {
+        assert_eq!(junta_web("rventura@ejemplo. com"), "rventura@ejemplo.com");
+        assert_eq!(junta_web("WWW . ejemplo. mx"), "www.ejemplo.mx");
+        assert_eq!(junta_web("Correo: ana@x.com. Es urgente"), "Correo: ana@x.com. Es urgente");
+        assert_eq!(junta_web("escribe a ana@x .es hoy"), "escribe a ana@x.es hoy");
+        assert_eq!(junta_web("Visita www.ejemplo.com"), "Visita www.ejemplo.com");
+        assert_eq!(junta_web("Hola. Adiós"), "Hola. Adiós");
+    }
 }

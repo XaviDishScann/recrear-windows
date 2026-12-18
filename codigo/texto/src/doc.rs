@@ -252,12 +252,14 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
             let hm = pp.h.max(q.h); let du = c * (pp.cx - q.cx) + s * (pp.cy - q.cy); let dv = -s * (pp.cx - q.cx) + c * (pp.cy - q.cy);
             dv.abs() < 0.35 * hm && (pp.h - q.h).abs() < 0.35 * hm && du - pp.w / 2.0 > -q.w / 2.0 - 0.3 * hm && du + pp.w / 2.0 < q.w / 2.0 + 0.3 * hm });
         if kill { out.remove(i); } }
+    for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
     ordenar(&mut out); out
 }
 
 // ---- la fuente de cada línea (docFit y sus pasos)
+#[derive(Clone)]
 pub struct Fila { pub p: Prop, pub i: usize, pub f: Option<Fuente>, pub fs: Option<Fuente>, pub text: String, pub read_text: Option<String>, pub variant: Option<String>, pub kept_read: Option<String> }
 #[derive(Default, Clone)]
 pub struct DocLog { pub sigma_px: Option<f64>, pub var_log: Vec<String>, pub wt_log: Vec<String> }
@@ -552,8 +554,8 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     variant_pass(src, rows, d, todas);
     // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro)
     if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
-        rows.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() { if let Some(c) = f.fam.cara(f.wt) {
-            if let Some(a) = crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.x, f.y, f.ang, &f.fill, &f.bg) { if a.ganancia > 0.0 { f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
-        } } });
+        rows.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() {
+            if let Some((fam, wt, it, a)) = crate::afinar::elegir(src, f, todas) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
+        } });
     }
 }

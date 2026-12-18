@@ -380,6 +380,17 @@ pub fn solo_letras(sc: &EscenaDoc, geos: &[Geo], piezas: &[usize]) -> Vec<usize>
     for m in &ms { for y in 0..m.h { for x in 0..m.w { let j = (m.y0 - y0) as usize * ww + y * ww + (m.x0 - x0) as usize + x; if m.huella[y * m.w + x] != 0 { hu[j] = 1; } if m.grueso[y * m.w + x] != 0 { gr[j] = 1; } } } }
     let cand: Vec<usize> = piezas.iter().copied().filter(|&k| { let b = sc.piezas[k].bb; b[0] < x1 as f64 && b[0] + b[2] > x0 as f64 && b[1] < y1 as f64 && b[1] + b[3] > y0 as f64 }).collect();
     if cand.is_empty() { return vec![]; }
+    // el lienzo abarca las piezas enteras: una pieza que sigue fuera de la línea (otra línea, el fondo) cuenta todo lo suyo,
+    // así no se esconde entera por lo poco que pinta dentro (al editar una línea no se toca la de al lado)
+    let (hx0, hy0) = (x0, y0); let (hw, hh0) = (ww, hh);
+    let (mut x0, mut y0, mut x1, mut y1) = (x0, y0, x1, y1);
+    for &k in &cand { let b = sc.piezas[k].bb; x0 = x0.min(b[0].floor() as i64); y0 = y0.min(b[1].floor() as i64); x1 = x1.max((b[0] + b[2]).ceil() as i64); y1 = y1.max((b[1] + b[3]).ceil() as i64); }
+    let (ww, hh) = ((x1 - x0) as usize, (y1 - y0) as usize);
+    let (ww, hh, x0, y0, x1, y1) = if ww * hh > 16_000_000 { (hw, hh0, hx0, hy0, hx0 + hw as i64, hy0 + hh0 as i64) } else { (ww, hh, x0, y0, x1, y1) };
+    let _ = (x1, y1);
+    { let mut h2 = vec![0u8; ww * hh]; let mut g2 = vec![0u8; ww * hh];
+      for y in 0..hh0 { for x in 0..hw { let (xx, yy) = (hx0 - x0 + x as i64, hy0 - y0 + y as i64); if xx < 0 || yy < 0 || xx >= ww as i64 || yy >= hh as i64 { continue; } let j = yy as usize * ww + xx as usize; h2[j] = hu[y * hw + x]; g2[j] = gr[y * hw + x]; } }
+      hu = h2; gr = g2; }
     // cada pieza con un color propio (un número), en su orden de pintado; luego se cuenta lo suyo
     use skia_safe::{surfaces, AlphaType, ColorType, ImageInfo};
     let mut s = surfaces::raster_n32_premul((ww as i32, hh as i32)).expect("lienzo"); let cv = s.canvas(); cv.clear(skia_safe::Color::BLACK); cv.translate((-x0 as f32, -y0 as f32));
@@ -473,14 +484,15 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     // las demás líneas no sirven de modelo ni se restauran; tampoco el fondo grueso del color del texto de esta
     let (mut vetado, mut modelo) = (vec![0u8; n], vec![0u8; n]);
     if let Some(ms) = &ms { for y in 0..ms.h { let yy = ms.y0 + y as i64 - y0; if yy < 0 || yy >= h as i64 { continue; } for x in 0..ms.w { let xx = ms.x0 + x as i64 - x0; if xx >= 0 && xx < w as i64 && ms.grueso[y * ms.w + x] != 0 { modelo[yy as usize * w + xx as usize] = 1; } } } }
-    for t in &sc.cajas { if t.del { continue; } for g2 in &t.doc_geo {
+    let mut propia = vec![0u8; n];
+    for t in &sc.cajas { if t.del { continue; } let suya = t.uid == uid; for g2 in &t.doc_geo {
         let q = g2.p; if mismo(&q, &p) { continue; }
         let z2 = tam(&q, g2.size); let p2 = 1.5f64.max(0.15 * z2); let a2 = q[2] / 2.0 + p2; let b2 = q[3].max(1.15 * z2) / 2.0 + p2; let r2 = a2.hypot(b2);
         if q[0] + r2 < x0 as f64 || q[0] - r2 > x1 as f64 || q[1] + r2 < y0 as f64 || q[1] - r2 > y1 as f64 { continue; }
         let (qc, qs) = ((-q[4]).cos(), (-q[4]).sin());
         let ya = 0i64.max((q[1] - r2 - y0 as f64).floor() as i64) as usize; let yb = (h as i64).min((q[1] + r2 - y0 as f64).ceil() as i64).max(0) as usize;
         let xa = 0i64.max((q[0] - r2 - x0 as f64).floor() as i64) as usize; let xb = (w as i64).min((q[0] + r2 - x0 as f64).ceil() as i64).max(0) as usize;
-        for y in ya..yb { for x in xa..xb { let (xx, yy) = (x0 as f64 + x as f64 + 0.5 - q[0], y0 as f64 + y as f64 + 0.5 - q[1]); if (qc * xx - qs * yy).abs() <= a2 && (qs * xx + qc * yy).abs() <= b2 { vetado[y * w + x] = 1; } } }
+        for y in ya..yb { for x in xa..xb { let (xx, yy) = (x0 as f64 + x as f64 + 0.5 - q[0], y0 as f64 + y as f64 + 0.5 - q[1]); if (qc * xx - qs * yy).abs() <= a2 && (qs * xx + qc * yy).abs() <= b2 { vetado[y * w + x] = 1; if suya { propia[y * w + x] = 1; } } } }
     } }
     // el canto y el halo de las letras vectorizadas: también hueco
     {
@@ -495,11 +507,19 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
             let canto = dh[i] <= rf * rf && !grueso(x, y) && tintas.iter().any(|t| cdist([vw[k] as f64, vw[k + 1] as f64, vw[k + 2] as f64], *t) < lejos);
             if dh[i] <= 4.0 || (cambia && dh[i] <= 9.0) || canto { hueco[i] = 1; }
         }
+        // el hueco no sale de la zona de su línea: fuera de ella todo vuelve a ser lo que se veía (nada cambia fuera de la caja)
+        // la zona: la caja de la línea con 3 px de margen, más lo que de verdad pintaban sus letras (con 2 px)
+        let hz = p[3].max(1.15 * size) / 2.0 + 3.0; let wz = p[2] / 2.0 + 3.0;
+        let en_zona = |x: f64, y: f64| { let u = c * (x - p[0]) - s * (y - p[1]); let v = s * (x - p[0]) + c * (y - p[1]); u.abs() <= wz && v.abs() <= hz };
+        let suya = match &ms { Some(ms) => { let mut t = vec![0u8; n]; for y in 0..ms.h { for x in 0..ms.w { if ms.huella[y * ms.w + x] == 0 { continue; } let (xx, yy) = (ms.x0 + x as i64 - x0, ms.y0 + y as i64 - y0); if xx >= 0 && yy >= 0 && xx < w as i64 && yy < h as i64 { t[yy as usize * w + xx as usize] = 1; } } }
+            let d = dt(&t, w, h, true); d.iter().map(|&v| (v <= 4.0) as u8).collect::<Vec<u8>>() } None => vec![0u8; n] };
+        for i in 0..n { if hueco[i] != 0 && suya[i] == 0 && !en_zona(x0 as f64 + (i % w) as f64 + 0.5, y0 as f64 + (i / w) as f64 + 0.5) { hueco[i] = 0; } }
         nh = hueco.iter().filter(|&&v| v != 0).count();
+        if nh == 0 { return None; }
     }
-    // fuera del hueco, lo que se veía
+    // fuera del hueco, lo que se veía (también en las otras líneas: lo que una pieza escondida pintaba allí vuelve)
     let mut kk = vw.clone(); let mut vuelve = vec![0u8; n];
-    for i in 0..n { if hueco[i] != 0 || vetado[i] != 0 { continue; } let k = 4 * i; if bw[k] == vw[k] && bw[k + 1] == vw[k + 1] && bw[k + 2] == vw[k + 2] { continue; } vuelve[i] = 1; kk[k..k + 3].copy_from_slice(&bw[k..k + 3]); }
+    for i in 0..n { if hueco[i] != 0 || propia[i] != 0 { continue; } let k = 4 * i; if bw[k] == vw[k] && bw[k + 1] == vw[k + 1] && bw[k + 2] == vw[k + 2] { continue; } vuelve[i] = 1; kk[k..k + 3].copy_from_slice(&bw[k..k + 3]); }
     let aparte = modelo.clone(); for i in 0..n { if vetado[i] != 0 { modelo[i] = 1; } }
     Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte })
 }

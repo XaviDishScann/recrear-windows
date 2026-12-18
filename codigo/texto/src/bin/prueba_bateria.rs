@@ -14,15 +14,18 @@ fn guardar_png(p: &Path, w: usize, h: usize, rgba: &[u8]) {
     let img = skia_safe::images::raster_from_data(&skia_safe::ImageInfo::new((w as i32, h as i32), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Unpremul, None), skia_safe::Data::new_copy(rgba), w * 4).unwrap();
     std::fs::write(p, img.encode(None, skia_safe::EncodedImageFormat::PNG, None).unwrap().as_bytes()).unwrap();
 }
-fn leer(src: &recrear_texto::lienzo::Img, lector: &mut recrear_texto::tess::Lector, fams: &[recrear_texto::tipografia::Fam]) -> Vec<recrear_texto::analisis::Entrada> {
+fn leer(src: &recrear_texto::lienzo::Img, lector: &mut recrear_texto::tess::Lector, fams: &[recrear_texto::tipografia::Fam]) -> Vec<recrear_texto::doc::Fila> {
     let p = recrear_texto::doc::detect_doc(src, lector, fams);
     let mut rows: Vec<recrear_texto::doc::Fila> = p.into_iter().filter(|q| q.usar).enumerate().map(|(i, q)| recrear_texto::doc::Fila { text: q.text.clone(), p: q, i, f: None, fs: None, read_text: None, variant: None, kept_read: None }).collect();
     let mut d = recrear_texto::doc::DocLog::default();
     recrear_texto::doc::doc_fit(src, &mut rows, fams, &mut d);
+    rows
+}
+fn entradas(rows: &[recrear_texto::doc::Fila]) -> Vec<recrear_texto::analisis::Entrada> {
     rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
-        let w = f.fam.cara(f.wt).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
+        let w = f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
         recrear_texto::analisis::Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w,
-            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: false }
+            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it }
     })).collect()
 }
 /// El sitio de cada letra de una caja, en píxeles de la imagen: (carácter, x, y de la línea base), con el giro de la caja.
@@ -62,12 +65,16 @@ fn main() {
         let src = recrear_texto::lienzo::Img { w: im.w, h: im.h, rgba: im.rgba.clone() };
         let t1 = std::time::Instant::now();
         unsafe { std::env::set_var("RECREAR_SIN_AFINAR", "1"); }
-        let rows = leer(&src, &mut lector, &fams);
+        let filas = leer(&src, &mut lector, &fams); let rows = entradas(&filas);
         let ms_leer = t1.elapsed().as_millis();
         // dos variantes con la misma recreación y la misma lectura: «base» (como la web) y «af» (afinada al subpíxel)
-        let rows_af: Vec<recrear_texto::analisis::Entrada> = rows.iter().map(|e| { let mut e = e.clone();
-            if let Some(c) = cat.familia(&e.fam).and_then(|f| f.cara(e.wt)) { if let Some(a) = recrear_texto::afinar::linea(&src, &c, &e.text, e.size, e.sp, e.x, e.y, e.ang, &e.fill, &e.bg) { if a.ganancia > 0.0 { e.x = a.x; e.y = a.y; e.size = a.size; e.sp = a.sp; e.ang = a.ang; } } }
-            e }).collect();
+        // «af»: la fuente decidida con su dibujo afinado (sus grosores vecinos y las familias que casi empataron) y la
+        // línea afinada al subpíxel (lo que hace doc_fit sin RECREAR_SIN_AFINAR)
+        let mut filas_af = filas.clone();
+        { use rayon::prelude::*; filas_af.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() {
+            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir(&src, f, &fams) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
+        } }); }
+        let rows_af = entradas(&filas_af);
         for (var, rows) in [("base", &rows), ("af", &rows_af)] {
         let od = od.join(var); std::fs::create_dir_all(&od).unwrap();
         let an = recrear_texto::analisis::analizar(&rows, r.w as f64, r.h as f64);
