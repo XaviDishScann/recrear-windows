@@ -19,3 +19,19 @@
 
 Con el texto bien leído la identidad es del 94,8 %. Las confusiones más repetidas son tipografías casi idénticas
 (Heebo/Roboto, Noto Sans/Open Sans, Nunito Sans/Nunito).
+
+## Con el segundo lector (19-12-2026): FontAtlas 300
+
+Una de cada 10 imágenes de la muestra de 3000 (156 entrenamiento, 144 reserva), catálogo de 215 familias de la app.
+Medida: fa_eval.py (identidad = familia + grosor + cursiva exactos).
+
+| | antes (solo Tesseract) | con PP-OCRv5 + arbitraje por el dibujo + línea sola |
+|---|---|---|
+| identidad exacta, entrenamiento / reserva | 91,0 / 93,1 % | **94,9 / 95,8 %** |
+| texto exacto, entrenamiento / reserva | 91,7 / 93,8 % | **98,1 / 99,3 %** |
+| identidad con el texto bien leído | 97,1 % | 95,9 % |
+
+Archivos: resultado_300_antes.txt, resultado_300_lector_nn.txt, salida_nativa_300_lector_nn.jsonl.
+Hallazgo: en algunas familias la etiqueta de FontAtlas no es la versión de la fuente que trae la app (Google Fonts las
+rehízo como variables): su Yanone Kaffeesatz 400 la dibuja 4 veces mejor nuestra 600 que nuestra 400, y su Cormorant
+Garamond 400, 3,5 veces mejor nuestra 600. Esos casos cuentan como fallo en la cifra estricta.

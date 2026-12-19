@@ -105,9 +105,14 @@ Cómo volver a bajar cada benchmark: `pruebas/benchmarks-texto/descargar.sh` (Fo
 La app web y su corpus de pruebas son el repo de Xavi `recrear-prueba` (aquí copiado en `/tmp/src/Recrear`).
 Chrome for Testing 153.0.8010.12 (headless shell) es la referencia aprobada por Xavi: ver `traspaso/texto.md`.
 
-## Pendientes globales
+## Pendientes globales (19-12-2026, noche)
 
-- Precisión del texto hasta 98 % / 96 % (rama main): ver `traspaso/texto.md`.
-- Referencias de Chrome 153 para la fase 6 (las genera la tarea de main en
-  `/mnt/project-files/recrear-windows/gpu/fase6/salida`).
-- Fases 6, 7, 8, 9 en sus ramas; fase 10 al final.
+- **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;
+  robustez 2.800/2.800; FontAtlas texto exacto 98,7 % e identidad exacta 95,3 % (300); batería r200g identidad 87,9 /
+  87,7 % y lejos en grosor (≈70 %), fondo (PSNR ≥ 40 dB ≈ 20-28 %) y texto en fondos difíciles (≈80-85 %).
+  Detalle y siguientes pasos en `traspaso/texto.md` («Siguiente»).
+- Volver a medir con el segundo lector: FontAtlas 3000, 25 documentos (corpus de la web, en `recrear-prueba`), GDB, VDE.
+- Estudio: prueba de interfaz con egui_kittest. Lotes: QR en la plantilla y PDF por registro.
+- Formatos que faltan: AVIF, HEIC, JXL, RAW/DNG. Firma de código del instalador (necesita un certificado: decisión y
+  coste de Xavi). Entrega en AMD y Nvidia reales (fase 9).
+- Rendimiento del segundo lector: tract es Rust puro pero más lento que ONNX Runtime; si hace falta, ort con la DLL.

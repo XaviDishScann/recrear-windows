@@ -1,4 +1,4 @@
-# Rama main: precisión del texto (fase 4 y objetivos 98 % / 96 %)
+# Precisión del texto (fase 4; objetivo de Xavi: todo por encima del 96 %)
 
 Última actualización: 2026-12-19 15:20 (hora del servidor, UTC). Commit de referencia: el de este archivo.
 
@@ -57,18 +57,44 @@ Fuentes y lector:
 Sonda de una página: `FIT=1 DOC=<catálogo> SALIDA=<dir> sonda_detect <tessdata> <imagen>`; familias acertadas
 frente a la verdad de un documento: `herramientas/fam.py <doc> <dir>`.
 
-## Resultados actuales (2026-12-19, entrenamiento / reserva)
+## Segundo lector (19-12-2026): PP-OCRv5 + Tesseract, decide el dibujo
 
-- Batería: identidad (familia+grosor) 91,2 / 84,4 % (web 56,1 / 58,0); sustitución 0 px fuera, reserva 80,0 %.
-- FontAtlas 3000: identidad exacta 88,8 / 89,0 % (web 41,2 / 42,8). FontAtlas 300: 273/300.
-- 25 documentos: fuente correcta 487–488 de 582 líneas (83,7 %; web 346); exactas 470/582; CER 0,022.
-- GDB typography-1: familia top-1 59,1 / 61,2 % (web 48,8 / 51,1).
-- VDE 380: línea hallada 96,3 / 90,6 %; texto correcto 75,1 / 74,4 % (cambios 61,3 / 59,3 %, borrados 98,6 / 98,6 %);
-  0 px fuera 68,8 / 73,3 %. VDE no trae la fuente verdadera: la fuente exacta se mide en los otros benchmarks.
-- PureDocBench F1 de trigramas: limpio 87,5, digital degradado 78,3, real 66,5.
-- Windows real, fuentes instaladas: 77/80 líneas idénticas píxel a píxel.
+`lector_nn.rs`: PP-OCRv5 latín (PaddleOCR, Apache 2.0) en ONNX, ejecutado con tract (Rust puro, sin DLL). Tesseract
+sigue localizando las líneas; en `doc::afinar_fila_err`, si PP-OCR lee otra cosa, `afinar::otra_lectura` elige la
+fuente para esa lectura (criba completa) y gana la lectura cuyo dibujo cae mejor sobre la tinta (`errores` + `mejora`).
+Los modelos van en `modelos/` junto al .exe (o `RECREAR_MODELOS`); `prueba/preparar_texto.py` los baja con revisión fija
+y SHA-256. Sin ellos la app funciona solo con Tesseract. `RECREAR_SIN_LECTOR_NN=1` lo apaga; `RECREAR_DEPURA_LECTOR=1`
+imprime cada arbitraje. Si no se encuentra ninguna línea, `detect_doc` lee la imagen como una línea (PSM 7;
+`RECREAR_SIN_LINEA_SOLA`). `prueba_fontatlas` mide ahora exactamente el paso de la app (`doc::afinar_fila_err`).
 
-Lejos de los objetivos de Xavi (fuente exacta ≥ 98 %, texto correcto VDE ≥ 96 %): ese es el trabajo en curso.
+Probado y descartado (con datos, FontAtlas 300): tessdata_best (lee peor: 89,7 % frente a 92,7 %); un modelo de
+desenfoque en la comparación final de candidatos (2 fallos nuevos, ninguna mejora).
+
+## Resultados (19-12-2026, entrenamiento / reserva, catálogo de 215 familias, Tesseract 5.3.4 en Linux)
+
+- FontAtlas 300 (una de cada 10 de la muestra de 3000): identidad exacta (familia + grosor + cursiva)
+  **95,3 %** (94,9 / 95,8), antes 92,0 %; texto exacto **98,7 %** (98,1 / 99,3), antes 92,7 %; identidad con el texto
+  bien leído 95,9 %. Fallos que quedan: grosores vecinos en textos cortos, pares casi idénticos (Heebo/Roboto,
+  Open Sans/Noto Sans) y caligráficas tomadas por sans finas cursivas.
+- Batería r200g (200 casos nuevos, 215 familias): fuente exacta **87,9 / 87,7 %** (método de la web 63,4 / 58,4),
+  interletraje 88,7 / 88,1, línea base 87,9 / 87,3, Hausdorff 80,0 / 76,4, grosor ±2 % 69,4 / 73,0, espaciado
+  75,8 / 77,2, sustitución 0 px fuera 81,4 / 76,0, PSNR ≥ 40 dB 28 / 19, texto exacto 85,2 / 79,8
+  (`pruebas/benchmarks-texto/bateria/r200g_tabla.txt`). Lo más lejos del 96 %: grosor, fondo y fondos difíciles.
+- Factura de la prueba: «Alcaraván», «E14369887» y «4.407,50» ahora bien leídos (antes sin tilde y con dos errores).
+- FontAtlas: en algunas familias la etiqueta es otra versión de la fuente (Yanone Kaffeesatz, Cormorant Garamond: su
+  400 la dibuja mucho mejor nuestra 600); cuentan como fallo en la cifra estricta.
+- Las cifras anteriores (catálogo de 114/149 familias, solo Tesseract): batería identidad 91,2 / 84,4 %; FontAtlas
+  3000 88,8 / 89,0 %; 25 documentos 83,7 %; GDB typography-1 59,1 / 61,2 %; VDE texto correcto 75,1 / 74,4 %.
+  La batería, FontAtlas 3000, GDB y VDE hay que volver a medirlos con el segundo lector (ver «Siguiente»).
+
+## Cómo medir aquí (Linux) con el segundo lector
+
+    python3 -I prueba/preparar_texto.py DATOS        # fuentes, tessdata y modelos (en este entorno github.com/raw da
+                                                     # 403: tessdata del paquete tesseract-ocr-eng/spa, mismos archivos)
+    export RECREAR_MODELOS=DATOS/modelos OMP_THREAD_LIMIT=1 RECREAR_CPU_BASICA=1
+    prueba_fontatlas DATOS/fuentes DATOS/tessdata bench/fa_sub salida.jsonl   # FontAtlas 300 (bench/fa: 3000)
+    python3 bateria/gen.py --fuentes TTF --salida b200 --n 200                 # TTF: los woff2 pasados a TTF (fontTools)
+    prueba_bateria DATOS/fuentes DATOS/tessdata b200 SALIDA
 
 ## Interruptores útiles (variables de entorno)
 
@@ -76,6 +102,16 @@ Lejos de los objetivos de Xavi (fuente exacta ≥ 98 %, texto correcto VDE ≥ 9
 un fondo cuenta como limpio), `RECREAR_SIN_ARMONIA` (sin «una familia por documento»), `RECREAR_SIN_CAJA`,
 `RECREAR_SIN_BANDA`, `RECREAR_SIN_FONDO_LOCAL`, `RECREAR_SIN_CLAVE`, `RECREAR_SIN_UNION`, `RECREAR_SIN_CRIBA`,
 `RECREAR_SIN_AFINAR`, `RECREAR_SISTEMA` (añade fuentes instaladas), `RECREAR_DEPURA_TINTA=prefijo` (tinta en PGM).
+
+## Siguiente
+
+1. Volver a medir con el segundo lector la batería (200), FontAtlas 3000, los 25 documentos, GDB y VDE, entrenamiento y
+   reserva por separado.
+2. Grosor: los fallos que quedan en FontAtlas son grosores vecinos en textos cortos; medir el grosor del trazo (mediana
+   de la transformada de distancia) frente al de cada candidato antes de decidir.
+3. Caligráficas (Allura, Dancing Script) tomadas por sans finas cursivas: la tinta de los trazos enlazados.
+4. Detección de líneas con PP-OCR (det.onnx) para escenas y fotos donde Tesseract no ve las líneas (VDE, PureDocBench
+   real_degraded).
 
 ## Historial reciente
 
@@ -86,28 +122,4 @@ un fondo cuenta como limpio), `RECREAR_SIN_ARMONIA` (sin «una familia por docum
 - 231d87c: una familia por documento (armonía), margen de cuerpo de la criba, «—» sin caerse.
 - 07bbf79: unión de gpu-fase5.
 
-## En curso y siguiente
-
-Rama de trabajo: `texto-trabajo` (cambios en prueba; pasan a `main` cuando la medida no empeora nada).
-
-1. VDE, causas de los cambios fallidos en entrenamiento (46 de 119, `herramientas/vde_medir2.py`):
-   - líneas de dos columnas juntadas en una por Tesseract (48350) → `doc::partir_columnas` (en texto-trabajo);
-   - texto más largo metido a la fuerza: los espacios desaparecían (48311) → límite de un cuarto (en texto-trabajo);
-   - grosor o familia equivocados en títulos (48350: negrita estrecha sale fina);
-   - varias apariciones del mismo texto: se cambia otra (48669);
-   - la medida tiene techo: el lector ya falla en la imagen objetivo en 16 de 119 (87 %), y recorta con la caja
-     del objetivo (si nuestro texto es más pequeño o se coloca distinto, se corta: 48344).
-   - títulos grandes con fuente muy distinta: 48422 «Review» (serif negra) sale Noto Sans Mono 200; investigando la
-     tinta que mide la criba (`RECREAR_DEPURA_TINTA=/tmp/x/t` guarda la tinta de cada línea en PGM).
-   Medición en curso (entrenamiento): VDE `vde_res7` con `bench/vde/img_train` (189), 25 documentos `pdoc9`,
-   FontAtlas 300 `fa_sub40_0.jsonl`.
-2. Arreglar las causas más frecuentes; medir siempre entrenamiento y reserva.
-3. Fuente exacta hacia 98 %: FontAtlas, batería y 25 documentos (las fotos con brillos de color, carta_4_021 y
-   cv_4_022, pierden con a95fccc).
-4. Referencias de Chrome 153 para la fase 6 (pedidas por gpu-fase5): `herramientas/referencias_guardia.js`
-   (copia de `gpu/fase6/referencias.js` que lanza un Chrome por archivo, porque bajo qemu con `--single-process`
-   cerrar el contexto cierra el navegador). Chrome 153: `chrome-headless-shell-linux64.zip` de Chrome for Testing,
-   en `/tmp/work/cft/hs`, arrancado con `/tmp/work/cft/chq.sh`
-   (`qemu-x86_64 -cpu Haswell-noTSX ... --single-process --no-zygote --no-sandbox`). Uso:
-   `cd /mnt/project-files/recrear-windows/gpu/fase6 && NODE_PATH=/opt/node-tools/node_modules node <script> /tmp/src/Recrear --chrome /tmp/work/cft/chq.sh`.
-   En marcha: 98 de 181 hechas.
+La rama de trabajo `texto-trabajo` (canal entre columnas, texto largo sin aplastar espacios) ya está unida a `main`.
