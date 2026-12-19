@@ -71,6 +71,15 @@ Notas de cada parte: [texto](texto.md), [gpu.md](gpu.md), [estudio.md](estudio.m
 - Pruebas: calidad propia (sin la web), 1:1 con resvg en los dos motores y en los formatos, robustez con 2.800 archivos
   dañados, texto con carpeta con «ñ», manifiesto, Estudio en paralelo, GPU en cada push.
 
+## Entrega a Xavi: el instalador
+
+Xavi usa Recrear con su instalador, sin consola: cada vez que `main` pasa todas las pruebas, CI deja en **Releases**
+un borrador «Recrear X.Y.Z» con `Recrear-instalador.exe` (programa completo: los dos .exe, fuentes, tessdata, modelos y
+las librerías de Visual C++; por usuario, sin administrador). Para probar un equipo: menú «•••» → «Comprobar este
+equipo». Guía para él: `COMPILAR.md`. Para sacar otra versión: subir `version` en `codigo/app/Cargo.toml` y el
+`VERSION` por defecto de `codigo/instalador/recrear.nsi`. Pendiente de su decisión: firma de código (certificado) y
+el portable «sin instalar nada» (más adelante, según Xavi).
+
 ## Cómo compilar y probar
 
 - **En Windows real (lo que vale)**: GitHub Actions, en cada push. `windows.yml` (dos trabajos en paralelo):
