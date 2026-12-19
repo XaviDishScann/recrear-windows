@@ -1,0 +1,265 @@
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/003ded62_zj_275_cmyk_3comp.jpg","w":1527,"h":1600,"n":7329600,"sha":"a81300e2f28f192b43f8427c6701a9751518394897ffc20b14d3b1019f699c74"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/06239c32_316be81dfdeeb942e904feb3a77f4f83.jpg","w":1443,"h":1071,"n":4636359,"sha":"5577fc0b4a1ee24a0c433013a02acf87eb20002594cfad74a2e0d19b684a038d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/0751354e_28c74d9284d9836017fd519f6932efd8.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/0a36c17f_1133349251_i_5957_full.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/17db8fd0_59d3b529c78ac722127c41ba75b3355b.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/17ff7369_zj_188_upsample_assert.jpg","w":800,"h":450,"n":1080000,"sha":"43a2c6a21a2ff4f9c5c813a7a65acf4ff9dfc6efc6acb89e601210ffc22b2991"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/1d49b3a4_jd_125_oob_access.jpg","w":841,"h":1187,"n":998267,"sha":"668602626aa126498d6e9e1d9fb54e15d84f4d21b16fe530a74f6c11fe37f9fb"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/1f0e3d05_adcb34b94f4c839bdd29037419a0ee53.jpg","err":true,"m":"JPEG error: unknown marker ffcc"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/22c80daf_grayscale_24x16_sampling2x2.jpg","w":24,"h":16,"n":384,"sha":"d3f27fda81e541f276feac366d8864597b5fef22de07c6a96dbcf9145cf1fd80"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/24247045_progressive_scan3.jpg","w":400,"h":369,"n":147600,"sha":"acacdcf390464f884934a353a7bd5049d9bf327db4850ec25df3e52ea6e685a6"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/2a9b4a0c_DSCN3936.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/2f456d16_138d3b9e0d9fbf641b8135981e597c3a.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/33b198a1_zj_323_regression_arm.jpg","w":810,"h":1080,"n":2624400,"sha":"e4c15fa05b6edb78a9cd3d7653d29fef6cbf283c2c607c3cf2f4c65cd03bafa7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/3495de26_Olympus_C8080WZ.jpg","w":100,"h":72,"n":21600,"sha":"d7821add7adecd8eb7b7763321c96966833576b3a51cad0898e2625fcbade8f5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/352f82ab_zj_243_progressive_lowres.jpg","w":1600,"h":1200,"n":5760000,"sha":"d00cebf477c8460fd3e0aea19ad1fbf5ff93700d676ff07df7bb5c936da82ace"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/3a17e3cc_ycck.jpg","w":500,"h":333,"n":666000,"sha":"e8545a8364c2f641e0694aa3efeb86ca7412e1f9b61a1fc6830bd6fa75502e19"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/422a828a_c1ca5583e4bfadc73e7fe9418b6e6bf4.jpg","err":true,"m":"JPEG error: unknown marker ffd7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/48d7213a_e6d9eca2c7405e13cfb850b7d0ef7476.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/491679b8_testimgint.jpg","w":227,"h":149,"n":101469,"sha":"d987fb85299100da1a81d6b4ff8479ee104c54fe888389533adf364865605a50"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/49af2503_zj_246_unknown_marker.jpg","w":5472,"h":3648,"n":59885568,"sha":"7c6f50bd81065b6dbd2eb0f3b6be3b6b4872003a263383b46dab4c14a4bf73b0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/4f707d9b_Sony_HDR-HC3.jpg","w":100,"h":64,"n":19200,"sha":"c6e3b20fe8750d88f9141e56e0b4185d02eaff54e3a4440db5208ac317005cba"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/50cb1176_c52ffdd6a0346c4d09271f8ccbdfd5a3.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5281b682_image01713.jpg","w":49,"h":500,"n":73500,"sha":"75c54e8c8252b0854f9ee1c3d3866428e335bfd8042a73490fc23ac3ceaadf33"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5388a8e7_zj_341_noninterleaved_original.jpg","w":1000,"h":1500,"n":4500000,"sha":"4c876949c1644106cb25bc9be54b3de1ce456728cec54fbd347606758f6955d3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5448256c_DSCN3934.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5923f828_5482a54657765056f1a94116a8dbffe7.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5abd83bf_non-interleaved-mcu.jpg","w":64,"h":16,"n":3072,"sha":"65e412792ceef5f6a2d4fc2ae237917575d38412290dc694c2890c6857a541bb"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/5e70a407_1212.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/67420d8c_ljt_669_uaf_ycc_rgb_a.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/6b36fe37_b5369bcbddca7135a5708c5237ad64e4.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/7356432e_3976a754ef0aca80e84e2c403d714579.jpg","w":75,"h":80,"n":18000,"sha":"b4524fff4036d6c351a921ea566a9807f3ecfef6d8e6154840013abdbcdd82de"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/7358cd64_5633ed9d0eb700d0093bf85d86a95ebf.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/74684563_jd_052_rst_marker.jpg","w":1944,"h":2592,"n":15116544,"sha":"78ece55ff922a1c03d2101c5d895c670439ebe1942681e247ab959c19d15c86c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/7ac12d7f_56d4a1bb53241f7c5ed6ab531320a542.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/7b428734_1cbb1bb37d62c44f67374cd451643dc4.jpg","err":true,"m":"JPEG error: unexpected marker ffda"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/7bccb5e1_cc4ee796d16c9fe68978166c7cd1ae1b.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/804b1d35_icc_chunk_seq_no_0.jpeg","w":1,"h":1,"n":3,"sha":"709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/81901657_progressive_scan1.jpg","w":400,"h":369,"n":147600,"sha":"b04e0368fbb21c436ab0c9370fd12d615a10f860d358dc3860dca8b53b47f720"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/8525264e_amazed2k1424ktv.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/91ddbc86_72d091e08c93c9e590360130fa35221b.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/924a8e97_2c9e7a1805f8b47630bbb83d21bf8222.jpg","err":true,"m":"JPEG error: unexpected marker ffc2"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/938a8107_restarts.jpg","w":33,"h":33,"n":3267,"sha":"9e37d5df8cd451568870c8e742a3f8a1d3457a2cb77b87e655d1a0f62a8386aa"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/944bdb5e_grayscale_large.jpg","w":1000,"h":1,"n":1000,"sha":"ad02b8ca211bc8fef94abd8ccf50ea513f32f39bdd3a992e1bb05a673b659669"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/94f3270e_dc-predictor-overflow.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/99366772_image01088.jpg","w":425,"h":120,"n":153000,"sha":"b3e4cb52c6d001471acf110439275bac80f0331e377eed2e9f4114be0fb2501c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/a0a5a40e_DSCN3924.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/a2468461_jd_251_fill_buffer.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/a30f31a6_after_app0.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/a6e529cf_b0b8914cc5f7a6eff409f16d8cc236c5.jpg","w":160,"h":60,"n":28800,"sha":"10834348a1c5fab62113eae848658ae4cc1a9b9888b9bfa629c61d0b9c33b53b"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ab24ace7_progressive-missing-ac.jpg","w":8,"h":8,"n":64,"sha":"8667e718294e9e0df1d30600ba3eeb201f764aad2dad72748643e4a285e1d1f7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/abe54c0d_rgb_scan3.jpg","w":24,"h":8,"n":576,"sha":"3d58c553ef8f161187814d6e898ea54b729134e6b9b72c89f4eb3a432a51386d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ad84b5fb_DSCN3930.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ae5a5220_zj_270_no_more_bytes_2.jpg","w":1015,"h":659,"n":2006655,"sha":"539171ec0e85106b038cf5fba05b4a94a213502ee15944fc3a455bf0bcff2241"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/af874bdc_21082008025.jpg","err":true,"m":"JPEG error: unexpected marker ffe4"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/b013a5e1_small-invalid.jpg","err":true,"m":"JPEG error: unknown marker ffc9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/b1b914f4_Konica_Minolta_DiMAGE_Z3.jpg","w":70,"h":100,"n":21000,"sha":"bafc95e807d5171dd0f745b67683d09b5c086fcaf5a643e3f48a7aac0becbaec"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/b65215ff_zj_005_black_stripe.jpg","w":1600,"h":1067,"n":5121600,"sha":"d44a7861cfbf2b52d4e456784537a15418f5c4fd43573942debfc373eb520f5a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/c092a4ad_Panasonic_DMC-FZ30.jpg","w":100,"h":75,"n":22500,"sha":"2b7ac7dc7486185ec93710772eafcfd938a37af17f22fcd53017a1d9729ad45d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/c10b0f45_6de166ee2a3a60df9017650e2a808408.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/c345c414_ljt_347_signed_overflow_dc_1.jpg","w":8500,"h":8146,"n":207723000,"sha":"3bf2d54de1e51183cf7bfd1fbaf527c055c14fea6053adc645cac9ddd6661fdb"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/c603ae02_zj_270_no_more_bytes_1.jpg","w":1023,"h":663,"n":2034747,"sha":"86f3fa16b1c642629845fd21469ab91a37c9157916aaa6686bb886611f2e47aa"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/c7a02cdc_progressive_scan2.jpg","w":400,"h":369,"n":147600,"sha":"3b5bc9b06b407bc4fb07b3ec38771495f494934635a9631909523780ae6aaa72"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/cae34b16_f6b4389c3cf0f5997b2e5a4b905aea8d.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/cddc909d_myasnik-1120120038_i_6092.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/cf0b1a16_jd_169_corrupt_no_error.jpg","err":true,"m":"JPEG error: unexpected marker ffd0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d19ebc72_progressive3.jpg","w":650,"h":470,"n":916500,"sha":"d42c193e2cb1c4adce2756e44908fd45873a790b13e893aae3573d36834c7842"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d2e9c7b1_6903d4538fd33c8fd0ded32cb30d618e.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d455f10e_e881bf9e898c2383818f18d9972fb18b_full.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d58771dd_mid_header.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d9210654_DSCN3942.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/d9a6471d_f6419b06a39ff09604343848658b1a41.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/daec4091_restart.jpg","w":1,"h":16,"n":48,"sha":"774ce10a636df9e3f9c0ce87f6c1dffa948d9e878cb015d27ad8892edb9a3cef"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/dcc801f4_corrupted.jpg","err":true,"m":"JPEG error: unexpected marker ffff"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/dcf3404e_l1048750854.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/e3b0c442_empty.jpg","err":true,"m":"JPEG error: SOI not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/e7eb22d2_IMG0176.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/e7f7637a_c3018ebe53d0046eecb58858ca869a99.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/e920d750_Ricoh_Caplio_RR330.jpg","w":100,"h":75,"n":22500,"sha":"a09a516fd0934b9d268ef09b83081296454953198afca8e40daea3a21aa0b57b"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ec97ebfe_zj_291_cjpegli_incorrect.jpg","w":1920,"h":1080,"n":6220800,"sha":"fd8abcea167db8ed76d4a2c20b2d1efc6818496233e5190a89083ce1e3a8954b"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ef8e6543_image01551.jpg","w":61,"h":58,"n":10614,"sha":"b90823a66dfb04b70bf1b67dfbbabec60c781ce63108aff4568278625443e82b"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/f104a7a0_a17806f32b45d63eea5230e7893e1f15.jpg","err":true,"m":"JPEG error: unexpected marker ffdb"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/f698b68a_96b3e939852157613fa2e48d58fe35fe.jpg","err":true,"m":"JPEG error: unexpected marker ffd8"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/f79fb537_4085c929e00c446d3fee18b5b20a27f9.jpg","w":100,"h":42,"n":12600,"sha":"5bff9a90ef27e3e99dda7f7f743f2bae3c26fc84ecb8dc209516e4680f480fec"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/f9057049_f006e96f3b27fdfaa075322d759ea2e8.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/faa7239b_jd_151_unset_quant_table.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/holdout/ff20d5d0_d22db5be7594c17a18a047ca9264ea0a.jpg","w":1123,"h":794,"n":2674986,"sha":"c3038c715bb2e29fe2d830a8024471dac8c80f1e1726c9cea6a0334d2c16d221"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/01a748d0_fantasy-20180613-the-shrine-zhenshchina-koloss-kamni.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/030ae8e0_rst_2row.jpg","w":64,"h":64,"n":12288,"sha":"c47d1201ae7947845635d86cd45c63837dca41e9ab4162504ed8eec65f1ecc8a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0405ae02_8417a305e3b43d5b1bda4ff06a660c54.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0658d0c2_ba60305ac83fe3d8ef01da1d9a0ecc79.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0725abfb_5bc61724b33e34a6188a817f9f2f8138.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/07d95073_lossless.jpg","w":141,"h":188,"n":26508,"sha":"c4e0a6af8cf8734ef9b7af8efa7ff2c5b85368386f242d53bd6635e117af6618"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0985c391_icc_chunk_order.jpeg","w":1,"h":1,"n":3,"sha":"709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0b316478_ljt_509_missing_huffman_table.jpg","w":960,"h":720,"n":2073600,"sha":"04e1c062d854c4342c9af15fa10a1bd73775c1b5c40a93eeb5fc4521010930b1"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0b8d8b5f_small.jpg","err":true,"m":"JPEG error: unknown marker ffc9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0c4452a8_5315c35bbcc28d8eee419028ac9f38e0.jpg","err":true,"m":"JPEG error: unexpected marker ffdd"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0c6f9651_jd_249_incorrect_decode.jpg","w":581,"h":462,"n":805266,"sha":"bdeab222de23f74e764af198b0ae806f1cafb9149814b2f2683dab49c8445841"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0e333f7f_865db3dd2d380626f16b6f9dc6d62dba.jpg","w":200,"h":192,"n":115200,"sha":"989125e1a65a75df04a77f39e4b446ea554251624ca6ccbe130a84e22e5c14e8"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/0eda850f_image01980.jpg","w":284,"h":25,"n":21300,"sha":"5a12f7990de171d1c7d47c302ded8cec1402f1ad76c6a5eb27d8231912a06648"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/101714fd_255015e07b6f9137b53b0f97d67a8aef.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/102f4576_progressive-missing-dc.jpg","w":8,"h":8,"n":64,"sha":"028ce0f404c7c0fd36b0d6ae9fae0fe53a67269c016ea3320ffff0a555fec078"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/11b87141_90e46387f562ca8fa106b51dfcda1dc6.jpg","err":true,"m":"JPEG error: unknown marker ffd7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/131f32ea_scan_10pct.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/1323239d_icc_chunk_double_seq_no.jpeg","w":1,"h":1,"n":3,"sha":"709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/1381ae91_icc_missing_chunk.jpeg","w":1,"h":1,"n":3,"sha":"709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/1397eae0_03032011362.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/140b031f_c4ced510f44a9bfe85c696c05a7f791d.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/146601c9_Pentax_K10D.jpg","w":100,"h":72,"n":21600,"sha":"598b06e4f45f57b35dd4238c1e882a7e572ac769ae1c8d720539f2ef16a81c5b"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/1e8dd50c_c8c1a5675f82021d92b928a10c597bad.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/1ebe10e6_cmyk_logo.jpg","w":1174,"h":734,"n":3446864,"sha":"e1775d15545a79cf679f1902e494a6651a316d0ad5853fae8d725a0821dfc16a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/21a8150e_3cc4a7fc6481ea3681138da4643f3d16.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/22822b8d_subtract-with-overflow.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/22d1f5a1_derive-huffman-codes-overflow.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/258e6388_c8bc97335529d069a753c67475b8c82c.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/28215c30_8546907dbe574744d7fea6ca9de1de6b.jpg","err":true,"m":"JPEG error: unexpected marker ffce"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/29565667_jd_001_decode_failure.jpeg","err":true,"m":"JPEG error: SOI not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2b864e43_40bb78b1ac031125a6d8466b374962a8.jpg","err":true,"m":"JPEG error: unknown marker fff7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2b8a86ee_zj_269_exhausted_data.jpg","w":3841,"h":2400,"n":27655200,"sha":"8a4afd5351be23d8ac5743d05ce72623e104526200f6ae5d5f1352e22905e50e"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2ba653ff_textures-20181017-osen-listia-fon-background-autumn-leaves-osennie-maple.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2bfca23e_jpg.jpg","w":104,"h":56,"n":5824,"sha":"0e37c9741e848c679986c4e55cc1ce06e67cbf5010f7049c16e48c134c0dd4a3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2d40fc58_zj_277_broken_decode.jpg","w":1199,"h":799,"n":2874003,"sha":"1dcb47df87219dd92ea458ccd1f3c44b5b45d1aa2d3d7e7388c8542a8c5ee630"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/2e419b35_7997b6b229f25315d33f5c7085e37500.jpg","err":true,"m":"JPEG error: unexpected marker ffae"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/30070c3c_zj_276_vsample_not_pow2.jpg","w":590,"h":438,"n":775260,"sha":"be07b774a1f8e2cc6c82c7bfe596d768ce37fa66da5fcc4eb045577035cacd5a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3125bafa_zj_067_no_more_bytes.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/32461d5b_missing-frame-image-1410.jpg","err":true,"m":"Cannot read properties of undefined (reading 'v')"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/34790770_testorig12.jpg","w":227,"h":149,"n":101469,"sha":"f755e9dc8fae9b38ac8c272c8bfc7442a65faf94cd4635c77eb84581bd6bab3c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/348a10a3_39f43f280b31152f1d27df3f9d189317.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/35f1fcee_rgb.jpg","w":500,"h":333,"n":499500,"sha":"76b23f4d33b38e83f09cbb6dcae26fef1c806d47e19616e762523e7e06b5b6a7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/361b5310_16bit-qtables.jpg","w":1,"h":1,"n":3,"sha":"861f9848c62da2e60d2cf47b2a07b719854bda6d1696127614ddd05234a5ab44"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3aa23d40_ljt_758_segv_adjust_quant_poc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3af43e44_2183d39878e734cf79b62428b02fafb5.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3b809d45_partial_progressive.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3c4928a2_ce380515a534e8226209daae00e7b4e8.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3c50d929_missing_eoi.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3c8b3705_zj_207_mcu_range_cmyk.jpg","w":5616,"h":4134,"n":92866176,"sha":"a24aefa96d4473ffe8c10ddca43a8b20d31de7da917b63b4d6a565fc868a41f2"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3cba70bc_a7326ba8f3f4559991126474dd30083d.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/3e35d1a0_rst_1block.jpg","w":64,"h":64,"n":12288,"sha":"c47d1201ae7947845635d86cd45c63837dca41e9ab4162504ed8eec65f1ecc8a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4177dac2_DSCN3937.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4257eeb3_cymk.jpg","w":600,"h":397,"n":952800,"sha":"e9f9c603cbff09da0eeb909a6ee842a84e3dc8d7767f5280337f429b04126ac1"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4585ff50_754664a12e36abff7950e796c906ae39.jpg","err":true,"m":"JPEG error: unknown marker ffca"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4672c7f0_testimgari.jpg","err":true,"m":"JPEG error: unknown marker ffc9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4793aef3_image00971.jpg","w":636,"h":227,"n":433116,"sha":"3bf2b8ca6fac3d8190621d647070f3d8bdefe521aa9b7b4bc006e40311867f65"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/47a257db_f1fad47f213bb64c99f714652f30e49e.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4b275266_rgb.jpg","w":6,"h":2,"n":36,"sha":"64b268b8282a20c8806a77c7bda609fd12d08dff9dc99c37e72b5d7eb780321e"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4d135122_progressive_25pct.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/4d88e9b3_max_size.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/515238d2_154.jpg","err":true,"m":"JPEG error: unexpected marker ff3f"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/517df4d1_multiple-0xff-before-eoi.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/518f35ac_1335488m.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/527ae341_image02206.jpg","w":65,"h":65,"n":12675,"sha":"9fd113bafee57ecce11e7a5c1b6deb52f33ed2d8b211fb208778e77843a906d9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5313502f_627c0779eb46b98f751187c5c9f43aa3.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/54a59280_46e5ac4a62d7a445a7c1fb704fafe05c.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/55626a0b_ef724193653930f52acffa90e6426fd2.jpg","err":true,"m":"JPEG error: unexpected marker ffd0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/56e9e752_invalid-dimensions.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5a00bdfc_zj_008_shifted_rows.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5aa9e3ad_rst_16block.jpg","w":64,"h":64,"n":12288,"sha":"c47d1201ae7947845635d86cd45c63837dca41e9ab4162504ed8eec65f1ecc8a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5b98abac_e18bb52107598f65b81b02be2c6c5124.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5df52bfe_5dc71b1d868ef137394d3cc23abea65a.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/5eee0a1f_rgb_scan2.jpg","w":24,"h":8,"n":576,"sha":"3837008ac555732089cdc455a6d0e5c7cea486dd542da556232b757c91f07243"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6036782a_zj_340_decode_regression.jpg","w":3072,"h":4096,"n":37748736,"sha":"c8fa2fcad033fd6082020dd3c1163fdd6a9e3f866b2e4409840890b4edbe72be"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/623d4fcd_jd_130_progressive_jpeg.jpg","w":2592,"h":1944,"n":15116544,"sha":"4757923f1b966f3d68ab1d69c67081385d41036c5077e1f7157a3af2a61546ad"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6424e847_cc23dd79637b606cf5ba234a037e17ba.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/66df81a9_ljt_259_int_overflow_dc_first.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6b2d0e37_invalid-prediction-shift.jpg","err":true,"m":"JPEG error: unknown marker ffc3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6b540dfc_b4103df93880fc5677c2a081e4bfc712.jpg","err":true,"m":"JPEG error: unexpected marker ffca"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6bc94128_20scans.jpg","w":1944,"h":2508,"n":14626656,"sha":"e7c2494dd6f1f7ff2c8cdeedb5219f49dbba6e34df77baf29d3e9d6a29464cfe"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6bfdabd4_Canon_40D.jpg","w":100,"h":68,"n":20400,"sha":"3ae13e9e161ddc4333dd4cff8afaa80665c55ea5c080a499379fd16d63fa0c63"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6c476e59_zj_266_exhausted_data.jpg","w":1920,"h":1080,"n":6220800,"sha":"b74ca24b523aab0064c0d13995565352c47487caba3dd5f004fc99631ad6b19e"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6eded26e_b55977028a3a574336966b6536640fc9.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/6f344daf_progressive_50pct.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/713489d1_28968137f4fc75fbf56f16d7a7a8551a.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/71563ad8_after_soi.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/7475d960_progressive_75pct.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/76e72e9a_75e4bd7544a85af6438497980b62fba5.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/772e1459_5c67195f6993c9f8d0d32d4ffe0d8e62.jpg","err":true,"m":"JPEG error: unknown marker ffd7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/7762b796_mjpeg.jpg","err":true,"m":"Cannot read properties of undefined (reading '1')"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/78509405_blank_800x280.jpg","w":800,"h":280,"n":224000,"sha":"228e222587a514e1fdf1e7995d601b5da6a44f41c7b18e33da9cd5453e897666"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/79458c8f_4838ece0d3900220d33528ee027289bc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/7bcfb421_fddcfc778ada60229380c2493fc4c243.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/7e356f5e_ef1f8a057bb6056674fad92f6b8c0acd.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/828881a4_zj_064_red_channel_shift.jpg","w":400,"h":220,"n":264000,"sha":"53aa2191eb985044bb095645b1c25556a15e080ca98a4684035857d911070d7d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/863a4c92_79f5fc6bca756e1f067c6fc83e18b32e.jpg","err":true,"m":"JPEG error: unexpected marker ffc3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/88167c59_jd_148_assertion_failed.jpg","w":800,"h":280,"n":224000,"sha":"030e3807245f5a108b9430210f8c0b09d67728801dec1ab5f574bcc25457ee9d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/8adbf452_eecb78b937a7c5f04aae2f5b0f5b5acc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/8c799bfa_zj_162_mcu_assert.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/8cda7205_3ea649db8e81a46ca4f92fb3238f78ff.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/8df37a1e_zj_104_incorrect_decode.jpg","w":900,"h":675,"n":607500,"sha":"8dda5efbd8889f3abcc76d123ff93dc3b356cecabbeee1cfc3ed8bd88c3fda04"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/8e2a627b_Nikon_D70.jpg","w":100,"h":66,"n":19800,"sha":"743a7c3aeb19943fe95dff5aa0699eb7aa7cb723364e4238997da71f7f27dfbf"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/90805d49_eddea4ef9629be031f750a8ff0b7497c.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/94e40af7_897b8b6d8feb466aa6cad5f512c3fce2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/94eb69cc_a54f8c866cbef6e6cda858c85d72dfc8.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9539695c_d3b044a94486cae0224c002800ddd642.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/95e3a3af_rst_1row.jpg","w":64,"h":64,"n":12288,"sha":"c47d1201ae7947845635d86cd45c63837dca41e9ab4162504ed8eec65f1ecc8a"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/967f4b7c_zj_278_marker_soi.jpg","w":2629,"h":1479,"n":11664873,"sha":"4455fc0677bd69744c19a8b90d7b171fb4b4c3ddfc04ef847aadff8f24e36ce2"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/99041dc3_zj_288_two_components.jpg","w":1164,"h":1370,"n":3189360,"sha":"bb481d83ff16ac06c779a6559a8bbe7840f53944a3b637c7a0098c03f7aed98f"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9ba21ad1_3ba6af611cc5467cfdbd5566561b8478.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9c80595d_extraneous-bytes-after-sos.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9cab33c3_rgb_scan1.jpg","w":24,"h":8,"n":576,"sha":"bc9db0d4296ba6de6d6bcb46c9fed595801499c9fa41518f329b78fc6669f425"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9ce8c8ea_9efd60f04cd971daa83d3131e6d6f389.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9e9406ea_ljt_347_signed_overflow_dc_2.jpg","w":8500,"h":8146,"n":207723000,"sha":"d5281bc123f18ec627118df47745e57d66ec13a7ab525073c3c4e9e5c6f78af7"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9f6361d2_8e5e74dbf9b68a322fbb9512db837329.jpg","err":true,"m":"JPEG error: unexpected marker ffd3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9f859477_f6d3f522dcb693d9e731d5a0fb4e1393.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/9f95a7a2_7acc832f70b2ca62e58a953f3b90fd82.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/a0561292_jpg-jpg1.jpg","w":1280,"h":720,"n":2764800,"sha":"2b8e5deee33e7b25b28dd50e4ff10fe225e181e888d48c69b27bc4a8627c45ff"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/a355e29f_missing-sos.jpg","w":8,"h":8,"n":64,"sha":"1df1b7ce1fd8fcbe20cde61646875e54fe38d8945ea7911afd59e025cc520a68"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/a556ac0f_551c2656a4f6f9f5ea7e9945b9081202.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/a7203fd1_5a43fa2cf9c1e47f0331ef71b928ee55.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/a847ed5c_jd_043_sony_ericsson.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/aaf2a65a_21ad703b38e2c350215bb92a849486f3.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/acc6ec55_testorig.jpg","w":227,"h":149,"n":101469,"sha":"b9eda79da64bd627a50074edef0add25b5f1e8c5405d4f911ea9d2e25165cd64"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/af35ad3a_21a84b8472f6d18f5bb5c0026e97cfaa.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b04ee9bf_jd_173_corrupt_output.jpg","w":1920,"h":1080,"n":6220800,"sha":"c5cf8756a6c3a120bb2c018476079cf1bbb797caacdbb9832882e31fce367f69"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b0553889_jd_194_release_panic.jpg","w":480,"h":623,"n":897120,"sha":"355ee2bcca232c5dc0fe0c6b9da2f5d86189d58f546901bba455f5d0cecf5563"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b2030b51_zj_292_exhausted_data_panorama.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b2f49b20_7dbf474f80e466e9e25ee46b84166420.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b300b118_grayscale_square.jpg","w":10,"h":10,"n":100,"sha":"513519c683b1b614ecc09160209527606bf4add0ca3fa8e31cb8adea2e5b4c48"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b3855de8_DSCN3946.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b499a752_8e330afbd99ba01b66570ed62fcdc6ab.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/b6a104d1_grayscale_16x24_sampling2x2.jpg","w":16,"h":24,"n":384,"sha":"75e3a2537009c4c77d20b4de6399ac65109b3f947385e2572682da7bf7201f97"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/bb8fec7d_jpg-jpg2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/bba92b6a_scan_50pct.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/be973419_acb1fac4e618f636d415f62496e8b70e.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/bed36435_jd_262_truncated_eof.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/bf7ae323_pVG.jpg","w":480,"h":549,"n":790560,"sha":"6c40883f10b9948e5dc459eff99848e481e70c347012cf9524a1bcaa26387a48"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/c59933a3_7e7cdf7f4ee50b308531313bbf43e0c3.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/c75b33df_grayscale_long.jpg","w":1,"h":1000,"n":1000,"sha":"3b0573b5d6cc6b2a11737ce508644f1d4bcb9370044e71d134a812e4fc7403bf"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/c8f2df78_21082008029.jpg","err":true,"m":"JPEG error: unexpected marker ffbd"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/c9ad3dd2_zj_261_xno_p10_camera.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/c9f40a06_d15b71b8cebe35a57cc6e996cc09218b.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/cae7ae88_zj_167_marker_soi.jpg","w":1440,"h":1800,"n":7776000,"sha":"e2fcacf98e965f7def3f15becf424577596d633696fa9acd7e3cb1b2a967ba39"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/cd939068_bd8cf05698aee36b82b4caf58edea442.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/cfd89d30_46f5d9c1b0fe352353688f736e5617b6.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d190fbf8_jd_110_invalid_dht.jpg","w":1280,"h":960,"n":3686400,"sha":"2057d15afcf0e4fd24695fdda30e61eaee13791732a83d02cb16a18f2f902834"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d28160c6_image01137.jpg","w":88,"h":64,"n":16896,"sha":"1b61d8d597f9bb09c74f3f54008ce473824c5e317f1c5fb97face19c2272b27e"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d43d85eb_3ef05501315073d9d4e1c6b654d99ac0.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d53c09c6_painting-20180529-peter-miork-mionsted-peder-mork-monsted-danish-realist-pai-4.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d5913997_194531363df5b73f59c4c0517422f917.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d7748f9e_after_sos.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d7ba6bc5_Reconyx_HC500_Hyperfire.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/d8553370_zj_040_decode_diff_2.jpg","w":350,"h":350,"n":367500,"sha":"311b193779e17c3a0a05e826fbba794a56b9988183b23604183eaa4f2ad3f97f"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/da3cb150_d085a42245996e5750a30ccb48791bcf.jpg","err":true,"m":"Cannot read properties of undefined (reading '1')"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/db57ee42_progressive_rst_420.jpg","w":16,"h":16,"n":768,"sha":"580a31e91f2599aeb76d300cb326040b96fb44ec07a46ec39fcf0f3f07056fe6"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/dc1c7833_de4ae285a275bcfe2ac87c0126742552.jpg","err":true,"m":"JPEG error: unknown marker ffcc"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/dc6ab068_8a9cc8eeed66aeb423a91c44111d9450.jpg","err":true,"m":"JPEG error: unknown marker ffc9"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/dde163dd_f8e19feecd246156b5d7e79efc455e99.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e0742f7b_scan_90pct.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e0dd0577_32d08f4a5eb10332506ebedbb9bc7257.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e50e56b4_fd44dc63fa7bdd12ee34fc602231ef02.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e56b3135_f012a4321f00f12af6b1eee7580ffb9c.jpg","err":true,"m":"JPEG error: SOI not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e61da5ee_Samsung_Digimax_i50_MP3.jpg","w":100,"h":75,"n":22500,"sha":"6f9ac4802d16afe6a9440be7b49892167c37983d2f583b248c75e1c125bd92a3"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e7e3c7fb_5baad44ca4702949724234e35c5bb341.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e88f940c_786b67badc535fc95a4a76c29a0e0146.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/e9ef86bd_missing-sof.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/ecf8b7f1_null_height.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/ed201e1c_icc_chunk_count_mismatch.jpeg","w":1,"h":1,"n":3,"sha":"709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/ef5aedc8_DSCN3918.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/eff3dcce_progressive_scan4.jpg","w":400,"h":369,"n":147600,"sha":"feec525998ee1bcddecda61342646625705eb00eb39253e905a305960cc6877c"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/f3d5d949_zj_007_shifted_rows.jpg","w":900,"h":900,"n":2430000,"sha":"a3472ccd783afb6fcb3a1210e80e7b5fbabed9a3b918e01cc76c844b3bd434f0"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/f41571b4_mozjpeg-rs-ac-refine-q95.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/f41a0d81_de5884cec093257d239f3b8be3e2f2e5.jpg","err":true,"m":"JPEG error: unknown marker ffd5"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/faad0143_acce3629083f0e348e94fb58f952d3de.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/fb1038d7_extraneous-data.jpg","err":true,"m":"_util is not defined"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/fe44e67b_zj_004_garbled.jpg","w":388,"h":477,"n":555228,"sha":"888cbd8ee7d26a3e1cd0b04b5d7e1045d7f961378d512a556390cf0b2aaac58d"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/ffbee7b0_Fujifilm_FinePix_E500.jpg","w":59,"h":100,"n":17700,"sha":"37cc81116fbf24db0de3a22d421697415bbe334fd3b9b2002e8d3945ecd5e295"}
+{"p":"/mnt/project-files/recrear-prueba/corpus/train/ffe59592_jd_095_exif_zero.jpg","w":4032,"h":3024,"n":36578304,"sha":"380b9a030607c1e245df7d3116e27dbc32a955b07dc8ce00a38fa69f2950ec38"}

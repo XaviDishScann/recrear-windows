@@ -1,0 +1,161 @@
+{"p":"casos/0001__c0.csv","r":{"kind":"csv","text":"nombre,cargo\nAna,Jefa\nLuis,Dev\n","sep":",","t1":{"cols":["nombre","cargo"],"rows":[[["nombre","Ana"],["cargo","Jefa"]],[["nombre","Luis"],["cargo","Dev"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","cargo"]],[["Columna A","Ana"],["Columna B","Jefa"]],[["Columna A","Luis"],["Columna B","Dev"]]]}}}
+{"p":"casos/0002__c1.csv","r":{"kind":"csv","text":"nombre;cargo;tel\r\nAna;Jefa;1\r\nLuis;Dev;2","sep":";","t1":{"cols":["nombre","cargo","tel"],"rows":[[["nombre","Ana"],["cargo","Jefa"],["tel","1"]],[["nombre","Luis"],["cargo","Dev"],["tel","2"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","nombre"],["Columna B","cargo"],["Columna C","tel"]],[["Columna A","Ana"],["Columna B","Jefa"],["Columna C","1"]],[["Columna A","Luis"],["Columna B","Dev"],["Columna C","2"]]]}}}
+{"p":"casos/0003__c2.csv","r":{"kind":"csv","text":"a\tb\tc\n1\t2\t3\n","sep":"\t","t1":{"cols":["a","b","c"],"rows":[[["a","1"],["b","2"],["c","3"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","a"],["Columna B","b"],["Columna C","c"]],[["Columna A","1"],["Columna B","2"],["Columna C","3"]]]}}}
+{"p":"casos/0004__c3.csv","r":{"kind":"csv","text":"a|b\n1|2\n3|4|5\n","sep":"|","t1":{"cols":["a","b","Columna C"],"rows":[[["a","1"],["b","2"],["Columna C",""]],[["a","3"],["b","4"],["Columna C","5"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","a"],["Columna B","b"],["Columna C",""]],[["Columna A","1"],["Columna B","2"],["Columna C",""]],[["Columna A","3"],["Columna B","4"],["Columna C","5"]]]}}}
+{"p":"casos/0005__c4.csv","r":{"kind":"csv","text":"n,\"x,y\"\n\"multi\nlínea\",\"q\"\"q\"\n","sep":",","t1":{"cols":["n","x,y"],"rows":[[["n","multi\nlínea"],["x,y","q\"q"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","n"],["Columna B","x,y"]],[["Columna A","multi\nlínea"],["Columna B","q\"q"]]]}}}
+{"p":"casos/0006__c5.csv","r":{"kind":"csv","text":"a,b\n\n\n  \n1,2\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2"]]]}}}
+{"p":"casos/0007__c6.csv","r":{"kind":"csv","text":"\"abc","sep":",","t1":{"cols":["abc"],"rows":[]},"t0":{"cols":["Columna A"],"rows":[[["Columna A","abc"]]]}}}
+{"p":"casos/0008__c7.csv","r":{"kind":"csv","text":"a,b,c\n1,2\n3\n","sep":",","t1":{"cols":["a","b","c"],"rows":[[["a","1"],["b","2"],["c",""]],[["a","3"],["b",""],["c",""]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","a"],["Columna B","b"],["Columna C","c"]],[["Columna A","1"],["Columna B","2"],["Columna C",""]],[["Columna A","3"],["Columna B",""],["Columna C",""]]]}}}
+{"p":"casos/0009__c8.csv","r":{"kind":"csv","text":"x\r1\r2\r","sep":",","t1":{"cols":["x"],"rows":[[["x","1"]],[["x","2"]]]},"t0":{"cols":["Columna A"],"rows":[[["Columna A","x"]],[["Columna A","1"]],[["Columna A","2"]]]}}}
+{"p":"casos/0010__c9.csv","r":{"kind":"csv","text":",,\n,,\n","sep":",","t1":{"cols":[],"rows":[]},"t0":{"cols":[],"rows":[]}}}
+{"p":"casos/0011__c10.csv","r":{"kind":"csv","text":"nombre,nombre,,\n1,2,3,4\n","sep":",","t1":{"cols":["nombre","nombre (2)","Columna C","Columna D"],"rows":[[["nombre","1"],["nombre (2)","2"],["Columna C","3"],["Columna D","4"]]]},"t0":{"cols":["Columna A","Columna B","Columna C","Columna D"],"rows":[[["Columna A","nombre"],["Columna B","nombre"],["Columna C",""],["Columna D",""]],[["Columna A","1"],["Columna B","2"],["Columna C","3"],["Columna D","4"]]]}}}
+{"p":"casos/0012__c11.csv","r":{"kind":"csv","text":"1,2,10,b,a\nv1,v2,v10,vb,va\n","sep":",","t1":{"cols":["1","2","10","b","a"],"rows":[[["1","v1"],["2","v2"],["10","v10"],["b","vb"],["a","va"]]]},"t0":{"cols":["Columna A","Columna B","Columna C","Columna D","Columna E"],"rows":[[["Columna A","1"],["Columna B","2"],["Columna C","10"],["Columna D","b"],["Columna E","a"]],[["Columna A","v1"],["Columna B","v2"],["Columna C","v10"],["Columna D","vb"],["Columna E","va"]]]}}}
+{"p":"casos/0013__c12.csv","r":{"kind":"csv","text":" x ,　y\n1,2\n","sep":",","t1":{"cols":["x","y"],"rows":[[["x","1"],["y","2"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A"," x "],["Columna B","　y"]],[["Columna A","1"],["Columna B","2"]]]}}}
+{"p":"casos/0014__c13.csv","r":{"kind":"csv","text":"a;b,c\n1;2,3\n4;5,6\n","sep":",","t1":{"cols":["a;b","c"],"rows":[[["a;b","1;2"],["c","3"]],[["a;b","4;5"],["c","6"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a;b"],["Columna B","c"]],[["Columna A","1;2"],["Columna B","3"]],[["Columna A","4;5"],["Columna B","6"]]]}}}
+{"p":"casos/0015__c14.csv","r":{"kind":"csv","text":"solo una columna\nfila\n","sep":",","t1":{"cols":["solo una columna"],"rows":[[["solo una columna","fila"]]]},"t0":{"cols":["Columna A"],"rows":[[["Columna A","solo una columna"]],[["Columna A","fila"]]]}}}
+{"p":"casos/0016__c15.csv","r":{"kind":"csv","text":"","sep":",","t1":{"cols":[],"rows":[]},"t0":{"cols":[],"rows":[]}}}
+{"p":"casos/0017__c16.csv","r":{"kind":"csv","text":"\n\n","sep":",","t1":{"cols":[],"rows":[]},"t0":{"cols":[],"rows":[]}}}
+{"p":"casos/0018__c17.csv","r":{"kind":"csv","text":"a,b\n\"1\"2,3\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","12"],["b","3"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","12"],["Columna B","3"]]]}}}
+{"p":"casos/0019__c18.csv","r":{"kind":"csv","text":"a,b\n1,\"2\"x\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2x"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2x"]]]}}}
+{"p":"casos/0020__c19.csv","r":{"kind":"csv","text":"nombre,edad\nAna,3\n","sep":",","t1":{"cols":["nombre","edad"],"rows":[[["nombre","Ana"],["edad","3"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","edad"]],[["Columna A","Ana"],["Columna B","3"]]]}}}
+{"p":"casos/0021__c20.csv","r":{"kind":"csv","text":"{no es json, a, b}\n1,2,3\n","sep":",","t1":{"cols":["{no es json","a","b}"],"rows":[[["{no es json","1"],["a","2"],["b}","3"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","{no es json"],["Columna B"," a"],["Columna C"," b}"]],[["Columna A","1"],["Columna B","2"],["Columna C","3"]]]}}}
+{"p":"casos/0022__c21.csv","r":{"kind":"csv","text":"[1,2\nfoo,bar\n","sep":",","t1":{"cols":["[1","2"],"rows":[[["2","bar"],["[1","foo"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","[1"],["Columna B","2"]],[["Columna A","foo"],["Columna B","bar"]]]}}}
+{"p":"casos/0023__c22.csv","r":{"kind":"csv","text":"nombre,correo\nJosé Ñúñez,jose@ex.com\nRenée,  r@x  \n","sep":",","t1":{"cols":["nombre","correo"],"rows":[[["nombre","José Ñúñez"],["correo","jose@ex.com"]],[["nombre","Renée"],["correo","  r@x  "]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","correo"]],[["Columna A","José Ñúñez"],["Columna B","jose@ex.com"]],[["Columna A","Renée"],["Columna B","  r@x  "]]]}}}
+{"p":"casos/0024__c23.csv","r":{"kind":"csv","text":"á,é\n\"a \"\"b\"\" c\",d\n","sep":",","t1":{"cols":["á","é"],"rows":[[["á","a \"b\" c"],["é","d"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","á"],["Columna B","é"]],[["Columna A","a \"b\" c"],["Columna B","d"]]]}}}
+{"p":"casos/0025__c24.csv","r":{"kind":"csv","text":"a,b\n1,2\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z\nx;y;z","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2"]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]],[["a","x;y;z"],["b",""]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2"]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]],[["Columna A","x;y;z"],["Columna B",""]]]}}}
+{"p":"casos/0026__c25.csv","r":{"kind":"csv","text":"\"a\r\nb\",c\r\nd,e\r\n","sep":",","t1":{"cols":["a\r\nb","c"],"rows":[[["a\r\nb","d"],["c","e"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a\r\nb"],["Columna B","c"]],[["Columna A","d"],["Columna B","e"]]]}}}
+{"p":"casos/0027__c26.csv","r":{"kind":"csv","text":"ünï,cödé\n1,2\n","sep":",","t1":{"cols":["ünï","cödé"],"rows":[[["ünï","1"],["cödé","2"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","ünï"],["Columna B","cödé"]],[["Columna A","1"],["Columna B","2"]]]}}}
+{"p":"casos/0028__c27.csv","r":{"kind":"csv","text":"id,valor\n001,0.50\n","sep":",","t1":{"cols":["id","valor"],"rows":[[["id","001"],["valor","0.50"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","id"],["Columna B","valor"]],[["Columna A","001"],["Columna B","0.50"]]]}}}
+{"p":"casos/0029__c28.csv","r":{"kind":"csv","text":"a, b ,c \n 1 , 2 ,3\n","sep":",","t1":{"cols":["a","b","c"],"rows":[[["a"," 1 "],["b"," 2 "],["c","3"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","a"],["Columna B"," b "],["Columna C","c "]],[["Columna A"," 1 "],["Columna B"," 2 "],["Columna C","3"]]]}}}
+{"p":"casos/0030__c29.csv","r":{"kind":"csv","text":"\t\n\ta\tb\n","sep":"\t","t1":{"cols":["Columna A","a","b"],"rows":[]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A",""],["Columna B","a"],["Columna C","b"]]]}}}
+{"p":"casos/0031__c30.csv","r":{"kind":"csv","text":"a|b|c\n\"x|y\"|2|3\n","sep":"|","t1":{"cols":["a","b","c"],"rows":[[["a","x|y"],["b","2"],["c","3"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","a"],["Columna B","b"],["Columna C","c"]],[["Columna A","x|y"],["Columna B","2"],["Columna C","3"]]]}}}
+{"p":"casos/0032__c31.csv","r":{"kind":"csv","text":"Columna A,,Columna A\n1,2,3\n","sep":",","t1":{"cols":["Columna A","Columna B","Columna A (2)"],"rows":[[["Columna A","1"],["Columna B","2"],["Columna A (2)","3"]]]},"t0":{"cols":["Columna A","Columna B","Columna C"],"rows":[[["Columna A","Columna A"],["Columna B",""],["Columna C","Columna A"]],[["Columna A","1"],["Columna B","2"],["Columna C","3"]]]}}}
+{"p":"casos/0033__c32.csv","r":{"kind":"csv","text":"a,b\n😀,x\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","😀"],["b","x"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","😀"],["Columna B","x"]]]}}}
+{"p":"casos/0034__u16le.csv","r":{"kind":"csv","text":"nombre,ciudad\nÁngela,Málaga\n","sep":",","t1":{"cols":["nombre","ciudad"],"rows":[[["nombre","Ángela"],["ciudad","Málaga"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","ciudad"]],[["Columna A","Ángela"],["Columna B","Málaga"]]]}}}
+{"p":"casos/0035__u16be.csv","r":{"kind":"csv","text":"nombre,ciudad\nÁngela,Málaga\n","sep":",","t1":{"cols":["nombre","ciudad"],"rows":[[["nombre","Ángela"],["ciudad","Málaga"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","ciudad"]],[["Columna A","Ángela"],["Columna B","Málaga"]]]}}}
+{"p":"casos/0036__u16le_dosbom.csv","r":{"kind":"csv","text":"a,b\n1,2\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2"]]]}}}
+{"p":"casos/0037__u16le_impar.csv","r":{"kind":"csv","text":"a,b\n1,2\n�","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2"]],[["a","�"],["b",""]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2"]],[["Columna A","�"],["Columna B",""]]]}}}
+{"p":"casos/0038__u16le_suelto.csv","r":{"kind":"csv","text":"a,�\n","sep":",","t1":{"cols":["a","�"],"rows":[]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","�"]]]}}}
+{"p":"casos/0039__cp1252.csv","r":{"kind":"csv","text":"nombre,ciudad\nÁngela,Málaga €\n","sep":",","t1":{"cols":["nombre","ciudad"],"rows":[[["nombre","Ángela"],["ciudad","Málaga €"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","nombre"],["Columna B","ciudad"]],[["Columna A","Ángela"],["Columna B","Málaga €"]]]}}}
+{"p":"casos/0040__cp1252_raros.csv","r":{"kind":"csv","text":"a,b\n,€™\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a",""],["b","€™"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A",""],["Columna B","€™"]]]}}}
+{"p":"casos/0041__utf8_dosbom.csv","r":{"kind":"csv","text":"a,b\n1,2\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","1"],["b","2"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","1"],["Columna B","2"]]]}}}
+{"p":"casos/0042__utf8_malo.csv","r":{"kind":"csv","text":"a,b\nÃ(,é\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","Ã("],["b","é"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","Ã("],["Columna B","é"]]]}}}
+{"p":"casos/0043__utf8_overlong.csv","r":{"kind":"csv","text":"a,b\nÀ¯,x\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","À¯"],["b","x"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","À¯"],["Columna B","x"]]]}}}
+{"p":"casos/0044__bytes0.csv","r":{"kind":"csv","text":"a,b\n\u0000,\u0001\n","sep":",","t1":{"cols":["a","b"],"rows":[[["a","\u0000"],["b","\u0001"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","a"],["Columna B","b"]],[["Columna A","\u0000"],["Columna B","\u0001"]]]}}}
+{"p":"casos/0045__j0.json","r":{"kind":"json","t":{"cols":["nombre","cargo","tel"],"rows":[[["nombre","Ana"],["cargo","Jefa"],["tel",""]],[["nombre","Luis"],["cargo",""],["tel","5"]]]}}}
+{"p":"casos/0046__j1.json","r":{"kind":"json","t":{"cols":["a","b"],"rows":[[["a","1"],["b",""]],[["a","2"],["b","true"]]]}}}
+{"p":"casos/0047__j2.json","r":{"kind":"json","t":{"cols":["id","nombre","z"],"rows":[[["id","x"],["nombre","A"],["z",""]],[["id","y"],["nombre","B"],["z",""]]]}}}
+{"p":"casos/0048__j3.json","r":{"kind":"json","t":{"cols":["solo","n"],"rows":[[["solo","uno"],["n","3"]]]}}}
+{"p":"casos/0049__j4.json","r":{"kind":"json","t":{"cols":["valor"],"rows":[[["valor","1"]],[["valor","dos"]],[["valor","true"]],[["valor","3.5"]]]}}}
+{"p":"casos/0050__j5.json","r":{"kind":"json","t":{"cols":["empresa.nombre","empresa.dir.calle","tags"],"rows":[[["empresa.nombre","ACME"],["empresa.dir.calle","Sol"],["tags","a, b, 1, , {\"k\":1}, [2,3]"]]]}}}
+{"p":"casos/0051__j6.json","r":{"kind":"json","t":{"cols":["1","2","10","b","a","01"],"rows":[[["1","4"],["2","2"],["10","5"],["b","1"],["a","3"],["01","6"]]]}}}
+{"p":"casos/0052__j7.json","r":{"kind":"json","t":{"cols":["a","constructor","toString","b"],"rows":[[["a","1"],["constructor","function Object() { [native code] }"],["toString","function toString() { [native code] }"],["b",""]],[["a",""],["constructor","c"],["toString","function toString() { [native code] }"],["b",""]],[["a",""],["constructor","function Object() { [native code] }"],["toString","t"],["b",""]],[["a",""],["constructor","function Object() { [native code] }"],["toString","function toString() { [native code] }"],["b","2"]]]}}}
+{"p":"casos/0053__j8.json","r":{"kind":"json","t":{"cols":["a.__proto__.q"],"rows":[[["a.__proto__.q","1"]]]}}}
+{"p":"casos/0054__j9.json","r":{"kind":"json","t":{"cols":[],"rows":[]}}}
+{"p":"casos/0055__j10.json","r":{"kind":"json","t":{"cols":[],"rows":[]}}}
+{"p":"casos/0056__j11.json","r":{"kind":"json","t":{"cols":["lista"],"rows":[[["lista",""]]]}}}
+{"p":"casos/0057__j12.json","r":{"kind":"json","t":{"cols":["l"],"rows":[[["l","1, 2"]]]}}}
+{"p":"casos/0058__j13.json","r":{"kind":"json","t":{"cols":["x"],"rows":[[["x","1"]]]}}}
+{"p":"casos/0059__j14.json","r":{"kind":"json","t":{"cols":["n"],"rows":[[["n","1e+21"]],[["n","1e-7"]],[["n","1.2345678901234568e+29"]],[["n","0"]],[["n","0.1"]]]}}}
+{"p":"casos/0060__j15.json","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a",""]],[["a","0"]],[["a","false"]]]}}}
+{"p":"casos/0061__j16.json","r":{"kind":"json","t":{"cols":["0","1","1.x"],"rows":[[["0","1"],["1","2"],["1.x",""]],[["0","3"],["1",""],["1.x","1"]]]}}}
+{"p":"casos/0062__j17.json","r":{"kind":"json","t":{"cols":["id","a"],"rows":[[["id","4294967294"],["a","1"]],[["id","4294967295"],["a","2"]],[["id","x"],["a","3"]]]}}}
+{"p":"casos/0063__j18.json","r":{"kind":"json","t":{"cols":["y"],"rows":[[["y",""]],[["y","[]"]]]}}}
+{"p":"casos/0064__j19.json","r":{"kind":"json","t":{"cols":["1.b","id"],"rows":[[["1.b","1"],["id","a"]]]}}}
+{"p":"casos/0065__j20.json","r":{"kind":"json","t":{"cols":["1","id"],"rows":[[["1","a"],["id","x"]]]}}}
+{"p":"casos/0066__j21.json","r":{"kind":"json","t":{"cols":["1","id"],"rows":[[["1","a"],["id","z"]]]}}}
+{"p":"casos/0067__jdup.json","r":{"kind":"json","t":{"cols":["a","b"],"rows":[[["a","3"],["b","2"]]]}}}
+{"p":"casos/0068__jsurr.json","r":{"kind":"json","t":{"cols":["a","b","c"],"rows":[[["a","😀"],["b","�"],["c","x\u0000y"]]]}}}
+{"p":"casos/0069__jsurrk.json","r":{"kind":"json","t":{"cols":["k"],"rows":[[["k","{\"s\":\"\\udc00\"}"]]]}}}
+{"p":"casos/0070__jbom.json","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a","1"]]]}}}
+{"p":"casos/0071__jws.json","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a","1"]]]}}}
+{"p":"casos/0072__jesc.json","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a","\"\\/\b\f\n\r\t"]]]}}}
+{"p":"casos/0073__jctl.json","r":{"kind":"json","t":{"cols":["a.b"],"rows":[[["a.b","\u001f, "]]]}}}
+{"p":"casos/0074__j_noext.txt","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a","1"]]]}}}
+{"p":"casos/0075__j_noext2.dat","r":{"kind":"json","t":{"cols":["id","a"],"rows":[[["id","x"],["a","1"]]]}}}
+{"p":"casos/0076__jbad_noext.txt","r":{"kind":"csv","text":"{\"a\":1,}\nfoo,bar\n","sep":",","t1":{"cols":["{\"a\":1","}"],"rows":[[["{\"a\":1","foo"],["}","bar"]]]},"t0":{"cols":["Columna A","Columna B"],"rows":[[["Columna A","{\"a\":1"],["Columna B","}"]],[["Columna A","foo"],["Columna B","bar"]]]}}}
+{"p":"casos/0077__jprim.json","r":{"err":"el JSON no se puede leer: el JSON no trae una lista de registros"}}
+{"p":"casos/0078__jnum.json","r":{"err":"el JSON no se puede leer: el JSON no trae una lista de registros"}}
+{"p":"casos/0079__jnull.json","r":{"err":"el JSON no se puede leer: el JSON no trae una lista de registros"}}
+{"p":"casos/0080__jtrue.json","r":{"err":"el JSON no se puede leer: el JSON no trae una lista de registros"}}
+{"p":"casos/0081__jproto_top.json","r":{"kind":"json","t":{"cols":["id","a"],"rows":[[["id","__proto__"],["a","1"]],[["id","b"],["a","2"]]]}}}
+{"p":"casos/0082__jnums.json","r":{"kind":"json","t":{"cols":["a"],"rows":[[["a","1e+300, 5e-324, -1.5, 100, 1e+21, 1.23e-18"]]]}}}
+{"p":"casos/0083__jdeep.json","r":{"err":"el JSON no se puede leer: Maximum call stack size exceeded"}}
+{"p":"casos/0084__jdeepo.json","r":{"err":"el JSON no se puede leer: Maximum call stack size exceeded"}}
+{"p":"casos/0085__jbad0.json","r":{"err":"el JSON no se puede leer: Expected property name or '}' in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0086__jbad1.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0087__jbad2.json","r":{"err":"el JSON no se puede leer: Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)"}}
+{"p":"casos/0088__jbad3.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0089__jbad4.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', \"[1,]\" is not valid JSON"}}
+{"p":"casos/0090__jbad5.json","r":{"err":"el JSON no se puede leer: Expected ':' after property name in JSON at position 4 (line 1 column 5)"}}
+{"p":"casos/0091__jbad6.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0092__jbad7.json","r":{"err":"el JSON no se puede leer: Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)"}}
+{"p":"casos/0093__jbad8.json","r":{"err":"el JSON no se puede leer: Expected double-quoted property name in JSON at position 7 (line 1 column 8)"}}
+{"p":"casos/0094__jbad9.json","r":{"err":"el JSON no se puede leer: Expected double-quoted property name in JSON at position 7 (line 1 column 8)"}}
+{"p":"casos/0095__jbad10.json","r":{"err":"el JSON no se puede leer: Expected property name or '}' in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0096__jbad11.json","r":{"err":"el JSON no se puede leer: Expected property name or '}' in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0097__jbad12.json","r":{"err":"el JSON no se puede leer: Unexpected number in JSON at position 2 (line 1 column 3)"}}
+{"p":"casos/0098__jbad13.json","r":{"err":"el JSON no se puede leer: No number after minus sign in JSON at position 2 (line 1 column 3)"}}
+{"p":"casos/0099__jbad14.json","r":{"err":"el JSON no se puede leer: Unterminated fractional number in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0100__jbad15.json","r":{"err":"el JSON no se puede leer: Exponent part is missing a number in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0101__jbad16.json","r":{"err":"el JSON no se puede leer: Exponent part is missing a number in JSON at position 4 (line 1 column 5)"}}
+{"p":"casos/0102__jbad17.json","r":{"err":"el JSON no se puede leer: Unterminated string in JSON at position 5 (line 1 column 6)"}}
+{"p":"casos/0103__jbad18.json","r":{"err":"el JSON no se puede leer: Bad escaped character in JSON at position 4 (line 1 column 5)"}}
+{"p":"casos/0104__jbad19.json","r":{"err":"el JSON no se puede leer: Bad Unicode escape in JSON at position 6 (line 1 column 7)"}}
+{"p":"casos/0105__jbad20.json","r":{"err":"el JSON no se puede leer: Bad Unicode escape in JSON at position 6 (line 1 column 7)"}}
+{"p":"casos/0106__jbad21.json","r":{"err":"el JSON no se puede leer: Bad control character in string literal in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0107__jbad22.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', \"[tru]\" is not valid JSON"}}
+{"p":"casos/0108__jbad23.json","r":{"err":"el JSON no se puede leer: Unexpected token 'x', \"[trux]\" is not valid JSON"}}
+{"p":"casos/0109__jbad24.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0110__jbad25.json","r":{"err":"el JSON no se puede leer: Unexpected token 'x', \"nulx\" is not valid JSON"}}
+{"p":"casos/0111__jbad26.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)"}}
+{"p":"casos/0112__jbad27.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0113__jbad28.json","r":{"err":"el JSON no se puede leer: Unexpected token 'x', \"x\" is not valid JSON"}}
+{"p":"casos/0114__jbad29.json","r":{"err":"el JSON no se puede leer: \"NaN\" is not valid JSON"}}
+{"p":"casos/0115__jbad30.json","r":{"err":"el JSON no se puede leer: \"Infinity\" is not valid JSON"}}
+{"p":"casos/0116__jbad31.json","r":{"err":"el JSON no se puede leer: \"undefined\" is not valid JSON"}}
+{"p":"casos/0117__jbad32.json","r":{"err":"el JSON no se puede leer: \"[object Object]\" is not valid JSON"}}
+{"p":"casos/0118__jbad33.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0119__jbad34.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0120__jbad35.json","r":{"err":"el JSON no se puede leer: Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0121__jbad36.json","r":{"err":"el JSON no se puede leer: Expected ':' after property name in JSON at position 5 (line 1 column 6)"}}
+{"p":"casos/0122__jbad37.json","r":{"err":"el JSON no se puede leer: Expected ',' or '}' after property value in JSON at position 7 (line 1 column 8)"}}
+{"p":"casos/0123__jbad38.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"}}
+{"p":"casos/0124__jbad39.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0125__jbad40.json","r":{"err":"el JSON no se puede leer: Unexpected token ',', \",\" is not valid JSON"}}
+{"p":"casos/0126__jbad41.json","r":{"err":"el JSON no se puede leer: Unexpected token ':', \":\" is not valid JSON"}}
+{"p":"casos/0127__jbad42.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', \"]\" is not valid JSON"}}
+{"p":"casos/0128__jbad43.json","r":{"err":"el JSON no se puede leer: Unexpected token '}', \"}\" is not valid JSON"}}
+{"p":"casos/0129__jbad44.json","r":{"err":"el JSON no se puede leer: Unexpected token ',', \"[,1]\" is not valid JSON"}}
+{"p":"casos/0130__jbad45.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 5 (line 1 column 6)"}}
+{"p":"casos/0131__jbad46.json","r":{"err":"el JSON no se puede leer: Unexpected token 'x', \"xxxxxxxxxx\"... is not valid JSON"}}
+{"p":"casos/0132__jbad47.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', ...\",13,14,15,]\" is not valid JSON"}}
+{"p":"casos/0133__jbad48.json","r":{"err":"el JSON no se puede leer: Expected ':' after property name in JSON at position 42 (line 1 column 43)"}}
+{"p":"casos/0134__jbad49.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', \"[\n1,\n2\n,]\" is not valid JSON"}}
+{"p":"casos/0135__jbad50.json","r":{"err":"el JSON no se puede leer: Expected ',' or ']' after array element in JSON at position 10 (line 4 column 2)"}}
+{"p":"casos/0136__jbad51.json","r":{"err":"el JSON no se puede leer: Unexpected token 'é', \"[1,é]\" is not valid JSON"}}
+{"p":"casos/0137__jbad52.json","r":{"err":"el JSON no se puede leer: Unexpected token '中', \"[1,中]\" is not valid JSON"}}
+{"p":"casos/0138__jbad53.json","r":{"err":"el JSON no se puede leer: Unexpected token '�', \"😀\" is not valid JSON"}}
+{"p":"casos/0139__jbad54.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0140__jbad55.json","r":{"err":"el JSON no se puede leer: Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0141__jbad56.json","r":{"err":"el JSON no se puede leer: Unexpected token '+', \"[+1]\" is not valid JSON"}}
+{"p":"casos/0142__jbad57.json","r":{"err":"el JSON no se puede leer: Unexpected token '.', \"[.5]\" is not valid JSON"}}
+{"p":"casos/0143__jbad58.json","r":{"err":"el JSON no se puede leer: Expected ',' or ']' after array element in JSON at position 6 (line 1 column 7)"}}
+{"p":"casos/0144__jbad59.json","r":{"err":"el JSON no se puede leer: Bad control character in string literal in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0145__jbad60.json","r":{"err":"el JSON no se puede leer: Unexpected token ' ', \"[ ]\" is not valid JSON"}}
+{"p":"casos/0146__jbad61.json","r":{"err":"el JSON no se puede leer: Unexpected token '}', \"{\"a\":1,\"a\":}\" is not valid JSON"}}
+{"p":"casos/0147__jbad62.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0148__jbad63.json","r":{"err":"el JSON no se puede leer: Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0149__jbad64.json","r":{"err":"el JSON no se puede leer: Unexpected token 'x', \"x😀x😀x😀x\"... is not valid JSON"}}
+{"p":"casos/0150__jbad65.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0151__jbad66.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0152__jbad67.json","r":{"err":"el JSON no se puede leer: Unexpected token ']', \"[f]\" is not valid JSON"}}
+{"p":"casos/0153__jbad68.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0154__jbad69.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0155__jbad70.json","r":{"err":"el JSON no se puede leer: Bad Unicode escape in JSON at position 3 (line 1 column 4)"}}
+{"p":"casos/0156__jbad71.json","r":{"err":"el JSON no se puede leer: Unexpected end of JSON input"}}
+{"p":"casos/0157__jbad72.json","r":{"err":"el JSON no se puede leer: No number after minus sign in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0158__jbad73.json","r":{"err":"el JSON no se puede leer: Unterminated fractional number in JSON at position 2 (line 1 column 3)"}}
+{"p":"casos/0159__jbad74.json","r":{"err":"el JSON no se puede leer: Exponent part is missing a number in JSON at position 2 (line 1 column 3)"}}
+{"p":"casos/0160__jbad75.json","r":{"err":"el JSON no se puede leer: Unexpected number in JSON at position 1 (line 1 column 2)"}}
+{"p":"casos/0161__jbad76.json","r":{"err":"el JSON no se puede leer: Unexpected number in JSON at position 2 (line 1 column 3)"}}
