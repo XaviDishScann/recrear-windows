@@ -256,10 +256,11 @@ fn partir_color(src: &Img, q: Prop) -> Vec<Prop> {
     let Some(ws) = q.words.clone() else { return vec![q] };
     let toks: Vec<&str> = q.text.split(' ').filter(|t| !t.is_empty()).collect();
     if ws.len() < 2 || toks.len() != ws.len() || toks.iter().zip(ws.iter()).any(|(t, w)| *t != w.t.as_str()) { return vec![q]; }
-    let cols: Vec<Option<[f64; 3]>> = ws.iter().map(|w| color_tramo(src, &q, w.a, w.b)).collect();
+    // solo palabras de dos letras o más dan color (una «I» estrecha mide mal su tinta); las otras van con la de su izquierda
+    let cols: Vec<Option<[f64; 3]>> = ws.iter().map(|w| if w.t.chars().filter(|c| c.is_alphanumeric()).count() >= 2 { color_tramo(src, &q, w.a, w.b) } else { None }).collect();
     let dist = |x: [f64; 3], y: [f64; 3]| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()).max((x[2] - y[2]).abs());
-    let mut cortes = vec![0usize];
-    for k in 1..ws.len() { if let (Some(x), Some(y)) = (cols[k - 1], cols[k]) { if dist(x, y) > 80.0 { cortes.push(k); } } }
+    let mut cortes = vec![0usize]; let mut ult: Option<[f64; 3]> = None;
+    for k in 0..ws.len() { if let Some(y) = cols[k] { if let Some(x) = ult { if dist(x, y) > 80.0 { cortes.push(k); } } ult = Some(y); } }
     if cortes.len() == 1 { return vec![q]; }
     cortes.push(ws.len());
     let (c, s) = (q.ang.cos(), q.ang.sin());
