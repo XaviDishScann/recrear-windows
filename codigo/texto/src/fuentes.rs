@@ -31,9 +31,11 @@ pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contor
 pub enum Orden { M(f32, f32), L(f32, f32), Q(f32, f32, f32, f32), C(f32, f32, f32, f32, f32, f32), Z }
 
 impl Trozo {
-    pub fn de_bytes(bytes: &[u8], rango: Vec<(u32, u32)>) -> Option<Trozo> {
+    pub fn de_bytes(bytes: &[u8], rango: Vec<(u32, u32)>) -> Option<Trozo> { Trozo::de_bytes_n(bytes, rango, 0) }
+    /// Como de_bytes, con la cara `n` de una colección (.ttc).
+    pub fn de_bytes_n(bytes: &[u8], rango: Vec<(u32, u32)>, n: u32) -> Option<Trozo> {
         let datos = if bytes.starts_with(b"wOF2") { wuff::decompress_woff2(bytes).ok()? } else if bytes.starts_with(b"wOFF") { wuff::decompress_woff1(bytes).ok()? } else { bytes.to_vec() };
-        let font = Font::new(datos, 0)?;
+        let font = Font::new(datos, n)?;
         let upem = font.units_per_em() as f32;
         Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()) })
     }
@@ -182,7 +184,10 @@ pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub
     /// las cursivas (los -italic.woff2 del paquete), por grosor
     pub pesos_it: Vec<u16>, archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras_it: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
     /// los bytes de una familia de una sola cara (la incrustada de un PDF o una fuente del usuario), para incrustarla al exportar
-    crudos: Option<Vec<u8>> }
+    crudos: Option<Vec<u8>>,
+    /// fuentes del sistema: la cara de cada (grosor, cursiva) dentro de su archivo (.ttc), y si su licencia deja
+    /// incrustarla al exportar (OS/2 fsType sin «licencia restringida»); si no, el SVG la nombra sin incrustarla
+    indice: HashMap<(u16, bool), u32>, pub incrustable: bool }
 
 impl Familia {
     /// Una familia de una sola cara, de los bytes de la fuente (TrueType u OpenType): la fuente incrustada de un PDF
@@ -193,7 +198,7 @@ impl Familia {
         let (mut caras, mut caras_it) = (HashMap::new(), HashMap::new());
         if it { caras_it.insert(wt, cell); } else { caras.insert(wt, cell); }
         Some(Familia { nombre: nombre.to_string(), pesos: if it { vec![] } else { vec![wt] }, src: 'u', cat: String::new(), licencia: String::new(), archivos: HashMap::new(), caras,
-            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it, crudos: Some(bytes.to_vec()) })
+            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it, crudos: Some(bytes.to_vec()), indice: HashMap::new(), incrustable: true })
     }
     /// La cara más cercana a ese grosor y estilo: la cursiva si se pide y la hay; si no, la normal; y una familia solo cursiva, la suya.
     pub fn cara_cerca(&self, wt: u16, it: bool) -> Option<Arc<Cara>> {
@@ -206,11 +211,12 @@ impl Familia {
     /// cubre cada uno (vacío: todo): para incrustarlos en un SVG con @font-face. Devuelve también el grosor y el estilo usados.
     pub fn archivos_cara(&self, wt: u16, it: bool) -> Option<(u16, bool, Vec<(Vec<u8>, &'static str)>)> {
         if let Some(b) = &self.crudos { let (w, i) = if !self.pesos.is_empty() { (self.pesos[0], false) } else { (self.pesos_it[0], true) }; return Some((w, i, vec![(b.clone(), "")])); }
+        if self.src == 's' && (!self.incrustable || !self.indice.is_empty()) { return None; }
         let usar_it = it && !self.archivos_it.is_empty();
         let arch = if usar_it { &self.archivos_it } else { &self.archivos };
         let mut ws: Vec<u16> = arch.keys().copied().collect(); ws.sort_by_key(|w| ((*w as i32 - wt as i32).abs(), *w));
         let w = *ws.first()?;
-        let v: Vec<(Vec<u8>, &'static str)> = arch.get(&w)?.iter().filter_map(|(f, s)| std::fs::read(f).ok().map(|b| (b, if *s == "latin" { LATIN } else { LATIN_EXT }))).collect();
+        let v: Vec<(Vec<u8>, &'static str)> = arch.get(&w)?.iter().filter_map(|(f, s)| std::fs::read(f).ok().map(|b| (b, if s.is_empty() { "" } else if *s == "latin" { LATIN } else { LATIN_EXT }))).collect();
         Some((w, usar_it, v))
     }
     /// Los bytes (TrueType u OpenType, ya sin comprimir) del trozo latino de la cara más cercana: para dibujar con ella un
@@ -230,7 +236,8 @@ impl Familia {
             let mut tz = Vec::new();
             for (f, sub) in archivos.get(&wt)? {
                 let b = std::fs::read(f).ok()?;
-                tz.push(Trozo::de_bytes(&b, rangos(if *sub == "latin" { LATIN } else { LATIN_EXT }))?);
+                if sub.is_empty() { tz.push(Trozo::de_bytes_n(&b, vec![], self.indice.get(&(wt, it)).copied().unwrap_or(0))?); }
+                else { tz.push(Trozo::de_bytes(&b, rangos(if *sub == "latin" { LATIN } else { LATIN_EXT }))?); }
             }
             if tz.is_empty() { None } else { Some(Arc::new(Cara::nueva(&self.nombre, wt, tz))) }
         }).clone()
@@ -266,11 +273,66 @@ impl Catalogo {
             let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect();
             let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
             let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
-            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None }));
+            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, indice: HashMap::new(), incrustable: true }));
         }
         Catalogo { familias }
     }
+    /// Las fuentes instaladas en el sistema (src 's'), de pago o no: en Windows las de %WINDIR%\\Fonts y las del usuario
+    /// (%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts); en Linux, /usr/share/fonts y ~/.local/share/fonts. Se leen sus tablas
+    /// (nombre de la familia, grosor, estilo, permisos), no se copian: la app solo las usa si están instaladas.
+    pub fn sistema() -> Vec<Arc<Familia>> { Catalogo::de_carpetas(&carpetas_sistema()) }
+    /// Las fuentes (.ttf, .otf, .ttc) de unas carpetas (y sus subcarpetas), agrupadas por familia.
+    pub fn de_carpetas(dirs: &[PathBuf]) -> Vec<Arc<Familia>> {
+        use read_fonts::TableProvider;
+        use read_fonts::types::NameId;
+        let mut archivos: Vec<PathBuf> = Vec::new();
+        let mut pila: Vec<PathBuf> = dirs.to_vec();
+        while let Some(d) = pila.pop() { let Ok(r) = std::fs::read_dir(&d) else { continue }; for e in r.filter_map(|e| e.ok()) { let p = e.path();
+            if p.is_dir() { if archivos.len() < 20000 { pila.push(p); } continue; }
+            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default(); if matches!(ext.as_str(), "ttf" | "otf" | "ttc") { archivos.push(p); } } }
+        archivos.sort();
+        // familia → (grosor, cursiva) → (archivo, cara, incrustable)
+        let mut g: std::collections::BTreeMap<String, std::collections::BTreeMap<(u16, bool), (PathBuf, u32, bool)>> = Default::default();
+        for f in archivos {
+            let Ok(b) = std::fs::read(&f) else { continue };
+            let n = if b.starts_with(b"ttcf") && b.len() >= 12 { u32::from_be_bytes([b[8], b[9], b[10], b[11]]).min(64) } else { 1 };
+            let datos = std::sync::Arc::new(b);
+            for i in 0..n {
+                let Some(font) = Font::new(datos.as_ref().clone(), i) else { continue };
+                let nombre = |id: NameId| font.names().get(id).and_then(|x| x.english_or_first()).map(|l| l.name().chars().collect::<String>()).filter(|s| !s.trim().is_empty());
+                let Some(fam) = nombre(NameId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| nombre(NameId::FAMILY_NAME)) else { continue };
+                let at = font.default_attributes();
+                let wt = ((at.weight.value() / 100.0).round() as i32 * 100).clamp(100, 900) as u16;
+                let it = !matches!(at.style, read_fonts::model::attribute::Style::Normal);
+                let incr = font.tables().os2().map(|o| o.fs_type() & 0x000F != 0x0002).unwrap_or(true);
+                g.entry(fam.trim().to_string()).or_default().entry((wt, it)).or_insert((f.clone(), i, incr));
+            }
+        }
+        g.into_iter().map(|(nombre, caras_v)| {
+            let (mut archivos, mut archivos_it): (HashMap<u16, Vec<(PathBuf, &'static str)>>, HashMap<u16, Vec<(PathBuf, &'static str)>>) = (HashMap::new(), HashMap::new());
+            let mut indice = HashMap::new(); let mut incrustable = true;
+            for ((wt, it), (f, i, incr)) in caras_v { if it { archivos_it.insert(wt, vec![(f, "")]); } else { archivos.insert(wt, vec![(f, "")]); } if i > 0 { indice.insert((wt, it), i); } incrustable &= incr; }
+            let mut pesos: Vec<u16> = archivos.keys().copied().collect(); pesos.sort(); let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
+            let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect(); let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
+            Arc::new(Familia { nombre, pesos, src: 's', cat: String::new(), licencia: "sistema".into(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, indice, incrustable })
+        }).filter(|f| !f.pesos.is_empty() || !f.pesos_it.is_empty()).collect()
+    }
+    /// El catálogo con las fuentes del sistema añadidas (las que no tienen ya una familia con su nombre).
+    pub fn con_sistema(mut self) -> Catalogo { let ya: std::collections::HashSet<String> = self.familias.iter().map(|f| f.nombre.clone()).collect();
+        self.familias.extend(Catalogo::sistema().into_iter().filter(|f| !ya.contains(&f.nombre))); self }
     pub fn familia(&self, nombre: &str) -> Option<&Arc<Familia>> { self.familias.iter().find(|f| f.nombre == nombre) }
     pub fn cara(&self, nombre: &str, wt: u16) -> Option<Arc<Cara>> { self.familia(nombre)?.cara(wt) }
+}
+/// Dónde guarda el sistema sus fuentes.
+pub fn carpetas_sistema() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if cfg!(windows) {
+        v.push(PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts"));
+        if let Ok(l) = std::env::var("LOCALAPPDATA") { v.push(PathBuf::from(l).join("Microsoft").join("Windows").join("Fonts")); }
+    } else {
+        v.push(PathBuf::from("/usr/share/fonts")); v.push(PathBuf::from("/usr/local/share/fonts"));
+        if let Ok(h) = std::env::var("HOME") { v.push(PathBuf::from(&h).join(".local/share/fonts")); v.push(PathBuf::from(&h).join(".fonts")); }
+    }
+    v
 }
 #[allow(dead_code)] fn _sync_check() { fn s<T: Send + Sync>() {} s::<Familia>(); }

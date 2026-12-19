@@ -270,7 +270,10 @@ pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::
     if res.is_empty() { return None; }
     let i0 = res.iter().position(|r| Arc::ptr_eq(&r.0, &f.fam) && r.1 == w0);
     let ib = (0..res.len()).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()).unwrap();
-    let pick = match i0 { Some(i0) if res[ib].3.err > 0.97 * res[i0].3.err => i0, _ => ib };
+    let mut pick = match i0 { Some(i0) if res[ib].3.err > 0.97 * res[i0].3.err => i0, _ => ib };
+    // nativo: dos fuentes que dibujan igual (Liberation Serif y Tinos tienen las mismas letras): gana la instalada en el
+    // sistema, que es la que el documento nombra y la que el usuario tiene
+    if res[pick].0.src != 's' { if let Some(k) = (0..res.len()).filter(|&k| res[k].0.src == 's' && res[k].2 == res[pick].2 && res[k].3.err <= 1.003 * res[pick].3.err).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()) { pick = k; } }
     Some(res.swap_remove(pick))
 }
 

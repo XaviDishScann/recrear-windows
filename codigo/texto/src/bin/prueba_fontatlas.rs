@@ -13,7 +13,7 @@ use std::path::Path;
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (fdir, tess, dir, out) = (Path::new(&a[1]), &a[2], Path::new(&a[3]), Path::new(&a[4]));
-    let cat = Catalogo::cargar(fdir); let fams = recrear_texto::ocr::fams_de(&cat.familias);
+    let cat = Catalogo::cargar(fdir); let cat = if std::env::var_os("RECREAR_SISTEMA").is_some() { cat.con_sistema() } else { cat }; let fams = recrear_texto::ocr::fams_de(&cat.familias);
     let mut lector = recrear_texto::tess::Lector::nuevo(tess, "spa+eng").expect("lector");
     let m: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(dir.join("muestra.json")).unwrap()).unwrap();
     let (d0, d1) = (a.get(5).and_then(|s| s.parse().ok()).unwrap_or(0usize), a.get(6).and_then(|s| s.parse().ok()).unwrap_or(m.len()));

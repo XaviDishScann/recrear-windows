@@ -1787,6 +1787,7 @@ dependencies = [
  "hayro",
  "hayro-font",
  "rayon",
+ "read-fonts 0.47.0",
  "recrear-nucleo",
  "regex",
  "resvg",
