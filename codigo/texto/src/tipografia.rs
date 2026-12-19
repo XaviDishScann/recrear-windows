@@ -52,7 +52,8 @@ pub fn ink_map_img(im: &Img) -> Mapa {
     let (mut x0, mut y0, mut x1, mut y1) = (tw as i64, th as i64, -1i64, -1i64);
     // nativo: tinta con clave de color. Un píxel lejos de la recta fondo→texto (una hoja verde junto a un texto negro, una foto)
     // no es tinta del texto; la web lo cuenta. RECREAR_SIN_CLAVE vuelve a lo de la web.
-    let clave = vv0 > 0.0 && clave_on(); let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
+    let limpio = std::env::var_os("RECREAR_LIMPIA_INKMAP").is_some() && crate::afinar::fondo_limpio(im, 0, 0, tw, th, fg, bg);
+    let clave = vv0 > 0.0 && clave_on() && !limpio; let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
     for i in 0..n { let j = i * 4;
         let d = [p[j] as f64 - bg[0], p[j + 1] as f64 - bg[1], p[j + 2] as f64 - bg[2]];
         let t0 = (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / vv; let mut t = t0.clamp(0.0, 1.0);
