@@ -55,9 +55,9 @@ detectando el hardware y adaptándose a él. Salida en capas, con el texto edita
 
 | Rama | Tarea | Fases | Toca | Notas de la rama |
 |---|---|---|---|---|
-| `main` | precisión del texto | 4 (objetivos 98 % / 96 %) | `codigo/texto`, `codigo/app` (panel de texto), `pruebas/fase-4`, `pruebas/benchmarks-texto` | `traspaso/texto.md` |
-| `gpu-fase5` | GPU y lo que sigue | 6, 8, 9 | `codigo/gpu`, `codigo/nucleo` (formatos), `.github/workflows/gpu-windows.yml` | `traspaso/gpu.md` |
-| `estudio-fase7` | Estudio | 7 | no toca `codigo/texto` | `traspaso/estudio.md` |
+| `main` | precisión del texto | 4 (objetivos 98 % / 96 %) | `codigo/texto`, `codigo/app` (panel de texto), `pruebas/fase-4`, `pruebas/benchmarks-texto` | [traspaso/texto.md](texto.md) |
+| `gpu-fase5` | GPU y lo que sigue | 6, 8, 9 | `codigo/gpu`, `codigo/nucleo` (formatos), `.github/workflows/gpu-windows.yml` | [traspaso/gpu.md en gpu-fase5](https://github.com/XaviDishScann/recrear-windows/blob/gpu-fase5/traspaso/gpu.md) |
+| `estudio-fase7` | Estudio | 7 | no toca `codigo/texto` | [traspaso/estudio.md en estudio-fase7](https://github.com/XaviDishScann/recrear-windows/blob/estudio-fase7/traspaso/estudio.md) (cuando lo suba) |
 
 `main` ya contiene `gpu-fase5` hasta `ce0ed5e` (unión `07bbf79`). Para unir más adelante: `git merge origin/<rama>`
 en `main`, compilar la app y repetir la prueba de edición (`codigo/app/tests/texto.rs`) antes de subir.
