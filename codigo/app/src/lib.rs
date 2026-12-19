@@ -3,3 +3,4 @@ pub mod trabajo;
 pub mod app;
 pub mod estudio;
 pub mod formatos;
+pub mod comprobar;

@@ -24,6 +24,8 @@ enum Msg {
     /// lotes: los datos leídos, y el lote generado (archivos escritos y carpeta)
     Datos(Result<trabajo::TablaLotes, String>),
     Lote(Result<(trabajo::ResultadoLote, std::path::PathBuf), String>),
+    /// «Comprobar este equipo» terminado
+    Comprobado(crate::comprobar::Informe),
 }
 
 /// Qué exportar con «Exportar».
@@ -74,6 +76,8 @@ pub struct App {
     lote_png: bool,
     lote_svg: bool,
     progreso: Option<(std::sync::Arc<std::sync::atomic::AtomicUsize>, usize)>,
+    /// el informe de «Comprobar este equipo» (se enseña en su ventana hasta cerrarla)
+    informe: Option<crate::comprobar::Informe>,
 }
 
 impl Default for App {
@@ -82,7 +86,7 @@ impl Default for App {
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false,
-            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None }
+            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None }
     }
 }
 
@@ -225,6 +229,11 @@ impl App {
                 Ok((res, c)) if res.filas_mal.is_empty() => format!("Lote hecho: {} archivos en «{}».", res.escritos, c.display()),
                 Ok((res, c)) => format!("Lote hecho: {} archivos en «{}»; {} filas no cupieron (ver informe-lote.txt).", res.escritos, c.display(), res.filas_mal.len()),
                 Err(e) => e }; }
+            Msg::Comprobado(inf) => {
+                self.progreso = None;
+                self.aviso = if inf.ok() { "Comprobación: todo correcto en este equipo.".into() } else { format!("Comprobación: {} fallos (ver la ventana del informe).", inf.fallos()) };
+                self.informe = Some(inf);
+            }
             Msg::Fallo(e) => {
                 self.progreso = None;
                 trabajo::anotar_fallo(&e);
@@ -341,6 +350,40 @@ impl App {
         self.en_segundo_plano(ctx, "Generando el lote…", move || Msg::Lote(trabajo::generar_lote(&ses, &rs, &t, &carpeta, &o, &hechos).map(|n| (n, carpeta))));
     }
 
+    /// «Comprobar este equipo»: las pruebas reales en segundo plano, con su progreso (también para la prueba).
+    pub fn comprobar_equipo(&mut self, ctx: &egui::Context) {
+        if self.ocupado.is_some() { return; }
+        let hechos = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.progreso = Some((hechos.clone(), crate::comprobar::pasos()));
+        self.en_segundo_plano(ctx, "Comprobando este equipo…", move || Msg::Comprobado(crate::comprobar::comprobar(&hechos)));
+    }
+    pub fn informe_equipo(&self) -> Option<&crate::comprobar::Informe> { self.informe.as_ref() }
+
+    /// La ventana del informe de la comprobación: una línea por prueba, copiar y cerrar.
+    fn ventana_informe(&mut self, ctx: &egui::Context) {
+        let Some(inf) = self.informe.clone() else { return };
+        let mut abierta = true; let mut cerrar = false;
+        egui::Window::new("Comprobación de este equipo").open(&mut abierta).collapsible(false).resizable(true).default_width(620.0)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0)).show(ctx, |ui| {
+            let (bien, aviso, mal) = (BIEN, Color32::from_rgb(0xD9, 0x7A, 0x06), ui.visuals().error_fg_color);
+            ui.label(fuerte(if inf.ok() { "✓ Todo correcto: Recrear funciona bien en este equipo" } else { "✗ Hay fallos: copia el informe y mándalo" }, 15.0).color(if inf.ok() { bien } else { mal }));
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for l in &inf.lineas {
+                    let (marca, color) = match l.estado { crate::comprobar::Estado::Bien => ("✓", bien), crate::comprobar::Estado::Aviso => ("!", aviso), crate::comprobar::Estado::Mal => ("✗", mal) };
+                    ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("{marca} {}", l.que)).color(color).strong()); ui.label(RichText::new(&l.detalle).size(12.5)); });
+                }
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Copiar informe").clicked() { ui.ctx().copy_text(inf.texto()); }
+                if ui.button("Cerrar").clicked() { cerrar = true; }
+                ui.label(RichText::new(format!("{:.0} s", inf.segundos)).color(ui.visuals().weak_text_color()).size(12.0));
+            });
+        });
+        if !abierta || cerrar { self.informe = None; }
+    }
+
     /// Para la prueba: carga una tabla de lotes ya leída.
     pub fn poner_lote(&mut self, t: trabajo::TablaLotes) { self.recibir_datos(t); }
 
@@ -435,6 +478,7 @@ impl App {
             if t != a { ctx.set_theme(t); }
         });
         ui.separator();
+        if ui.add_enabled(libre, egui::Button::new("Comprobar este equipo…")).on_hover_text("Prueba de verdad en este PC: recreación 1:1 de varios formatos, la gráfica frente al procesador y el lector de texto.").clicked() { ui.close(); self.comprobar_equipo(ctx); }
         // qué hace las comparaciones de píxeles (el resultado es el mismo en las dos) y la versión
         let g = recrear_nucleo::comparar::instalado().map(|n| format!("Comparaciones en la gráfica: {n}")).unwrap_or_else(|| "Comparaciones en el procesador".into());
         ui.label(RichText::new(g).size(11.5).color(ui.visuals().weak_text_color()));
@@ -585,6 +629,7 @@ impl eframe::App for App {
         });
 
         if self.texto.is_some() { self.panel_texto(ui, &ctx, libre); }
+        self.ventana_informe(&ctx);
 
         egui::CentralPanel::default().frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 24, right: 24, top: 8, bottom: 20 })).show(ui, |ui| {
             let total = ui.available_rect_before_wrap();

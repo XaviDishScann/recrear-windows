@@ -2,8 +2,9 @@
 //! y el núcleo en Rust recrea con Skia, igual que la app web.
 //!
 //! `Recrear.exe IMAGEN` abre la imagen al arrancar.
-//! `Recrear.exe --autoprueba IMAGEN CARPETA` es la prueba real del programa instalado: abre la ventana de verdad, carga la
-//! imagen, pulsa «Recrear», exporta SVG, PNG y .zip, hace una captura de la ventana, escribe `informe.json` y se cierra.
+//! `Recrear.exe --autoprueba IMAGEN CARPETA [--comprobar]` es la prueba real del programa instalado: abre la ventana de
+//! verdad, carga la imagen, pulsa «Recrear», exporta SVG, PNG y .zip (con --comprobar, además «Comprobar este equipo»),
+//! hace una captura de la ventana, escribe `informe.json` y se cierra.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use eframe::egui;
 use recrear_app::app::{App, Formato};
@@ -11,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 #[derive(PartialEq)]
-enum Paso { Abriendo, Recreando, Captura, Esperando, Fin }
+enum Paso { Abriendo, Recreando, Comprobando, Captura, Esperando, Fin }
 
 struct Autoprueba {
     app: App,
@@ -21,6 +22,8 @@ struct Autoprueba {
     captura: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
     gpu: String,
     cuadros: u32,
+    /// --comprobar: además, «Comprobar este equipo» (la ventana del informe sale en la captura)
+    comprobar: bool,
 }
 
 fn png(ruta: &std::path::Path, w: usize, h: usize, rgba: &[u8]) -> std::io::Result<()> {
@@ -56,7 +59,13 @@ impl Autoprueba {
         campos.push(format!("\"distintos\":{}", self.app.distintos()));
         campos.push(format!("\"comparador\":{}", json(&recrear_nucleo::comparar::instalado().unwrap_or_else(|| "CPU".into()))));
         campos.push(format!("\"aviso\":{}", json(self.app.aviso())));
-        let ok = error.is_none() && self.app.recreacion().map(|r| r.quedan == 0 && r.quedan_svg == 0).unwrap_or(false) && self.app.distintos() == 0;
+        let mut ok = error.is_none() && self.app.recreacion().map(|r| r.quedan == 0 && r.quedan_svg == 0).unwrap_or(false) && self.app.distintos() == 0;
+        if self.comprobar {
+            let inf = self.app.informe_equipo();
+            let cok = inf.map(|i| i.ok()).unwrap_or(false);
+            campos.push(format!("\"comprobacion_ok\":{cok},\"comprobacion\":{}", json(&inf.map(|i| i.texto()).unwrap_or_else(|| "sin informe".into()))));
+            ok = ok && cok;
+        }
         campos.push(format!("\"ok\":{ok}"));
         if let Some(e) = error { campos.push(format!("\"error\":{}", json(&e))); }
         let _ = std::fs::write(self.salida.join("informe.json"), format!("{{{}}}\n", campos.join(",")));
@@ -90,6 +99,10 @@ impl eframe::App for Autoprueba {
                     if let Err(e) = self.app.exportar_en(f, &self.salida.join(format!("{base}-recreacion.{ext}"))) { fallos.push(e); }
                 }
                 if !fallos.is_empty() { return self.terminar(&ctx, Some(fallos.join("; "))); }
+                if self.comprobar { self.app.comprobar_equipo(&ctx); self.paso = Paso::Comprobando; } else { self.paso = Paso::Captura; }
+            }
+            Paso::Comprobando if !self.app.ocupado() => {
+                if self.app.informe_equipo().is_none() { return self.terminar(&ctx, Some(format!("la comprobación no terminó: {}", self.app.aviso()))); }
                 self.paso = Paso::Captura;
             }
             // un cuadro más para que la ventana enseñe el resultado antes de la captura
@@ -124,6 +137,7 @@ fn main() -> eframe::Result {
     let opciones = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Recrear").with_inner_size([1280.0, 820.0]).with_drag_and_drop(true), ..Default::default() };
     if args.get(1).map(|a| a == "--autoprueba").unwrap_or(false) && args.len() >= 4 {
         let salida = PathBuf::from(&args[3]);
+        let comprobar = args.iter().any(|a| a == "--comprobar");
         let _ = std::fs::create_dir_all(&salida);
         // lo que pase antes de la ventana también queda escrito: el arranque y, si algo se rompe, el porqué
         let _ = std::fs::write(salida.join("arranque.txt"), format!("arrancó {:?}\n", args));
@@ -134,7 +148,7 @@ fn main() -> eframe::Result {
         app.inicial = Some(PathBuf::from(&args[2]));
         let s2 = salida.clone();
         let r = eframe::run_native("Recrear", opciones, Box::new(move |_cc| Ok(Box::new(Autoprueba {
-            app, salida, paso: Paso::Abriendo, t0: std::time::Instant::now(), captura: Arc::new(Mutex::new(None)), gpu: String::new(), cuadros: 0 }))));
+            app, salida, paso: Paso::Abriendo, t0: std::time::Instant::now(), captura: Arc::new(Mutex::new(None)), gpu: String::new(), cuadros: 0, comprobar }))));
         if let Err(e) = &r { let _ = std::fs::write(s2.join("informe.json"), format!("{{\"ok\":false,\"error\":{}}}\n", json(&e.to_string()))); }
         return r;
     }

@@ -69,14 +69,33 @@ pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> { abrir_pagina
 pub fn abrir_pagina(ruta: &std::path::Path, pagina: usize) -> Result<Documento, String> {
     let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let bytes = std::fs::read(ruta).map_err(|e| format!("No pude leer «{nombre}»: {e}"))?;
-    if let Some(r) = crate::formatos::abrir(&nombre, &bytes, pagina, &carpetas_texto().0) {
+    let mut d = abrir_bytes(&nombre, &bytes, pagina)?;
+    d.ruta = ruta.to_path_buf();
+    Ok(d)
+}
+
+/// Abre un archivo ya leído (`nombre` decide como en la app: por el contenido, y la extensión donde hace falta).
+pub fn abrir_bytes(nombre: &str, bytes: &[u8], pagina: usize) -> Result<Documento, String> {
+    let ruta = std::path::PathBuf::from(nombre);
+    if let Some(r) = crate::formatos::abrir(nombre, bytes, pagina, &carpetas_texto().0) {
         let a = r?;
         let pagina = pagina.min(a.paginas.saturating_sub(1));
-        return Ok(Documento { nombre, ruta: ruta.to_path_buf(), im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1) });
+        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1) });
     }
-    let im = entrada::abrir_con_nombre(&nombre, &bytes)?;
+    let im = entrada::abrir_con_nombre(nombre, bytes)?;
     let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
-    Ok(Documento { nombre, ruta: ruta.to_path_buf(), im, dpi, pagina: 0, paginas: 1 })
+    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, pagina: 0, paginas: 1 })
+}
+
+/// Un SVG dibujado por resvg (otro programa, que no comparte código con la app) al tamaño `w` × `h`, sobre blanco, en
+/// RGBA: así se comprueba que el SVG exportado se ve igual fuera de Recrear.
+pub fn pintar_con_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let t = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).map_err(|e| e.to_string())?;
+    let mut pm = resvg::tiny_skia::Pixmap::new(w, h).ok_or("sin memoria para dibujar el SVG")?;
+    pm.fill(resvg::tiny_skia::Color::WHITE);
+    let s = t.size(); let (kx, ky) = (w as f32 / s.width(), h as f32 / s.height());
+    resvg::render(&t, resvg::tiny_skia::Transform::from_scale(kx, ky), &mut pm.as_mut());
+    Ok(pm.data().to_vec()) // opaco: premultiplicado = sin premultiplicar
 }
 
 fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }

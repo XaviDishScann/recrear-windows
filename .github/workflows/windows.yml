@@ -11,6 +11,9 @@ jobs:
   compilar-y-probar:
     runs-on: windows-latest
     timeout-minutes: 120
+    # para dejar el instalador en un borrador de versión (solo en main; un borrador solo lo ve el dueño del repositorio)
+    permissions:
+      contents: write
     env:
       # El código C (lector JPEG y libjpeg-turbo) se compila con clang-cl, el mismo compilador en todas las máquinas
       CC_x86_64_pc_windows_msvc: clang-cl
@@ -93,6 +96,16 @@ jobs:
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/fuentes/LICENCIA-Inter.txt entrega/
+          # las librerías de Visual C++ que usan los .exe van junto al programa (Microsoft permite llevarlas así): sin ellas,
+          # un Windows recién instalado no abre Recrear («falta VCRUNTIME140.dll»). Se toman las que importan de verdad.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          $importa = @(foreach ($e in "entrega/Recrear.exe", "entrega/Recrear-avx2.exe") { if (Test-Path $e) { & "C:\Program Files\LLVM\bin\llvm-readobj.exe" --coff-imports $e | Select-String -Pattern '^\s*Name: (\S+\.dll)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value.ToLower() } } }) | Sort-Object -Unique
+          Write-Host "Librerías que importan los .exe: $($importa -join ', ')"
+          $vc = @($importa | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vccorlib)' })
+          if (-not $crt -and $vc.Count) { Write-Host "FALTA la carpeta Microsoft.VC*.CRT de Visual Studio"; exit 1 }
+          foreach ($d in $vc) { $f = Join-Path $crt.FullName $d; if (-not (Test-Path $f)) { Write-Host "FALTA $d en $($crt.FullName)"; exit 1 }; Copy-Item $f entrega/ }
+          Write-Host "Visual C++ junto al programa: $($vc -join ', ')"
           # la edición de texto: fuentes libres y los idiomas del lector, junto al .exe
           python prueba/preparar_texto.py entrega
           if ($LASTEXITCODE) { exit 1 }
@@ -102,7 +115,7 @@ jobs:
             Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/herramientas/ -ErrorAction SilentlyContinue
           }
           if (Test-Path entrega/Recrear.exe) {
-            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/fuentes, entrega/tessdata, entrega/modelos -DestinationPath entrega/Recrear-portable.zip
+            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/*.dll, entrega/fuentes, entrega/tessdata, entrega/modelos -DestinationPath entrega/Recrear-portable.zip
             $m = "C:\Program Files (x86)\NSIS\makensis.exe"
             if (-not (Test-Path $m)) { choco install nsis -y --no-progress | Out-Null }
             & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
@@ -136,6 +149,28 @@ jobs:
           path: |
             entrega
             salida
+      - name: Borrador de versión con el instalador (solo main y con todo en verde; solo lo ve el dueño, en «Releases»)
+        if: success() && github.ref == 'refs/heads/main' && !inputs.solo_arranque
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path codigo/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $tag = "v$v"; $repo = "${{ github.repository }}"
+          $versiones = @(gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
+          if ($versiones | Where-Object { $_.tag_name -eq $tag -and -not $_.draft }) { Write-Host "La versión $tag ya está publicada: para otra, sube el número de versión."; exit 0 }
+          # el borrador anterior de esta versión se sustituye por el de este commit
+          foreach ($b in ($versiones | Where-Object { $_.tag_name -eq $tag -and $_.draft })) { gh api -X DELETE "repos/$repo/releases/$($b.id)" }
+          $notas = @"
+          Instalador de Recrear $v para Windows 10 (1903 o posterior) y Windows 11, de 64 bits. Commit ${{ github.sha }}, probado entero en Windows real (run ${{ github.run_id }}).
+
+          Descarga **Recrear-instalador.exe** y ábrelo: instala el programa completo para tu usuario, sin permisos de administrador (programa, fuentes libres, lector de texto y segundo lector, y las librerías de Visual C++). Queda en el menú Inicio y en «Aplicaciones instaladas».
+
+          El instalador no está firmado: Windows SmartScreen dirá «Windows protegió su PC»; pulsa «Más información» → «Ejecutar de todas formas».
+
+          Para probarlo: abre Recrear → menú «•••» → «Comprobar este equipo».
+          "@
+          gh release create $tag entrega/Recrear-instalador.exe --draft --title "Recrear $v" --notes $notas --target ${{ github.sha }}
 
   estudio:
     # en paralelo con el anterior: la prueba de coherencia del Estudio (fase 7) en las 14 imágenes y su SVG

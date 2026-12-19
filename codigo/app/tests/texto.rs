@@ -167,4 +167,11 @@ fn editar_texto_y_exportar() {
         assert!(previo.as_ref() != Some(&lp), "{f}.png es igual que el anterior");
         previo = Some(lp);
     }
+
+    // «Comprobar este equipo» (menú «•••»): todas sus pruebas bien
+    h.state_mut().comprobar_equipo(&ctx); h.step(); esperar(&mut h, 2400);
+    let inf = h.state().informe_equipo().expect("sin informe de la comprobación").clone();
+    println!("COMPROBACIÓN:\n{}", inf.texto());
+    assert!(inf.ok(), "la comprobación del equipo tiene fallos");
+    captura(&mut h, &salida, "t4-comprobacion");
 }

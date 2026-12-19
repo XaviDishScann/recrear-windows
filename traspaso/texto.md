@@ -76,6 +76,9 @@ desenfoque en la comparación final de candidatos (2 fallos nuevos, ninguna mejo
   **95,3 %** (94,9 / 95,8), antes 92,0 %; texto exacto **98,7 %** (98,1 / 99,3), antes 92,7 %; identidad con el texto
   bien leído 95,9 %. Fallos que quedan: grosores vecinos en textos cortos, pares casi idénticos (Heebo/Roboto,
   Open Sans/Noto Sans) y caligráficas tomadas por sans finas cursivas.
+- **FontAtlas 3000**: identidad exacta **94,3 / 93,5 %** (antes 88,8 / 89,0), texto exacto **97,6 / 97,0 %** (antes
+  88,8 / 88,6). Las confusiones que quedan son sobre todo el mismo diseño con otro nombre (Lato/Carlito, Archivo
+  Black/Archivo 900, Heebo/Roboto, Open Sans/Noto Sans).
 - Batería r200g (200 casos nuevos, 215 familias): fuente exacta **87,9 / 87,7 %** (método de la web 63,4 / 58,4),
   interletraje 88,7 / 88,1, línea base 87,9 / 87,3, Hausdorff 80,0 / 76,4, grosor ±2 % 69,4 / 73,0, espaciado
   75,8 / 77,2, sustitución 0 px fuera 81,4 / 76,0, PSNR ≥ 40 dB 28 / 19, texto exacto 85,2 / 79,8

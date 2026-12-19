@@ -8,16 +8,6 @@ use std::io::Write;
 
 fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
 
-/// El SVG pintado por resvg al tamaño del Original, sobre blanco (como se ve en un visor), RGBA sin premultiplicar.
-fn por_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
-    let t = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).map_err(|e| e.to_string())?;
-    let mut pm = resvg::tiny_skia::Pixmap::new(w, h).ok_or("lienzo")?;
-    pm.fill(resvg::tiny_skia::Color::WHITE);
-    let s = t.size(); let (kx, ky) = (w as f32 / s.width(), h as f32 / s.height());
-    resvg::render(&t, resvg::tiny_skia::Transform::from_scale(kx, ky), &mut pm.as_mut());
-    Ok(pm.data().to_vec()) // opaco: premultiplicado = sin premultiplicar
-}
-
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let modo = if a.get(3).map(|s| s.as_str()) == Some("afinada") { Modo::Afinada } else { Modo::Exacta };
@@ -32,7 +22,7 @@ fn main() {
                 Err(e) => format!("{}\t{}\terror\t-\t-\t-\t-\t-\t-\t-\t{e}", d.im.w, d.im.h),
                 Ok(r) => {
                     let lienzo = distintos(&r.pintado, &d.im.rgba);
-                    let rv = match por_resvg(&r.svg, d.im.w as u32, d.im.h as u32) { Ok(px) => distintos(&px, &d.im.rgba).to_string(), Err(e) => format!("error {e}") };
+                    let rv = match trabajo::pintar_con_resvg(&r.svg, d.im.w as u32, d.im.h as u32) { Ok(px) => distintos(&px, &d.im.rgba).to_string(), Err(e) => format!("error {e}") };
                     format!("{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", d.im.w, d.im.h, r.motor, r.nota_formas, r.corregidos, lienzo, r.quedan_svg, rv, r.ms, r.svg.len(), r.aviso.unwrap_or_default())
                 }
             },

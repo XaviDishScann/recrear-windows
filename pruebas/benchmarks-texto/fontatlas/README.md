@@ -35,3 +35,18 @@ Archivos: resultado_300_antes.txt, resultado_300_lector_nn.txt, salida_nativa_30
 Hallazgo: en algunas familias la etiqueta de FontAtlas no es la versión de la fuente que trae la app (Google Fonts las
 rehízo como variables): su Yanone Kaffeesatz 400 la dibuja 4 veces mejor nuestra 600 que nuestra 400, y su Cormorant
 Garamond 400, 3,5 veces mejor nuestra 600. Esos casos cuentan como fallo en la cifra estricta.
+
+## FontAtlas 3000 con el segundo lector (19-12-2026)
+
+La muestra completa de 3000 (1497 entrenamiento, 1503 reserva), catálogo de 215 familias, binario de main (PP-OCRv5 +
+arbitraje por el dibujo + línea sola). Resultado: resultado_3000_lector_nn.txt; salida: salida_nativa_3000_lector_nn.jsonl.
+
+| | antes (149 familias, solo Tesseract) | ahora |
+|---|---|---|
+| identidad exacta, entrenamiento / reserva | 88,78 / 89,02 % | **94,3 / 93,5 %** |
+| texto exacto, entrenamiento / reserva | 88,84 / 88,56 % | **97,6 / 97,0 %** |
+| identidad con el texto bien leído | 94,8 % | 95,1 % |
+
+Las confusiones más repetidas son el mismo diseño con otro nombre: Lato → Carlito (Carlito sale de Lato), Archivo Black
+→ Archivo 900, Heebo ↔ Roboto (Heebo lleva las latinas de Roboto), Open Sans ↔ Noto Sans (Noto Sans sale de Open Sans),
+Nunito Sans → Nunito. 11 imágenes de 3000 siguen sin leerse.

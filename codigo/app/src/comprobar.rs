@@ -1,0 +1,144 @@
+//! «Comprobar este equipo» (menú «•••»): las pruebas reales de Recrear en el PC del usuario, con un clic y sin consola.
+//! Muestras que viajan dentro del programa (PNG, JPG, WebP, TIFF, SVG, PDF y un texto con tildes):
+//!   - cada una se abre y se recrea, y la recreación tiene 0 píxeles distintos del Original pintada por la app, como SVG
+//!     y dibujada por otro programa (resvg);
+//!   - la gráfica de este equipo (AMD, Nvidia, Intel) frente al procesador: tiene que dar lo mismo;
+//!   - el texto: fuentes, idiomas y segundo lector cargados; la muestra se lee bien, la capa editable sin cambios es
+//!     idéntica al Original y un cambio de texto funciona.
+//! El informe queda también en %LOCALAPPDATA%\Recrear\comprobacion.txt.
+use crate::trabajo::{self, Modo, Motor};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Estado { Bien, Aviso, Mal }
+
+#[derive(Clone, Debug)]
+pub struct Linea { pub que: String, pub estado: Estado, pub detalle: String }
+
+#[derive(Clone, Debug, Default)]
+pub struct Informe { pub lineas: Vec<Linea>, pub segundos: f64 }
+
+impl Informe {
+    /// Sin ningún fallo (los avisos no cuentan: la app funciona igual).
+    pub fn ok(&self) -> bool { self.lineas.iter().all(|l| l.estado != Estado::Mal) }
+    pub fn fallos(&self) -> usize { self.lineas.iter().filter(|l| l.estado == Estado::Mal).count() }
+    /// El informe como texto (para copiarlo o guardarlo).
+    pub fn texto(&self) -> String {
+        let mut s = format!("Comprobación de Recrear {} ({:.0} s)\n", env!("CARGO_PKG_VERSION"), self.segundos);
+        for l in &self.lineas { s.push_str(&format!("{} {}: {}\n", match l.estado { Estado::Bien => "[bien] ", Estado::Aviso => "[aviso]", Estado::Mal => "[FALLO]" }, l.que, l.detalle)); }
+        s.push_str(if self.ok() { "Resultado: todo correcto en este equipo.\n" } else { "Resultado: hay fallos (arriba). Manda este informe.\n" });
+        s
+    }
+}
+
+/// Las muestras de la recreación 1:1 (dentro del .exe).
+const MUESTRAS: &[(&str, &[u8])] = &[
+    ("castillo.png", include_bytes!("../../../prueba/imagenes/openmoji_castillo.png")),
+    ("foto.jpg", include_bytes!("../../../prueba/fase3/castillo_foto.jpg")),
+    ("castillo.webp", include_bytes!("../../../prueba/formatos/castillo.webp")),
+    ("castillo.tif", include_bytes!("../../../prueba/formatos/castillo.tif")),
+    ("dibujo.svg", include_bytes!("../../../prueba/formatos/dibujo.svg")),
+    ("documento.pdf", include_bytes!("../../../prueba/formatos/documento.pdf")),
+];
+/// La muestra del texto: dos líneas con tildes, «nº» y una fecha.
+const TEXTO: &[u8] = include_bytes!("../comprobar/texto.png");
+const TEXTO_ESPERADO: [&str; 2] = ["Comprobación de Recrear", "Factura nº 2026 · Válida hasta el 31/12/2026"];
+
+/// Cuántos pasos tiene la comprobación (para la barra de progreso).
+pub fn pasos() -> usize { MUESTRAS.len() + 4 }
+
+fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
+fn norm(t: &str) -> String { t.split_whitespace().collect::<Vec<_>>().join(" ") }
+
+/// Hace toda la comprobación. `hechos` avanza paso a paso (lo lee la barra de progreso).
+pub fn comprobar(hechos: &AtomicUsize) -> Informe {
+    let t0 = std::time::Instant::now();
+    let mut inf = Informe::default();
+    let mut poner = |que: &str, estado: Estado, detalle: String| inf.lineas.push(Linea { que: que.into(), estado, detalle });
+    let paso = || { hechos.fetch_add(1, Ordering::Relaxed); };
+
+    // 1. el programa y el equipo
+    let (total, libre) = recrear_nucleo::equipo::memoria();
+    poner("Programa", Estado::Bien, format!("Recrear {} · versión {} · {} hilos · {:.1} GB de memoria ({:.1} GB libres)", env!("CARGO_PKG_VERSION"),
+        if recrear_nucleo::cpu::avanzada() { "AVX2 (CPU moderna)" } else { "para cualquier PC" }, recrear_nucleo::equipo::hilos(), total as f64 / 1e9, libre as f64 / 1e9));
+    paso();
+
+    // 2. recreación 1:1 de cada muestra
+    for (nombre, bytes) in MUESTRAS {
+        let t = std::time::Instant::now();
+        let r = recrear_nucleo::entrada::atrapar(|| -> Result<String, String> {
+            let d = trabajo::abrir_bytes(nombre, bytes, 0)?;
+            let r = trabajo::recrear(&d, Motor::Fiel, Modo::Exacta)?;
+            let otro = trabajo::pintar_con_resvg(&r.svg, d.im.w as u32, d.im.h as u32)?;
+            let (a, b, c) = (r.quedan, r.quedan_svg, distintos(&otro, &d.im.rgba));
+            if a + b + c > 0 { return Err(format!("{} × {} px: quedan {a} píxeles distintos en la app, {b} en el SVG y {c} en otro programa", d.im.w, d.im.h)); }
+            Ok(format!("{} × {} px · 0 píxeles distintos (app, SVG y otro programa) · {:.1} s", d.im.w, d.im.h, t.elapsed().as_secs_f64()))
+        });
+        match r {
+            Ok(Ok(d)) => poner(&format!("Recrear {nombre}"), Estado::Bien, d),
+            Ok(Err(e)) => poner(&format!("Recrear {nombre}"), Estado::Mal, e),
+            Err(e) => poner(&format!("Recrear {nombre}"), Estado::Mal, format!("fallo interno: {}", recrear_nucleo::entrada::texto_panico(&*e))),
+        }
+        paso();
+    }
+
+    // 3. la gráfica frente al procesador
+    let g = recrear_nucleo::entrada::atrapar(|| -> (Estado, String) {
+        if let Some(n) = recrear_nucleo::comparar::instalado() { return (Estado::Bien, format!("{n}: comprobada contra el procesador al arrancar; hace las comparaciones de las imágenes grandes")); }
+        match recrear_gpu::Gpu::sin_comprobar() {
+            None => (Estado::Bien, "sin gráfica compatible: todo va en el procesador, con el mismo resultado".into()),
+            Some(g) if g.tipo == "Cpu" => (Estado::Bien, format!("solo hay gráfica por software ({}): todo va en el procesador, con el mismo resultado", g.describe())),
+            Some(g) => if g.autoprueba() { (Estado::Bien, format!("{}: da lo mismo que el procesador", g.describe())) }
+                       else { (Estado::Aviso, format!("{}: NO da lo mismo que el procesador, así que no se usa (todo va en el procesador, sin errores). Manda este informe.", g.describe())) },
+        }
+    });
+    match g { Ok((e, d)) => poner("Gráfica", e, d), Err(e) => poner("Gráfica", Estado::Aviso, format!("no se pudo probar ({}); todo va en el procesador", recrear_nucleo::entrada::texto_panico(&*e))) }
+    paso();
+
+    // 4. el texto: datos, lectores y la muestra
+    let rs = match trabajo::recursos_texto() {
+        Ok(rs) => {
+            let inst = rs.cat.familias.iter().filter(|f| f.src == 's').count();
+            poner("Fuentes e idiomas", Estado::Bien, format!("{} familias libres y {} instaladas en este equipo; idiomas español e inglés; Tesseract {}",
+                rs.cat.familias.len() - inst, inst, recrear_texto::tess::version()));
+            Some(rs)
+        }
+        Err(e) => { poner("Fuentes e idiomas", Estado::Mal, e); None }
+    };
+    paso();
+    match recrear_texto::lector_nn::global() {
+        Some(_) => poner("Segundo lector", Estado::Bien, "PP-OCRv5 cargado: cada línea dudosa se decide por el dibujo".into()),
+        None => poner("Segundo lector", Estado::Aviso, format!("no está (falta «{}»): se lee solo con Tesseract", recrear_texto::lector_nn::carpeta().display())),
+    }
+    paso();
+    if let Some(rs) = rs {
+        let r = recrear_nucleo::entrada::atrapar(|| -> Result<String, String> {
+            let d = trabajo::abrir_bytes("texto.png", TEXTO, 0)?;
+            let rec = trabajo::recrear(&d, Motor::Fiel, Modo::Exacta)?;
+            let mut ses = trabajo::leer_texto(&d, &rec, &rs)?;
+            let lineas = ses.lineas(&rs);
+            let leido: Vec<String> = lineas.iter().map(|l| norm(&l.texto)).collect();
+            for e in TEXTO_ESPERADO { if !leido.iter().any(|l| l == e) { return Err(format!("se leyó {leido:?}; se esperaba «{e}»")); } }
+            let (_, _, px) = ses.pintar(&rs);
+            let n0 = distintos(&px, &d.im.rgba);
+            if n0 > 0 { return Err(format!("la capa de texto sin cambios tiene {n0} píxeles distintos del Original")); }
+            let l = lineas.iter().find(|l| l.texto.contains("31/12/2026")).ok_or("no encontré la línea de la fecha")?;
+            ses.cambiar(&l.uid, &l.texto.replace("2026", "2027"), &rs)?;
+            if !ses.lineas(&rs).iter().any(|x| x.texto.contains("31/12/2027")) { return Err("el cambio de texto no se aplicó".into()); }
+            Ok(format!("leído exacto ({} líneas, con tildes), capa editable idéntica al Original y «2026 → 2027» aplicado", lineas.len()))
+        });
+        match r {
+            Ok(Ok(d)) => poner("Texto editable", Estado::Bien, d),
+            Ok(Err(e)) => poner("Texto editable", Estado::Mal, e),
+            Err(e) => poner("Texto editable", Estado::Mal, format!("fallo interno: {}", recrear_nucleo::entrada::texto_panico(&*e))),
+        }
+    }
+    paso();
+    inf.segundos = t0.elapsed().as_secs_f64();
+    // el informe, junto al registro de fallos
+    if let Some(dir) = trabajo::registro_fallos().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("comprobacion.txt"), inf.texto());
+    }
+    inf
+}
