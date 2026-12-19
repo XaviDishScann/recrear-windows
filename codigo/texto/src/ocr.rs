@@ -667,6 +667,7 @@ pub fn vecinas(p: &[Prop]) -> Vec<Vec<Vecina>> {
 }
 /// Devuelve las líneas leídas y el k de la lectura.
 pub fn detect(src: &Img, lec: &mut Lector) -> (Vec<Prop>, f64) {
+    crate::lienzo::con_sk(src, || {
     let big = src.w.max(src.h) as f64; let k1 = 0.5f64.max(2f64.min(2000.0 / big));
     let mut c = canvas(src, k1, 0.0); let mut l = leer(lec, &c, 3);
     let hm = h_of(&l);
@@ -720,6 +721,7 @@ pub fn detect(src: &Img, lec: &mut Lector) -> (Vec<Prop>, f64) {
     }
     let nb = vecinas(&p); for (q, n) in p.iter_mut().zip(nb) { q.nbr = n; }
     (p, k)
+})
 }
 
 #[cfg(test)]

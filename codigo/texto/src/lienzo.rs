@@ -2,6 +2,39 @@
 //! leer y escribir píxeles y dibujar texto en negro sobre transparente para medirlo.
 use skia_safe::{surfaces, images, AlphaType, Color, ColorType, CubicResampler, Data, FilterMode, ImageInfo, Matrix, MipmapMode, Paint, Path, Rect, SamplingOptions, Surface};
 
+/// Las imágenes grandes que se están recortando muchas veces (una página entera mientras se detectan o miden sus
+/// líneas): cada recorte dibujaba la página entera copiándola a Skia y rehaciendo sus mipmaps, y en una página de
+/// 70 Mpx eso eran horas. Mientras dura `con_sk` la copia de Skia (con sus mipmaps, los mismos que Skia haría al
+/// dibujar) se hace una sola vez. La clave es la dirección de los píxeles: mientras dura `con_sk` la imagen está
+/// prestada, así que nadie puede cambiarla ni liberarla. RECREAR_SIN_CACHE_SK lo apaga.
+static SK_CACHE: std::sync::RwLock<Vec<(usize, usize, usize, usize, usize, skia_safe::Image)>> = std::sync::RwLock::new(Vec::new());
+fn clave_sk(i: &Img) -> (usize, usize, usize, usize) { (i.rgba.as_ptr() as usize, i.rgba.len(), i.w, i.h) }
+fn sk_guardada(i: &Img) -> Option<skia_safe::Image> {
+    let k = clave_sk(i); let c = SK_CACHE.read().ok()?;
+    c.iter().find(|e| (e.0, e.1, e.2, e.3) == k).map(|e| e.5.clone())
+}
+/// Ejecuta `f` con la copia de Skia de `src` guardada (solo si es grande: desde 1 Mpx).
+pub fn con_sk<R>(src: &Img, f: impl FnOnce() -> R) -> R {
+    if src.w * src.h < 1_000_000 || std::env::var_os("RECREAR_SIN_CACHE_SK").is_some() { return f(); }
+    let k = clave_sk(src);
+    {
+        let mut c = SK_CACHE.write().unwrap();
+        if let Some(e) = c.iter_mut().find(|e| (e.0, e.1, e.2, e.3) == k) { e.4 += 1; } else {
+            let info = ImageInfo::new((src.w as i32, src.h as i32), ColorType::RGBA8888, AlphaType::Unpremul, None);
+            let im = images::raster_from_data(&info, Data::new_copy(&src.rgba), src.w * 4).expect("imagen");
+            let im = im.with_default_mipmaps().unwrap_or(im);
+            c.push((k.0, k.1, k.2, k.3, 1, im));
+        }
+    }
+    struct Suelta((usize, usize, usize, usize));
+    impl Drop for Suelta { fn drop(&mut self) {
+        let mut c = SK_CACHE.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(j) = c.iter().position(|e| (e.0, e.1, e.2, e.3) == self.0) { c[j].4 -= 1; if c[j].4 == 0 { c.swap_remove(j); } }
+    } }
+    let _g = Suelta(k);
+    f()
+}
+
 /// Una imagen RGBA sin premultiplicar (como getImageData).
 #[derive(Clone)]
 pub struct Img { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
@@ -10,6 +43,7 @@ impl Img {
     pub fn nueva(w: usize, h: usize) -> Img { Img { w, h, rgba: vec![0; w * h * 4] } }
     pub fn blanca(w: usize, h: usize) -> Img { Img { w, h, rgba: vec![255; w * h * 4] } }
     pub fn sk(&self) -> skia_safe::Image {
+        if let Some(i) = sk_guardada(self) { return i; }
         let info = ImageInfo::new((self.w as i32, self.h as i32), ColorType::RGBA8888, AlphaType::Unpremul, None);
         images::raster_from_data(&info, Data::new_copy(&self.rgba), self.w * 4).expect("imagen")
     }

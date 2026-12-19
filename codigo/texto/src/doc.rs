@@ -271,6 +271,7 @@ fn partir_color(src: &Img, q: Prop) -> Vec<Prop> {
 }
 
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
+    crate::lienzo::con_sk(src, || {
     let (mut p, _) = detect(src, lec); dep_det("detect", &p);
     for q in p.iter_mut() { q.usar = doc_use(q.conf, &q.text); }
     let hs: Vec<f64> = p.iter().map(|q| q.h).collect(); let hm = { let m = med(&hs); if m == 0.0 { 20.0 } else { m } };
@@ -307,6 +308,7 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
     ordenar(&mut out); out
+})
 }
 
 // ---- la fuente de cada línea (docFit y sus pasos)
@@ -587,6 +589,7 @@ pub fn afinar_fila(src: &Img, r: &mut Fila, todas: &[Fam]) {
     }
 }
 pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
+    crate::lienzo::con_sk(src, || {
     use rayon::prelude::*;
     let mut cands: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].p.conf >= 80.0 && nch(&rows[i].text) >= 5 && RE_L2.is_match(&rows[i].text)).collect();
     cands.sort_by(|&a, &b| rows[b].p.h.partial_cmp(&rows[a].p.h).unwrap());
@@ -618,4 +621,5 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
         rows.par_iter_mut().for_each(|r| afinar_fila(src, r, todas));
     }
+})
 }

@@ -602,6 +602,7 @@ pub struct Res { pub s: Linea, pub ls: Vec<Letra>, pub sc: f64, pub sc0: f64, pu
 fn uni_r(s: &Linea, u: &Uni, ls: &[Letra]) -> (Vec<Letra>, f64, Vec<f64>) { let l2 = str_letters(s, &u.c, &u.p, ls); let sc = score(s, &u.lr); let per = l2.iter().map(|l| win_l(s, &u.lr, l).sc).collect(); (l2, sc, per) }
 /// tmRun: la línea entera (sin el motor diferenciable)
 pub fn run(src: &Img, e: &Caja, cat: &Catalogo, goal: f64, passes: usize) -> Result<Res, String> {
+    crate::lienzo::con_sk(src, || {
     let (mut s, mut ls) = setup(src, e, cat)?;
     let catf = catalogo(cat); let nfam = catf.len();
     let short = shortlist(&s, &ls, &catf, 40);
@@ -631,6 +632,7 @@ pub fn run(src: &Img, e: &Caja, cat: &Catalogo, goal: f64, passes: usize) -> Res
     if let Some(u) = &uni { if score(&s, &u.lr) >= sc - 0.003 { let (l2, sc1, per) = uni_r(&s, u, &ls); return Ok(Res { s, ls: l2, sc: sc1, sc0, per, uni: uni.clone(), nfam }); } }
     let per = ls.iter().map(|l| win_l(&s, &ls, l).sc).collect();
     Ok(Res { s, ls, sc, sc0, per, uni: None, nfam })
+})
 }
 /// Una letra suelta (para la prueba: la configuración verdadera).
 pub fn letra(c: &str, i: usize, st: Estilo, size: f64, x: f64, y: f64, m: Option<[f64; 4]>) -> Letra { Letra { c: c.to_string(), i, st, size, x, y, tb: None, m, ls: 0.0, w: 0.0, gap: 0.0 } }
