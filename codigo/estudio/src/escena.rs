@@ -192,6 +192,39 @@ impl Estudio {
             self.lienzo.pintar(Some([a[0] as usize, a[1] as usize, a[2] as usize, a[3] as usize]), |cv| pintar_refs(cv, sc, tr, cm, cat, &refs, Some(a)));
         }
     }
+    /// La caja en píxeles enteros con la que Skia decide cómo pintar una pieza (conservative_round_to_int de los límites de su
+    /// trazado, con su movimiento); None para los tramos de píxeles (sin suavizar: el recorte no los cambia).
+    fn ir_skia(&mut self, i: usize) -> Option<[f64; 4]> {
+        let e = &self.sc.piezas[i]; if e.runs.is_some() { return None; }
+        if self.caminos[i].is_none() { self.caminos[i] = Some(lienzo::camino(e)); }
+        let b = *self.caminos[i].as_ref().unwrap().bounds();
+        let t = self.tr.get(&e.id).copied().unwrap_or_default();
+        let piv = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
+        let c = esquinas([b.left as f64, b.top as f64, (b.right - b.left) as f64, (b.bottom - b.top) as f64], piv, &t, 0.0);
+        Some([c[0].floor() - 1.0, c[1].floor() - 1.0, c[2].ceil() + 1.0, c[3].ceil() + 1.0])
+    }
+    /// Depuración: los elementos que tocan un píxel, con su caja de Skia y su caja en la rejilla.
+    pub fn depura_px(&mut self, x: f64, y: f64) -> Vec<String> {
+        let refs = self.en([x - 2.0, y - 2.0, x + 3.0, y + 3.0]);
+        refs.into_iter().map(|r| { let ir = if let Ref::P(i) = r { self.ir_skia(i) } else { None }; format!("{r:?} rango {} ir {:?} bb {:?} t {:?}", self.rango(r), ir, self.bb(r), if let Ref::P(i) = r { self.t_de(i).copied() } else { None }) }).collect()
+    }
+    /// Hace crecer una zona hasta que ninguna pieza pequeña ni caja de texto que toque quede cortada por ella.
+    fn cerrar(&mut self, mut a: [f64; 4], w: f64, h: f64) -> [f64; 4] {
+        let dentro = |r: [f64; 4], a: [f64; 4]| { let r = [r[0].max(0.0), r[1].max(0.0), r[2].min(w), r[3].min(h)]; r[0] >= a[0] && r[1] >= a[1] && r[2] <= a[2] && r[3] <= a[3] };
+        loop {
+            let mut crece = false;
+            for r in self.en([a[0] - 2.0, a[1] - 2.0, a[2] + 2.0, a[3] + 2.0]) {
+                let b = match r {
+                    Ref::P(i) => match self.ir_skia(i) { Some(b) if (b[2] - b[0]) <= 36.0 || (b[2] - b[0]) * (b[3] - b[1]) <= 1300.0 => b, _ => continue },
+                    Ref::C(_) => match self.bb(r) { Some(b) => b, None => continue },
+                };
+                if !toca(b, a) || dentro(b, a) { continue; }
+                a = [a[0].min(b[0].max(0.0)).floor(), a[1].min(b[1].max(0.0)).floor(), a[2].max(b[2].min(w)).ceil(), a[3].max(b[3].min(h)).ceil()]; crece = true;
+            }
+            if !crece { return a; }
+        }
+    }
+
     /// Pinta y mide todo de nuevo.
     pub fn repintar_todo(&mut self) {
         if self.sucio_orden { self.rehacer_orden(); }
@@ -209,6 +242,10 @@ impl Estudio {
         let mut l = Lienzo::nuevo(self.lienzo.w, self.lienzo.h, Arc::new(self.lienzo.original().to_vec()));
         l.pintar(None, |cv| pintar_refs(cv, &self.sc, &self.tr, &self.caminos, &self.cat, &refs, None));
         let d = l.px.chunks_exact(4).zip(self.lienzo.px.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        if d > 0 && std::env::var("RECREAR_DEPURA_COH").is_ok() {
+            for (k, (a, b)) in l.px.chunks_exact(4).zip(self.lienzo.px.chunks_exact(4)).enumerate() { if a != b { eprintln!("    px ({}, {}): todo {:?} zonas {:?}", k % l.w, k / l.w, a, b); } }
+            eprintln!("    zonas repintadas: {:?}", &self.lienzo.cambios[self.lienzo.cambios.len().saturating_sub(40)..]);
+        }
         (d, self.lienzo.n_malo, l.n_malo)
     }
     /// Lo pintado todo de nuevo (para comparar con editable::pintar o guardar capturas).

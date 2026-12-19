@@ -1,0 +1,117 @@
+//! tests/coherencia.js en nativo: tras cada gesto (elegir, arrastrar, soltar, deshacer y rehacer, flechas, borrar y deshacerlo,
+//! un texto nuevo, uno vacío que se descarta), lo pintado por zonas debe ser igual que pintarlo todo de nuevo y el % medido por
+//! zonas igual que medirlo todo; deshacer y rehacer deben dejar la escena exactamente como la copia guardada.
+//!
+//! Imágenes: RECREAR_COH_IMGS (rutas separadas por «:»); por defecto las 14 de prueba/imagenes. Con RECREAR_FUENTES
+//! (carpeta de fuentes de prueba/preparar_texto.py) también el texto nuevo. Escribe el resumen en RECREAR_COH_SALIDA (json) si se da.
+use recrear_estudio::{Estudio, Ref};
+use recrear_nucleo::{entrada, nucleo, precision};
+use recrear_texto::editable::EscenaDoc;
+use std::sync::Arc;
+
+fn imagenes() -> Vec<std::path::PathBuf> {
+    if let Ok(v) = std::env::var("RECREAR_COH_IMGS") { return v.split(':').filter(|s| !s.is_empty()).map(Into::into).collect(); }
+    let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/imagenes");
+    let mut v: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path()).collect(); v.sort(); v
+}
+
+/// La escena del Estudio como la abre la app: la recreación fiel con su capa «Corrección exacta» (0 píxeles distintos).
+pub fn abrir(ruta: &std::path::Path, cat: Option<Arc<recrear_texto::fuentes::Catalogo>>) -> Option<Estudio> {
+    let im = entrada::abrir_archivo(ruta).ok()?;
+    let nombre = ruta.file_name().unwrap().to_string_lossy().into_owned();
+    let o = nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false };
+    let r = entrada::recrear(&nombre, &im, &o).ok()?;
+    let mut pe = precision::Escena::de(&r);
+    let base = precision::pintar(&pe, false);
+    pe.exacta = precision::exacta_robusta(&base, &im.rgba, pe.w, pe.h);
+    let mut sc = EscenaDoc::de(&r); sc.poner_exacta(&pe);
+    Some(Estudio::nuevo(sc, Arc::new(im.rgba), cat))
+}
+
+struct Azar(u64);
+impl Azar { fn f(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 } }
+
+#[test]
+fn coherencia() {
+    let cat = std::env::var("RECREAR_FUENTES").ok().map(|f| Arc::new(recrear_texto::fuentes::Catalogo::cargar(std::path::Path::new(&f))));
+    let mut fallos = vec![]; let mut resumen = vec![];
+    for ruta in imagenes() {
+        let nombre = ruta.file_name().unwrap().to_string_lossy().into_owned();
+        let t0 = std::time::Instant::now();
+        let Some(mut e) = abrir(&ruta, cat.clone()) else { println!("{nombre}: no se pudo recrear, se salta"); continue };
+        let abrir_ms = t0.elapsed().as_millis();
+        let (w, h) = (e.lienzo.w as f64, e.lienzo.h as f64);
+        let mut pasos: Vec<(String, usize, usize, usize, u128)> = vec![];
+        let mut paso = |e: &mut Estudio, n: &str, t: std::time::Instant| {
+            e.repintar(); let ms = t.elapsed().as_millis();
+            let (d, a, b) = e.comprobar();
+            println!("  {nombre} {n:<16} distintos zona/todo: {d:>6}  px malos por zonas {a:>7} | todo de nuevo {b:>7}  ({ms} ms)");
+            pasos.push((n.into(), d, a, b, ms));
+        };
+        println!("{nombre}: {} × {} px, {} piezas, abierto en {abrir_ms} ms", w, h, e.sc.piezas.len());
+        paso(&mut e, "inicio", std::time::Instant::now());
+        let inicio_malos = e.lienzo.n_malo;
+        // una pieza que no sea texto ni la corrección exacta, de tamaño medio, cerca del centro
+        let mut az = Azar(0x9E3779B97F4A7C15 ^ (w as u64 * 31 + h as u64));
+        let mut mejor: Option<(Ref, f64, f64, f64)> = None;
+        for _ in 0..3000 {
+            let (x, y) = (w * (0.25 + 0.5 * az.f()), h * (0.25 + 0.5 * az.f()));
+            let Some(r) = e.elegir_en((x, y)) else { continue };
+            let Ref::P(i) = r else { continue };
+            let p = &e.sc.piezas[i]; if p.runs.is_some() { continue; }
+            let a = p.bb[2] * p.bb[3]; if a < 200.0 || a > 0.05 * w * h { continue; }
+            if mejor.map_or(true, |m| (a / 3000.0).ln().abs() < (m.3 / 3000.0).ln().abs()) { mejor = Some((r, x, y, a)); }
+        }
+        let (dx, dy) = ((w * 0.1).round().max(4.0), (h * 0.025).round().max(1.0));
+        if let Some((r, x, y, _)) = mejor {
+            let t = std::time::Instant::now(); e.clic((x, y), false); paso(&mut e, "seleccion", t);
+            assert_eq!(e.sel, vec![r]);
+            let t = std::time::Instant::now(); let ini = e.empezar_mover();
+            for k in 1..=16 { e.mover(&ini, dx * k as f64 / 16.0, dy * k as f64 / 16.0); e.repintar(); }
+            e.soltar(true); paso(&mut e, "arrastre", t);
+            if std::env::var("RECREAR_DEPURA_COH").is_ok() { for l in e.depura_px(302.0, 145.0) { println!("    {l}"); } }
+            let t = std::time::Instant::now(); e.sel.clear(); paso(&mut e, "suelta", t);
+            let en_sitio = e.elegir_en((x + dx, y + dy)) == Some(r);
+            println!("  se elige en su sitio nuevo: {en_sitio}");
+            if !en_sitio { fallos.push(format!("{nombre}: la pieza no se elige en su sitio nuevo")); }
+            for (cual, rehacer) in [("deshacer", false), ("rehacer", true)] {
+                let copia = e.ultima(rehacer).cloned().unwrap();
+                let t = std::time::Instant::now(); if rehacer { e.rehacer(); } else { e.deshacer(); }
+                let n = e.distintos_de(&copia); println!("  {cual}: piezas distintas de la copia: {n}");
+                if n != 0 { fallos.push(format!("{nombre}: {cual} deja {n} piezas distintas de la copia")); }
+                paso(&mut e, cual, t);
+            }
+            let t = std::time::Instant::now(); e.clic((x + dx, y + dy), false); for _ in 0..5 { e.flecha(1.0, 0.0, false, 1.0); } paso(&mut e, "flechas", t);
+            let t = std::time::Instant::now(); e.borrar(); paso(&mut e, "borrar", t);
+            let copia = e.ultima(false).cloned().unwrap();
+            let t = std::time::Instant::now(); e.deshacer();
+            let n = e.distintos_de(&copia); println!("  deshacer_borrar: piezas distintas de la copia: {n}");
+            if n != 0 { fallos.push(format!("{nombre}: deshacer el borrado deja {n} piezas distintas")); }
+            paso(&mut e, "deshacer_borrar", t);
+            e.sel.clear();
+        } else { println!("  sin pieza de tamaño medio cerca del centro"); }
+        // un texto nuevo en una zona vacía (o lo menos llena), y otra caja vacía que se descarta
+        if e.cat.is_some() {
+            let mut sitio = None;
+            for _ in 0..400 { let (x, y) = (w * (0.1 + 0.6 * az.f()), h * (0.1 + 0.7 * az.f())); if e.elegir_en((x, y)).is_none() && e.elegir_en((x + 40.0, y)).is_none() { sitio = Some((x, y)); break; } }
+            let (x, y) = sitio.unwrap_or((w * 0.2, h * 0.2));
+            let t = std::time::Instant::now(); e.texto_nuevo(x, y); for c in ["H", "o", "l", "a", " ", "m", "u", "n", "d", "o"] { e.escribir(c); e.repintar(); } paso(&mut e, "texto_nuevo", t);
+            let t = std::time::Instant::now(); e.terminar_texto(); paso(&mut e, "texto_fin", t);
+            let n0 = e.sc.cajas.len(); let h0 = e.hist.len();
+            let t = std::time::Instant::now(); e.texto_nuevo(x, y + 60.0); e.terminar_texto(); paso(&mut e, "texto_vacio", t);
+            let fantasma = e.elegir_en((x + 2.0, y + 62.0)).filter(|r| matches!(r, Ref::C(i) if *i >= n0));
+            println!("  caja vacía descartada: {} (cajas {} → {}, historia {} → {})", fantasma.is_none() && e.sc.cajas.len() == n0, n0, e.sc.cajas.len(), h0, e.hist.len());
+            if fantasma.is_some() || e.sc.cajas.len() != n0 || e.hist.len() != h0 { fallos.push(format!("{nombre}: la caja vacía no se descartó")); }
+        }
+        for (n, d, a, b, _) in &pasos {
+            if *d != 0 { fallos.push(format!("{nombre} {n}: {d} píxeles distintos entre lo pintado por zonas y pintarlo todo")); }
+            if a != b { fallos.push(format!("{nombre} {n}: el % por zonas ({a} malos) no es el de medirlo todo ({b})")); }
+        }
+        if inicio_malos != 0 { fallos.push(format!("{nombre}: al abrir hay {inicio_malos} píxeles distintos del Original (la recreación es 1:1)")); }
+        resumen.push(format!("{{\"imagen\":\"{nombre}\",\"w\":{w},\"h\":{h},\"piezas\":{},\"abrir_ms\":{abrir_ms},\"pasos\":[{}]}}", e.sc.piezas.len(),
+            pasos.iter().map(|(n, d, a, b, ms)| format!("{{\"paso\":\"{n}\",\"zona_vs_todo\":{d},\"malos_zonas\":{a},\"malos_todo\":{b},\"ms\":{ms}}}")).collect::<Vec<_>>().join(",")));
+    }
+    if let Ok(s) = std::env::var("RECREAR_COH_SALIDA") { std::fs::write(s, format!("{{\"imagenes\":[\n{}\n],\"fallos\":{}}}\n", resumen.join(",\n"), fallos.len())).unwrap(); }
+    for f in &fallos { println!("FALLO {f}"); }
+    assert!(fallos.is_empty(), "{} fallos", fallos.len());
+}

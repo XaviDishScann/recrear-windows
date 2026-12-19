@@ -7,7 +7,7 @@
 //! regla par-impar y suavizado, o sus tramos de píxeles sin suavizar; las cajas de texto con su fuente.
 use recrear_texto::editable::{self as ed, Caja, Pieza};
 use recrear_texto::fuentes::Catalogo;
-use skia_safe::{surfaces, AlphaType, Canvas, ClipOp, Color, ColorType, ImageInfo, Paint, Path, PathBuilder, PathFillType, Rect, Surface};
+use skia_safe::{surfaces, AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Path, PathBuilder, PathFillType, Rect, Surface};
 
 pub fn color(hex: &str) -> Color { let v = u32::from_str_radix(hex.get(1..7).unwrap_or("000000"), 16).unwrap_or(0); Color::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8) }
 
@@ -110,10 +110,10 @@ impl Lienzo {
         if z[2] <= z[0] || z[3] <= z[1] { return; }
         {
             let cv = self.s.canvas();
-            cv.save();
-            if zona.is_some() { cv.clip_rect(Rect::from_ltrb(z[0] as f32, z[1] as f32, z[2] as f32, z[3] as f32), ClipOp::Intersect, false); }
+            // sin recorte: Skia pinta una pieza cortada por un recorte con otra cobertura en el borde suavizado (un nivel de
+            // diferencia, medido); las piezas que tocan la zona se pintan enteras, como al pintarlo todo, y solo se lee la zona
+            // (lo de fuera de la zona en la superficie no se usa: lo bueno está en `px`)
             pinta(cv);
-            cv.restore();
         }
         let (zw, zh) = (z[2] - z[0], z[3] - z[1]);
         let info = ImageInfo::new((zw as i32, zh as i32), ColorType::RGBA8888, AlphaType::Unpremul, None);
