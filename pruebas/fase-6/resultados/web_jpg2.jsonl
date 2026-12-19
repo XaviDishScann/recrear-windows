@@ -1,0 +1,780 @@
+{"p":"/home/claude/w/fmt/jpg/c2_1px.jpg","w":1,"h":1,"n":3,"sha":"f6991f29c89e39d35e312445c9fecec0e807225b95e501acc9d1c7f09408fc62"}
+{"p":"/home/claude/w/fmt/jpg/c2_arith.jpg","w":64,"h":64,"n":12288,"sha":"0114292a87f013c8a04e222a42e3e94a8f6a4fef22340075d9726fce7ad834cb"}
+{"p":"/home/claude/w/fmt/jpg/c2_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"f91c5f52a3ecf153fec71b75cfac998654027b6598ecf0ef345143612c357c7d"}
+{"p":"/home/claude/w/fmt/jpg/c2_gray.jpg","w":120,"h":90,"n":10800,"sha":"8625a9a530d6e9fa05e50823c1fa76162c0102ab8436b1accc85f7e49e980317"}
+{"p":"/home/claude/w/fmt/jpg/c2_grayp.jpg","w":120,"h":90,"n":10800,"sha":"8625a9a530d6e9fa05e50823c1fa76162c0102ab8436b1accc85f7e49e980317"}
+{"p":"/home/claude/w/fmt/jpg/c2_noopt.jpg","w":33,"h":17,"n":1683,"sha":"d33ccee6e66ff6c790898cea69cacdd6f40a8461aea12101024f96bcc800fdc3"}
+{"p":"/home/claude/w/fmt/jpg/c2_prog.jpg","w":257,"h":199,"n":153429,"sha":"97a04b79f8ba6934f4c4fce6adecadd2812f3c104a149567fc48a659c3293cc3"}
+{"p":"/home/claude/w/fmt/jpg/c2_prog444.jpg","w":257,"h":199,"n":153429,"sha":"97a04b79f8ba6934f4c4fce6adecadd2812f3c104a149567fc48a659c3293cc3"}
+{"p":"/home/claude/w/fmt/jpg/c2_q100_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"79a0bf85741fbe369000c3a46757e5d86c644ab4bc4d25f78ac3fd885b2e0e40"}
+{"p":"/home/claude/w/fmt/jpg/c2_q100_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"7e65c3b06250e47058a599ef013004ad89e5511cdc77b12c00b598aca848fb26"}
+{"p":"/home/claude/w/fmt/jpg/c2_q100_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"79a0bf85741fbe369000c3a46757e5d86c644ab4bc4d25f78ac3fd885b2e0e40"}
+{"p":"/home/claude/w/fmt/jpg/c2_q100_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"0390ed470f6c800a94ab8af5b141f2f9d6d4e13c0e36f6a031fe18969a441382"}
+{"p":"/home/claude/w/fmt/jpg/c2_q100_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"79a0bf85741fbe369000c3a46757e5d86c644ab4bc4d25f78ac3fd885b2e0e40"}
+{"p":"/home/claude/w/fmt/jpg/c2_q50_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/c2_q50_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"5c510e0c3a6de0e5683b4692cffdc7b1f439f27d5a7210b827ec04244a75c18e"}
+{"p":"/home/claude/w/fmt/jpg/c2_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/c2_q50_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"49fa316d8fcb8dc65141d10a7085691b45cca5ab8af74fd68dd111bca5064adc"}
+{"p":"/home/claude/w/fmt/jpg/c2_q50_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/c2_q5_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"1467f3495668b1e3d0357dd9fd3e1d82e0118edf41314858a95c3c017e154500"}
+{"p":"/home/claude/w/fmt/jpg/c2_q5_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/c2_q5_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"1467f3495668b1e3d0357dd9fd3e1d82e0118edf41314858a95c3c017e154500"}
+{"p":"/home/claude/w/fmt/jpg/c2_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/c2_q5_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"1467f3495668b1e3d0357dd9fd3e1d82e0118edf41314858a95c3c017e154500"}
+{"p":"/home/claude/w/fmt/jpg/c2_q95_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"8cad522dd9421372e7287700109dbd162fadf643f4b10fdb1381e310950631e3"}
+{"p":"/home/claude/w/fmt/jpg/c2_q95_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"56961f60443beef1527063a531e7a26042b1667ec0970aa101d34818172f7a06"}
+{"p":"/home/claude/w/fmt/jpg/c2_q95_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"8cad522dd9421372e7287700109dbd162fadf643f4b10fdb1381e310950631e3"}
+{"p":"/home/claude/w/fmt/jpg/c2_q95_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"479efd7cfe3fa9157545a556bcc11eaecd23d91ca6f971e9b35b3cf8ab835c44"}
+{"p":"/home/claude/w/fmt/jpg/c2_q95_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"8cad522dd9421372e7287700109dbd162fadf643f4b10fdb1381e310950631e3"}
+{"p":"/home/claude/w/fmt/jpg/c2_rst1.jpg","w":131,"h":77,"n":30261,"sha":"9559976bde9e097f4c32413f469b6b1d80a7054d49acc1259d0f8f0ca4cdabaf"}
+{"p":"/home/claude/w/fmt/jpg/c2_rst7p.jpg","w":131,"h":77,"n":30261,"sha":"9559976bde9e097f4c32413f469b6b1d80a7054d49acc1259d0f8f0ca4cdabaf"}
+{"p":"/home/claude/w/fmt/jpg/c2_tall.jpg","w":9,"h":3000,"n":81000,"sha":"e7a7c1540df2dee88cad1322c5eff34bf064a9ccd3695f7f1bbe82213644e3a9"}
+{"p":"/home/claude/w/fmt/jpg/c2_ycc.jpg","w":120,"h":90,"n":32400,"sha":"d7e7337064351a5981fae3f9095fcf03aa04435c0193e2bd0162661c32aab49f"}
+{"p":"/home/claude/w/fmt/jpg/c3_1px.jpg","w":1,"h":1,"n":3,"sha":"79d1fd4f79689ea693d1bd0c27e0562a4196030bb518d36fec15419dd8e1d4f9"}
+{"p":"/home/claude/w/fmt/jpg/c3_arith.jpg","w":64,"h":64,"n":12288,"sha":"ae1ca3b067e61c99286a08d370af1147127121002032581293865bfadc3e1604"}
+{"p":"/home/claude/w/fmt/jpg/c3_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"f8f93165759108029c7027c95b087e8f656e7be374b3463f2b2bb68eb0f81db9"}
+{"p":"/home/claude/w/fmt/jpg/c3_gray.jpg","w":120,"h":90,"n":10800,"sha":"269485d9b39f2fc782381039544020b1d445aac5bf90bdfcced29ccd55cbc530"}
+{"p":"/home/claude/w/fmt/jpg/c3_grayp.jpg","w":120,"h":90,"n":10800,"sha":"269485d9b39f2fc782381039544020b1d445aac5bf90bdfcced29ccd55cbc530"}
+{"p":"/home/claude/w/fmt/jpg/c3_noopt.jpg","w":33,"h":17,"n":1683,"sha":"b1e78e67d9dc46b9e3aafaca53a11fd788eb6ec37f5d327018ac0ddd491ca493"}
+{"p":"/home/claude/w/fmt/jpg/c3_prog.jpg","w":257,"h":199,"n":153429,"sha":"e771c7bde06ada34fe5dcc2c5e357e73b35009fe5a76f2b41e875fdf16d07804"}
+{"p":"/home/claude/w/fmt/jpg/c3_prog444.jpg","w":257,"h":199,"n":153429,"sha":"e771c7bde06ada34fe5dcc2c5e357e73b35009fe5a76f2b41e875fdf16d07804"}
+{"p":"/home/claude/w/fmt/jpg/c3_q100_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"7fbd4df01a3c1579687b71392b4e7b9fd17c943eef70776043558761a2dde8b1"}
+{"p":"/home/claude/w/fmt/jpg/c3_q100_s1x2.jpg","w":38,"h":38,"n":4332,"sha":"daa3f6a0f91aee94e561d1c0cba23bdb88477c78797ff54a7a2378faca061220"}
+{"p":"/home/claude/w/fmt/jpg/c3_q100_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"6ac8384c7691ee593df456758ebb365f4946da96c0649e227afadbe8bd769532"}
+{"p":"/home/claude/w/fmt/jpg/c3_q100_s2x2.jpg","w":38,"h":38,"n":4332,"sha":"edc6f3c260ac0c6275aba4657cead52dce1f04cb41bb75ecdedbbcf66dc1dfc3"}
+{"p":"/home/claude/w/fmt/jpg/c3_q100_s4x1.jpg","w":38,"h":38,"n":4332,"sha":"e48f0a24fab973ed8fe49fa6a2b9a6615157683363298b8a92edae2329ac6fba"}
+{"p":"/home/claude/w/fmt/jpg/c3_q50_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"d1773d50c8bd50b0e2b913c7331d9707f6295e4da9cee74bf720f00ad170f255"}
+{"p":"/home/claude/w/fmt/jpg/c3_q50_s1x2.jpg","w":38,"h":38,"n":4332,"sha":"94ba3712d81c3cde6ad9829b05a629ec564d357526725fcb390f228b125fe695"}
+{"p":"/home/claude/w/fmt/jpg/c3_q50_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"7e59a77457ea8309da5fd2e7deda56965acd03cb8e69aff4eca5672890365abc"}
+{"p":"/home/claude/w/fmt/jpg/c3_q50_s2x2.jpg","w":38,"h":38,"n":4332,"sha":"cfa645aded218dc4f6bd54d127c7d70b28e37e3c7524e0929c28158fafeedc5e"}
+{"p":"/home/claude/w/fmt/jpg/c3_q50_s4x1.jpg","w":38,"h":38,"n":4332,"sha":"e88b50ab3e46ad5f42c61bbafdc83470799f5c84dfb9d4cf558355f870efd4e8"}
+{"p":"/home/claude/w/fmt/jpg/c3_q5_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"ac2351ae711c129f5dedbc45a60491418c29ccd33242963bb56bb37539b3c972"}
+{"p":"/home/claude/w/fmt/jpg/c3_q5_s1x2.jpg","w":38,"h":38,"n":4332,"sha":"6cb929c4cfc3d93eaa3265138f8ac54b154e430e4af231ac3a10c32bd5f0d9f7"}
+{"p":"/home/claude/w/fmt/jpg/c3_q5_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"b3618f9bf0026348217c1a2d0c2e3719c91a5cfe2d77ee36b900cc22f1643b0c"}
+{"p":"/home/claude/w/fmt/jpg/c3_q5_s2x2.jpg","w":38,"h":38,"n":4332,"sha":"f27b4c31d9c1e05d5f0c47f316c23f0460a729a67bef16878090028e78042eec"}
+{"p":"/home/claude/w/fmt/jpg/c3_q5_s4x1.jpg","w":38,"h":38,"n":4332,"sha":"00c143645c259d02beec6b69ced873afe3c4ccfd3360b4e5bf9fc2bd098aacb0"}
+{"p":"/home/claude/w/fmt/jpg/c3_q95_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"596628420e1e303c1c89274968ed510e38611bb90741f30751326253d6d8a871"}
+{"p":"/home/claude/w/fmt/jpg/c3_q95_s1x2.jpg","w":38,"h":38,"n":4332,"sha":"d54a99720c4128432d1a03e4e28462ee79f6b51a2c6028354a5a2d9aa22b983f"}
+{"p":"/home/claude/w/fmt/jpg/c3_q95_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"539d47d4d4dbf02008bcd9e9f4a7956e25d0348ff2f46211d7091547d97bb297"}
+{"p":"/home/claude/w/fmt/jpg/c3_q95_s2x2.jpg","w":38,"h":38,"n":4332,"sha":"448a100fafea60dc1bcdad8fae30dd7461ff08f3a4033bb86b638ace38b4b50a"}
+{"p":"/home/claude/w/fmt/jpg/c3_q95_s4x1.jpg","w":38,"h":38,"n":4332,"sha":"b1154da47386c68a94929143478bc4ce4212e81e7f16cf84cf450b4f449463ca"}
+{"p":"/home/claude/w/fmt/jpg/c3_rst1.jpg","w":131,"h":77,"n":30261,"sha":"c46ca3ed3d3925ca9dce31aea54d10f72ad0e13d151291a02fbe7b701075954f"}
+{"p":"/home/claude/w/fmt/jpg/c3_rst7p.jpg","w":131,"h":77,"n":30261,"sha":"c46ca3ed3d3925ca9dce31aea54d10f72ad0e13d151291a02fbe7b701075954f"}
+{"p":"/home/claude/w/fmt/jpg/c3_tall.jpg","w":9,"h":3000,"n":81000,"sha":"d3b0511e4b0cd132c85963a2e53ca3270042bce26ab2e41177adf4b042e287db"}
+{"p":"/home/claude/w/fmt/jpg/c3_ycc.jpg","w":120,"h":90,"n":32400,"sha":"36daae9cf8c2e71a93d246801bf77063bacbb49c80bb2bb5504372672e6324ff"}
+{"p":"/home/claude/w/fmt/jpg/c4_1px.jpg","w":1,"h":1,"n":3,"sha":"d4323009cfa66a7b00a333cb5cdfd60ac80e7dcb1296a1a666fbb82f83127450"}
+{"p":"/home/claude/w/fmt/jpg/c4_arith.jpg","w":64,"h":64,"n":12288,"sha":"e7318350200990f1c19d585ffb8044e4176a170d6faba7d80bd77198abc40f34"}
+{"p":"/home/claude/w/fmt/jpg/c4_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"304d6d2036cbc04c26e725ca76fac94ec0717a8177bb1c78ea0fc7ab1ae0fd84"}
+{"p":"/home/claude/w/fmt/jpg/c4_gray.jpg","w":120,"h":90,"n":10800,"sha":"3a43072272e78d830cfe1db426b6dbf90a13d6ebd7780f3431302a5065162e88"}
+{"p":"/home/claude/w/fmt/jpg/c4_grayp.jpg","w":120,"h":90,"n":10800,"sha":"3a43072272e78d830cfe1db426b6dbf90a13d6ebd7780f3431302a5065162e88"}
+{"p":"/home/claude/w/fmt/jpg/c4_noopt.jpg","w":33,"h":17,"n":1683,"sha":"9166a6f57ca3d79985d538ef58a1b1535cdc8e9d69323344dcb1abf16b1fc52f"}
+{"p":"/home/claude/w/fmt/jpg/c4_prog.jpg","w":257,"h":199,"n":153429,"sha":"1a46aac4760c60404e7c76d85ce9ce1c5238d6d0bfd7c5e0d37754908ae24d4f"}
+{"p":"/home/claude/w/fmt/jpg/c4_prog444.jpg","w":257,"h":199,"n":153429,"sha":"1a46aac4760c60404e7c76d85ce9ce1c5238d6d0bfd7c5e0d37754908ae24d4f"}
+{"p":"/home/claude/w/fmt/jpg/c4_q100_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"fe802891e04a919f5ecf949203bd0d6f8dd992b73839d111775d731385efc4a7"}
+{"p":"/home/claude/w/fmt/jpg/c4_q100_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"d069a6ee382a5b9055baf83623959c4424fb21762abb96f4faf6fa5915685123"}
+{"p":"/home/claude/w/fmt/jpg/c4_q100_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"f8fd4746ff3cfc22f294d4acbda52e5f9ac70c104a7e084544a8efadabae44dc"}
+{"p":"/home/claude/w/fmt/jpg/c4_q100_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"ddc0bc59b7d360ea1789f04d71199c1a846a6a56459f4fcc8d5952c895f43534"}
+{"p":"/home/claude/w/fmt/jpg/c4_q100_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"79e358d336e46b43642ed534c7bd93e0ee92cf7992cda4badf969b0da82a9d99"}
+{"p":"/home/claude/w/fmt/jpg/c4_q50_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"3d2cda423303faacd0fc1a9201020b8bb5c1574db56a34e4a6dc2ebeec0358b5"}
+{"p":"/home/claude/w/fmt/jpg/c4_q50_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"aa1542d476044f034a6a67fddcd5f70b87a69e869e3c90fcf5f70b5367a22a14"}
+{"p":"/home/claude/w/fmt/jpg/c4_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"d7ca10f2826cdea469ad1688556ae5e2e8cea085b5b720e14c40c1405d8031bb"}
+{"p":"/home/claude/w/fmt/jpg/c4_q50_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"c89cb870df8090cbb3dc38cf4eaff3f0c4946b011567bf2f50516ab21b5fed37"}
+{"p":"/home/claude/w/fmt/jpg/c4_q50_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"c9f963fe3ba22dd9f6b15dcbecb690105b0dc8020f7b771e8ef2168628ead10c"}
+{"p":"/home/claude/w/fmt/jpg/c4_q5_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"8a23edd807eae4c1d2bbf587b6fa90f76acf9451c49e3b0d9985c484e99de973"}
+{"p":"/home/claude/w/fmt/jpg/c4_q5_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"c53dc659d6170cd293519b36cac812e07ec94bce34de2fa067f6163aa12c7f11"}
+{"p":"/home/claude/w/fmt/jpg/c4_q5_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"81010c2294f1f876a9c19af42dc63fad68d32a1072fd2d8c1992ffb01fd15ef5"}
+{"p":"/home/claude/w/fmt/jpg/c4_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"66c42df280c513268b2226d5e5d8cf04e432a781d5ff6afe2164d62a2cd5a4c3"}
+{"p":"/home/claude/w/fmt/jpg/c4_q5_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"79544576429a9af799f9f54d8c74c6c2a61ce3f52fa4d0d7718ba29929cf198b"}
+{"p":"/home/claude/w/fmt/jpg/c4_q95_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"d23c9c08723694b1afc6afb97397ff8b22ac0e1ae3579d6d7d1da02a4f6d3e81"}
+{"p":"/home/claude/w/fmt/jpg/c4_q95_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"e65992953b7c3a142f91f450911fb3a1a0acf5720f435a6d14fa5432b0cb3e38"}
+{"p":"/home/claude/w/fmt/jpg/c4_q95_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"957e3c9e44d167a8b88670bc1e21583b6b5c90a3d777ed09c4a09b41eee0a505"}
+{"p":"/home/claude/w/fmt/jpg/c4_q95_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"b6675bce7a7cc292572f3cd85af6fe9ab445b057ade919e4ee424716de2514ae"}
+{"p":"/home/claude/w/fmt/jpg/c4_q95_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"8136f04e99f63520c0a033dc30021228da55a21db95dc03be1fb192e16f9b086"}
+{"p":"/home/claude/w/fmt/jpg/c4_rst1.jpg","w":131,"h":77,"n":30261,"sha":"55710441a03c22e16af7d936c54f9685375bc0b5906da2bc10fa5af5850991ae"}
+{"p":"/home/claude/w/fmt/jpg/c4_rst7p.jpg","w":131,"h":77,"n":30261,"sha":"55710441a03c22e16af7d936c54f9685375bc0b5906da2bc10fa5af5850991ae"}
+{"p":"/home/claude/w/fmt/jpg/c4_tall.jpg","w":9,"h":3000,"n":81000,"sha":"c6e9f67d5e25c18b228ca58b87b2cc4b37559f651427076553f12b0505b3e7c6"}
+{"p":"/home/claude/w/fmt/jpg/c4_ycc.jpg","w":120,"h":90,"n":32400,"sha":"ee51c42acc542c97c9913baf10c9aad5215f5f0b43a8a19b912bab74c727fc03"}
+{"p":"/home/claude/w/fmt/jpg/c5_1px.jpg","w":1,"h":1,"n":1,"sha":"fb95aa98d6e6c5827a57ec17b978d647fcc01d98c357b7e64989af57339e9ac3"}
+{"p":"/home/claude/w/fmt/jpg/c5_arith.jpg","w":64,"h":64,"n":4096,"sha":"f3554de473b80be9b280f4ab70d0ad10c705bd226df3df791d6bf697a2e9e388"}
+{"p":"/home/claude/w/fmt/jpg/c5_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"b61c9a0f7e335bee2614b4dc808fbe9de74a4693919f0aa6356a5a13c5964285"}
+{"p":"/home/claude/w/fmt/jpg/c5_gray.jpg","w":120,"h":90,"n":10800,"sha":"ba2cf141862123c4356e5fa4700be3b11714060976c04b002dec2f398126eccd"}
+{"p":"/home/claude/w/fmt/jpg/c5_grayp.jpg","w":120,"h":90,"n":10800,"sha":"ba2cf141862123c4356e5fa4700be3b11714060976c04b002dec2f398126eccd"}
+{"p":"/home/claude/w/fmt/jpg/c5_noopt.jpg","w":33,"h":17,"n":561,"sha":"19623dd9ab1b83b793876551c189ccfa104b62f316a3d13d01b4f37b379eb5bb"}
+{"p":"/home/claude/w/fmt/jpg/c5_prog.jpg","w":257,"h":199,"n":51143,"sha":"caf828fd418dbdb1ee9367053c5c325b74b97af6eb795a2fd987403d01b42cd6"}
+{"p":"/home/claude/w/fmt/jpg/c5_prog444.jpg","w":257,"h":199,"n":51143,"sha":"caf828fd418dbdb1ee9367053c5c325b74b97af6eb795a2fd987403d01b42cd6"}
+{"p":"/home/claude/w/fmt/jpg/c5_q100_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"d2c59a6cb4b56514b27fed3d9b7c912865cc82348411259ee21747c1e5ffbefb"}
+{"p":"/home/claude/w/fmt/jpg/c5_q100_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"d2c59a6cb4b56514b27fed3d9b7c912865cc82348411259ee21747c1e5ffbefb"}
+{"p":"/home/claude/w/fmt/jpg/c5_q100_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"d2c59a6cb4b56514b27fed3d9b7c912865cc82348411259ee21747c1e5ffbefb"}
+{"p":"/home/claude/w/fmt/jpg/c5_q100_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"d2c59a6cb4b56514b27fed3d9b7c912865cc82348411259ee21747c1e5ffbefb"}
+{"p":"/home/claude/w/fmt/jpg/c5_q100_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"d2c59a6cb4b56514b27fed3d9b7c912865cc82348411259ee21747c1e5ffbefb"}
+{"p":"/home/claude/w/fmt/jpg/c5_q50_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"c5084421016a026565915eaf5264ae5a066cd65e4557183976825167556686a2"}
+{"p":"/home/claude/w/fmt/jpg/c5_q50_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"c5084421016a026565915eaf5264ae5a066cd65e4557183976825167556686a2"}
+{"p":"/home/claude/w/fmt/jpg/c5_q50_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"c5084421016a026565915eaf5264ae5a066cd65e4557183976825167556686a2"}
+{"p":"/home/claude/w/fmt/jpg/c5_q50_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"c5084421016a026565915eaf5264ae5a066cd65e4557183976825167556686a2"}
+{"p":"/home/claude/w/fmt/jpg/c5_q50_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"c5084421016a026565915eaf5264ae5a066cd65e4557183976825167556686a2"}
+{"p":"/home/claude/w/fmt/jpg/c5_q5_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"bd2786e8a1a2340a690407ea028dc4f2f288a94cd4648f04ae70c1ae109b374e"}
+{"p":"/home/claude/w/fmt/jpg/c5_q5_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"bd2786e8a1a2340a690407ea028dc4f2f288a94cd4648f04ae70c1ae109b374e"}
+{"p":"/home/claude/w/fmt/jpg/c5_q5_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"bd2786e8a1a2340a690407ea028dc4f2f288a94cd4648f04ae70c1ae109b374e"}
+{"p":"/home/claude/w/fmt/jpg/c5_q5_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"bd2786e8a1a2340a690407ea028dc4f2f288a94cd4648f04ae70c1ae109b374e"}
+{"p":"/home/claude/w/fmt/jpg/c5_q5_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"bd2786e8a1a2340a690407ea028dc4f2f288a94cd4648f04ae70c1ae109b374e"}
+{"p":"/home/claude/w/fmt/jpg/c5_q95_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"b111951b3bcfef8a8381d6a04b3f33abe5b3a712319318b55537ed8d54c16c2a"}
+{"p":"/home/claude/w/fmt/jpg/c5_q95_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"b111951b3bcfef8a8381d6a04b3f33abe5b3a712319318b55537ed8d54c16c2a"}
+{"p":"/home/claude/w/fmt/jpg/c5_q95_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"b111951b3bcfef8a8381d6a04b3f33abe5b3a712319318b55537ed8d54c16c2a"}
+{"p":"/home/claude/w/fmt/jpg/c5_q95_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"b111951b3bcfef8a8381d6a04b3f33abe5b3a712319318b55537ed8d54c16c2a"}
+{"p":"/home/claude/w/fmt/jpg/c5_q95_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"b111951b3bcfef8a8381d6a04b3f33abe5b3a712319318b55537ed8d54c16c2a"}
+{"p":"/home/claude/w/fmt/jpg/c5_rst1.jpg","w":131,"h":77,"n":10087,"sha":"3468a439502664597b6a73733d0b300b3d882898243ebeefcbcbde50374fb6b7"}
+{"p":"/home/claude/w/fmt/jpg/c5_rst7p.jpg","w":131,"h":77,"n":10087,"sha":"3468a439502664597b6a73733d0b300b3d882898243ebeefcbcbde50374fb6b7"}
+{"p":"/home/claude/w/fmt/jpg/c5_tall.jpg","w":9,"h":3000,"n":27000,"sha":"c9971bf0ea2ffab28bb76b2939849216a303de8e33fb66d7694eae6aff78cce6"}
+{"p":"/home/claude/w/fmt/jpg/c5_ycc.jpg","w":120,"h":90,"n":32400,"sha":"7074d0e140c731546551b5f82485144e8ba0428321671b5f52965e55df7bdb8d"}
+{"p":"/home/claude/w/fmt/jpg/c6_1px.jpg","w":1,"h":1,"n":1,"sha":"50e721e49c013f00c62cf59f2163542a9d8df02464efeb615d31051b0fddc326"}
+{"p":"/home/claude/w/fmt/jpg/c6_arith.jpg","w":64,"h":64,"n":4096,"sha":"1f1cf1d927c0e1af4cc6ee8592d5ad3626f7efad427b6f324cfe7f494740ec19"}
+{"p":"/home/claude/w/fmt/jpg/c6_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"f39052e695b9206dfe13431c946d85d332b559354260f0ffd712a3e8f8519e84"}
+{"p":"/home/claude/w/fmt/jpg/c6_gray.jpg","w":120,"h":90,"n":10800,"sha":"b717106a76a3cd6235129c6727bed0b61a8370085f71678df576a9fcc25cb2c6"}
+{"p":"/home/claude/w/fmt/jpg/c6_grayp.jpg","w":120,"h":90,"n":10800,"sha":"b717106a76a3cd6235129c6727bed0b61a8370085f71678df576a9fcc25cb2c6"}
+{"p":"/home/claude/w/fmt/jpg/c6_noopt.jpg","w":33,"h":17,"n":561,"sha":"321ec746a0ba1c4b8684d140f0503f55b73e99e59555b12c721559343cc1d6c5"}
+{"p":"/home/claude/w/fmt/jpg/c6_prog.jpg","w":257,"h":199,"n":51143,"sha":"3ac0cdaa7b4299b9b3d9bb79f1c2225b97a252a06caf7472439c7a51ac5e2c68"}
+{"p":"/home/claude/w/fmt/jpg/c6_prog444.jpg","w":257,"h":199,"n":51143,"sha":"3ac0cdaa7b4299b9b3d9bb79f1c2225b97a252a06caf7472439c7a51ac5e2c68"}
+{"p":"/home/claude/w/fmt/jpg/c6_q100_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/c6_q100_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/c6_q100_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/c6_q100_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/c6_q100_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/c6_q50_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/c6_q50_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/c6_q50_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/c6_q50_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/c6_q50_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/c6_q5_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/c6_q5_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/c6_q5_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/c6_q5_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/c6_q5_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/c6_q95_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/c6_q95_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/c6_q95_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/c6_q95_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/c6_q95_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/c6_rst1.jpg","w":131,"h":77,"n":10087,"sha":"7dbeff2cb077d6790af55b57200ae7a8c07e9002ce64097f43e8ab44547b6020"}
+{"p":"/home/claude/w/fmt/jpg/c6_rst7p.jpg","w":131,"h":77,"n":10087,"sha":"7dbeff2cb077d6790af55b57200ae7a8c07e9002ce64097f43e8ab44547b6020"}
+{"p":"/home/claude/w/fmt/jpg/c6_tall.jpg","w":9,"h":3000,"n":27000,"sha":"faebc998991ae6d5845e0e4296b6b27b558ba50a63eb2e3fdc38a0a9e2152be6"}
+{"p":"/home/claude/w/fmt/jpg/c6_ycc.jpg","w":120,"h":90,"n":32400,"sha":"8dabd16376109fb6776a24a7a98a718cffa7ff816b883724a9a67ca034defdb8"}
+{"p":"/home/claude/w/fmt/jpg/p0_444.jpg","w":32,"h":32,"n":3072,"sha":"1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3"}
+{"p":"/home/claude/w/fmt/jpg/p0_L.jpg","w":32,"h":32,"n":1024,"sha":"5f4ecdb7b71c3e403983fe405cddcdc2f2576b655fdb3e80d94a6f7c32e58bc2"}
+{"p":"/home/claude/w/fmt/jpg/p0_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"}
+{"p":"/home/claude/w/fmt/jpg/p0_prog_opt.jpg","w":32,"h":32,"n":3072,"sha":"1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3"}
+{"p":"/home/claude/w/fmt/jpg/p0_qt16.jpg","w":32,"h":32,"n":3072,"sha":"1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3"}
+{"p":"/home/claude/w/fmt/jpg/p1_444.jpg","w":32,"h":32,"n":3072,"sha":"b2e2887ed2499aacefd31ba2035e06443ddd73cd72f5ed375e85d8b3e7a0b09f"}
+{"p":"/home/claude/w/fmt/jpg/p1_L.jpg","w":32,"h":32,"n":1024,"sha":"b1a6290e908c4c623ba3fcc015a4c0b7df2801a5f42668a944f5459105e21821"}
+{"p":"/home/claude/w/fmt/jpg/p1_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"17547f6961a55daecc76b9329228a2a8bc0eec31854daca0cbd79cb9cc78729c"}
+{"p":"/home/claude/w/fmt/jpg/p1_prog_opt.jpg","w":32,"h":32,"n":3072,"sha":"6b8d0778375329c1229007f7df3762de71c39341ce29335d37d71afad2a8b987"}
+{"p":"/home/claude/w/fmt/jpg/p1_qt16.jpg","w":32,"h":32,"n":3072,"sha":"e235227d07fb8fa39eefa67f14ceb942b4f2560bf203f246c1aa8ef4815e25a4"}
+{"p":"/home/claude/w/fmt/jpg/p2_444.jpg","w":13,"h":7,"n":273,"sha":"1dfdbf5330cc39e80347da391e681851e19744fccdcf9ba0d8cab17e64eb4e41"}
+{"p":"/home/claude/w/fmt/jpg/p2_L.jpg","w":13,"h":7,"n":91,"sha":"67ec9bbb5a55dea5ddbc3bd0b51079fcbe27819fa4edea158857a2474ac17112"}
+{"p":"/home/claude/w/fmt/jpg/p2_cmyk_pil.jpg","w":13,"h":7,"n":364,"sha":"0dec99d13cf387bb5e28483a38283b9036fa0c3b37d6b3af0ec30381d98e146c"}
+{"p":"/home/claude/w/fmt/jpg/p2_prog_opt.jpg","w":13,"h":7,"n":273,"sha":"b9aa436173a45f5fb673872e0988220647f1f8df449415266948758052ab87ea"}
+{"p":"/home/claude/w/fmt/jpg/p2_qt16.jpg","w":13,"h":7,"n":273,"sha":"313fd56e2e22e306418bcdbf60adb892ce8d1e6c365d7e87b6fc4f0a0928989f"}
+{"p":"/home/claude/w/fmt/jpg/p3_444.jpg","w":32,"h":32,"n":3072,"sha":"b39869f02fff721bbafe7460c475da299e7e408f7487e7812a3f32f2e65d0e6e"}
+{"p":"/home/claude/w/fmt/jpg/p3_L.jpg","w":32,"h":32,"n":1024,"sha":"8ce54ef124cc32466ceb3a2eb6949daf5030a907bcc4900e8c77ec7e9505cc3d"}
+{"p":"/home/claude/w/fmt/jpg/p3_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"b56ee11281848e5fe7bca78210fa5705a16cc09f3347d2e7d434862bb504f132"}
+{"p":"/home/claude/w/fmt/jpg/p3_prog_opt.jpg","w":32,"h":32,"n":3072,"sha":"ba2f780be68a5c2d1a9dc43e0ef5726ee7240c4aa7cecf893d34096a403eeb26"}
+{"p":"/home/claude/w/fmt/jpg/p3_qt16.jpg","w":32,"h":32,"n":3072,"sha":"b6d6be6978779969cfde778c96b4b844c60007d304098536fd4acd66456c40fc"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_1px.jpg","w":1,"h":1,"n":3,"sha":"f6991f29c89e39d35e312445c9fecec0e807225b95e501acc9d1c7f09408fc62"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_gray.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_prog.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q100_s4x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q95_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_q95_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"e56a19a3b7dafbe982ace0a224497db1df74e05a7a683361d55503cfeb187049"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c2_tall.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_arith.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_grayp.jpg","w":120,"h":90,"n":10800,"sha":"84e75066bd638cec125871583376c5f1206bce6260ef01f13ff2a5994a2589ba"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_prog444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q100_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"d9e3187999a302535424c739316e8713403316638da07bf090ab1ab216dea870"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q50_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"80e20327e3a22cb2bc298d55e2291c37c930c3184050b65d4e9b1722a84616d2"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q50_s2x2.jpg","w":38,"h":38,"n":4332,"sha":"cfa645aded218dc4f6bd54d127c7d70b28e37e3c7524e0929c28158fafeedc5e"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: DQT - invalid table spec"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_q95_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"e6bde26977217c0c19dbe5385715cc32af06c8bc50bf8d844b7c96e10ae40c03"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_rst1.jpg","w":131,"h":77,"n":30261,"sha":"806cb7c0754a959240ff5c3fa2181eb4c047b93478341151bd7f3d20a46b404b"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c3_ycc.jpg","w":120,"h":90,"n":32400,"sha":"36daae9cf8c2e71a93d246801bf77063bacbb49c80bb2bb5504372672e6324ff"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"05505b914a4b0dab76a22f58be2f9a403461482fbf36d6ea00c2adc7618608bd"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_noopt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q100_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"c232e170ebd00d24c4c137a49cc66f557e1c98b4587d26cff39d3c1de10106dd"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: missing required Quantization Table."}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q50_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q95_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"2964730ea79b192eec1374a5b1f2aba154fe26df01f99a4fd3902e9185a8333f"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_q95_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c4_rst7p.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_1px.jpg","w":1,"h":1,"n":1,"sha":"fb95aa98d6e6c5827a57ec17b978d647fcc01d98c357b7e64989af57339e9ac3"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_gray.jpg","w":120,"h":90,"n":10800,"sha":"952ef549eaf1b5020b3b85576cb5ea8291e960a4cca5e4366e239476608b3531"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_prog.jpg","w":257,"h":199,"n":51143,"sha":"caf828fd418dbdb1ee9367053c5c325b74b97af6eb795a2fd987403d01b42cd6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: unexpected marker fff2"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q5_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"152aa3f0bb6871c565626a4853d238675453d593a6adc27eb614ccd7f24b27b0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_q95_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c5_tall.jpg","w":9,"h":3000,"n":27000,"sha":"c9971bf0ea2ffab28bb76b2939849216a303de8e33fb66d7694eae6aff78cce6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_arith.jpg","w":64,"h":64,"n":4096,"sha":"62759fb1fbab9aefe3e797cc30b31dea1cb3544b1a9d6a9f839502e6c5bf7a60"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_grayp.jpg","w":120,"h":90,"n":10800,"sha":"25cefcb65c9b6e8396451782a4252db49104c07fdd3301c97b903cf137c506d8"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_prog444.jpg","err":true,"m":"JPEG error: unexpected marker ffda"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q100_s2x1.jpg","err":true,"m":"Cannot set properties of undefined (setting 'D')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q50_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"84b194d09fc38a92d8e29a19e66c11534929041284ccec76e7c88a069587ecc2"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q50_s2x2.jpg","err":true,"m":"Cannot read properties of undefined (reading '1')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: DQT - invalid table spec"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_rst1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_c6_ycc.jpg","w":120,"h":90,"n":32400,"sha":"8dabd16376109fb6776a24a7a98a718cffa7ff816b883724a9a67ca034defdb8"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p0_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p1_444.jpg","w":32,"h":32,"n":3072,"sha":"e196aa59e40ef3a539d22f3afe8758114c1fa368f84e76230e4c54ba185fb985"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p1_prog_opt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p2_L.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p2_qt16.jpg","w":13,"h":7,"n":273,"sha":"313fd56e2e22e306418bcdbf60adb892ce8d1e6c365d7e87b6fc4f0a0928989f"}
+{"p":"/home/claude/w/fmt/jpg/z_fl0_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_1px.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_gray.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_prog.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q100_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"20d833d56df354894bfa4747c70863e19ff9746e16e71f87e9f4c25fd5b71864"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q100_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q5_s1x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q95_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c2_tall.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_arith.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_grayp.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_prog444.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q100_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"34abc96bbd537ce2a9d5353f9cd1dddeb79272de463867768fa2a78d633536b5"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q50_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"9a32fdf02d370968df7341a24b40fc6ace47e10e730d08b010042072379eadca"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q50_s2x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q5_s4x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_rst1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c3_ycc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"76dd1ccde075c2c932098ae9bda9886ef02f0bd37130a8af6a1f20ed8a129030"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_noopt.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q100_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"8ed9a2c2eda3dd758ca004f46379ed9cfdb4c1a4ff4ce7e122369476a65089e7"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q100_s2x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q50_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q50_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_q95_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c4_rst7p.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_1px.jpg","w":1,"h":1,"n":1,"sha":"fb95aa98d6e6c5827a57ec17b978d647fcc01d98c357b7e64989af57339e9ac3"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_gray.jpg","w":120,"h":90,"n":10800,"sha":"40bdec8ca929c4af1de1be370d1a82a1ee940f0e0687daaee65da94db892d99e"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_prog.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q50_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"42036a06a1bb7da80a0c80d49503d92637a2b649ad8b561505fade10f0d29544"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q5_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"9f755ae3fde43e9c37726fcb0d1cb58b157bf008b3b2b2f5778bffce8cf2ab0d"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q95_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"4580dccb8cc7842bc48f2e4fceb3b79909e0ab2bdbf32889582547369b3ed216"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c5_tall.jpg","w":9,"h":3000,"n":27000,"sha":"0ef601616a6af1755ce83c31206f401a8f047dd5844aa6eac81399d79a17432c"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_arith.jpg","w":64,"h":64,"n":4096,"sha":"baf59d919b49654ce84422d4effe5dc14ec11429d37d84d8d58c501c87a6e452"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_grayp.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_prog444.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q100_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q50_s1x1.jpg","err":true,"m":"Cannot set properties of undefined (setting 'D')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q50_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_q95_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_rst1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_c6_ycc.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p0_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p1_444.jpg","w":32,"h":32,"n":3072,"sha":"b2e2887ed2499aacefd31ba2035e06443ddd73cd72f5ed375e85d8b3e7a0b09f"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p1_prog_opt.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p2_L.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p2_qt16.jpg","w":13,"h":7,"n":273,"sha":"313fd56e2e22e306418bcdbf60adb892ce8d1e6c365d7e87b6fc4f0a0928989f"}
+{"p":"/home/claude/w/fmt/jpg/z_fl1_p3_cmyk_pil.jpg","w":32,"h":32,"n":4096,"sha":"b56ee11281848e5fe7bca78210fa5705a16cc09f3347d2e7d434862bb504f132"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_1px.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_gray.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_prog.jpg","w":257,"h":199,"n":153429,"sha":"b867fb7ab3b5db00ab214489f92ca52e3db952a89cd683ee7ffc15cf15c80615"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q100_s1x2.jpg","err":true,"m":"Cannot set properties of undefined (setting 'D')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q100_s4x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q5_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"1467f3495668b1e3d0357dd9fd3e1d82e0118edf41314858a95c3c017e154500"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q95_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_q95_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c2_tall.jpg","w":9,"h":3000,"n":81000,"sha":"e7a7c1540df2dee88cad1322c5eff34bf064a9ccd3695f7f1bbe82213644e3a9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_arith.jpg","w":64,"h":64,"n":12288,"sha":"39d1ba1018e9a9c5d85808aaaaa8d63a3bc48cada9fa1ae6d794db2879d1e3ff"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_grayp.jpg","err":true,"m":"JPEG error: unexpected marker ff1f"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_prog444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q100_s2x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q50_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"9a8d1bfc64ee4570ed3ff6d1e99896de8242bfe4da15b5e6e4e6b9a4b659cf0a"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q5_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_rst1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c3_ycc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_cmyk.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_noopt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q50_s1x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q5_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"81010c2294f1f876a9c19af42dc63fad68d32a1072fd2d8c1992ffb01fd15ef5"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q95_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"1262b8e461ee8b13e3876f000b5c9e631521b4e4f32715fab6a7690065fcec3b"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_q95_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"4be642be087fa2725d37d4c4a846e14fc0e5231ecb8617d14555465fc82f64d6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c4_rst7p.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_1px.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_gray.jpg","w":120,"h":90,"n":10800,"sha":"8b9f3cfd77fa013764f71df13f95da6f5e489949568e04ff0b1a2c0ec9b79b42"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_prog.jpg","w":257,"h":199,"n":51143,"sha":"c4d8def724aa39dcde412526204fcfd4b48b87de0f89fc4be84d2bcd3c4dc5d9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q100_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"98ea2aa47f02cfae07c60f6cc941e3f287e9a5a0e9450ceed08939291c3a3371"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q50_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q5_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"43244fe4cdd5dae0f7acbc751cc9b2ec304fcd31b31131f4b189b59d64537218"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q5_s2x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q95_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"bdb87e1a965d692df21b7fdd6821ee12f6b9ec0682d9a2bdbd87ed0666b06ef6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c5_tall.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_arith.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_grayp.jpg","err":true,"m":"JPEG error: unexpected marker ffda"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_prog444.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q100_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"c263f47ced16e00f8529c99b6e69904aef8eec72754b05ee89ec87d79bffd854"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q50_s1x1.jpg","w":32,"h":32,"n":1024,"sha":"f67e630b204ce5a251d26234831e653d5fb10b8430e50b7e4674cbfaf6992f79"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q50_s2x2.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: DQT - invalid table spec"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_q95_s2x1.jpg","w":32,"h":32,"n":1024,"sha":"5197a2b7dd7d58551cc3df19d526160097206b718cb02ef70e4a3d35c2f1650e"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_rst1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_c6_ycc.jpg","w":120,"h":90,"n":32400,"sha":"8dabd16376109fb6776a24a7a98a718cffa7ff816b883724a9a67ca034defdb8"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p0_cmyk_pil.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p1_444.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p1_prog_opt.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p2_L.jpg","w":13,"h":7,"n":91,"sha":"67ec9bbb5a55dea5ddbc3bd0b51079fcbe27819fa4edea158857a2474ac17112"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p2_qt16.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl2_p3_cmyk_pil.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_1px.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_gray.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_prog.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q100_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"79a0bf85741fbe369000c3a46757e5d86c644ab4bc4d25f78ac3fd885b2e0e40"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q50_s2x1.jpg","w":32,"h":32,"n":3072,"sha":"6c2e497d2945479c71684a360044d99c337068c59626faac776e89d25bca6930"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q5_s1x1.jpg","w":32,"h":32,"n":3072,"sha":"1467f3495668b1e3d0357dd9fd3e1d82e0118edf41314858a95c3c017e154500"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q5_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"06214a8f2794d23750cdc70b4ec875c7db493b7c75e93a00ad8ac3e54f539d7a"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q95_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"71a5f534305d55861603f342614bd206d7951017ebb81c840c3f0f3987fc4511"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_q95_s4x1.jpg","w":32,"h":32,"n":3072,"sha":"8cad522dd9421372e7287700109dbd162fadf643f4b10fdb1381e310950631e3"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c2_tall.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_arith.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_grayp.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_prog444.jpg","w":257,"h":199,"n":153429,"sha":"87d11339b1ebe91b632356aa27a28604413984ac65c7c9b09f2443713a5f429b"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q50_s1x1.jpg","w":38,"h":38,"n":4332,"sha":"d1881595a42cabe3ef03df38846781d195568a8eba4f9d116293e32ba23adf7e"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q5_s1x2.jpg","w":38,"h":38,"n":4332,"sha":"6cb929c4cfc3d93eaa3265138f8ac54b154e430e4af231ac3a10c32bd5f0d9f7"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_q95_s2x1.jpg","w":38,"h":38,"n":4332,"sha":"9b33450eec8b48cbd82c7395c4a6219767e51b36cf565ea585a24d4ca630bd5c"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_rst1.jpg","w":131,"h":77,"n":30261,"sha":"db57483a5d12da49389bfc7ec0b1486cfbd20eec9d817a65854f63432d31949b"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c3_ycc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_cmyk.jpg","w":120,"h":90,"n":43200,"sha":"2da9b28f7d86cf61f8e87cf71301422c2548763c085a50f4b7ff34b098b5c1d5"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_noopt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: DQT - invalid table spec"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q100_s2x2.jpg","w":32,"h":32,"n":3072,"sha":"c3262b280ae26e465044cee36303d1998515caf0790ff130a40511bd243b000b"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q50_s1x2.jpg","w":32,"h":32,"n":3072,"sha":"b0b91bfef040962d2bd60af77e5dffb9f08c9d99afa9b6e6056040868d0d2014"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q50_s4x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q5_s2x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_q95_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c4_rst7p.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_1px.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_gray.jpg","w":120,"h":90,"n":10800,"sha":"48e3523ab1909a7b4d3e6d215f9b99872ea9aacd0568c550e94f075448adbee0"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_prog.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q100_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"abf7077837ad966b03e06d34aec1456d08e0019d7e7c2e4d3c12bd9214ed5102"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q100_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"c7922d3ff7254480f392393ef84788abb92d3995ffe09479d8509fe7e6245bf3"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q5_s1x1.jpg","err":true,"m":"Cannot set properties of undefined (setting 'D')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q5_s2x2.jpg","w":32,"h":32,"n":1024,"sha":"56103fb5579a1e859ff3be41d14eb53fb377ca1694c2f03f535556acc362caf6"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_q95_s4x1.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c5_tall.jpg","w":9,"h":3000,"n":27000,"sha":"bb56d3cd84c0155bdeb8c0957e30f9aea598d6964e294edc658437c5d848b523"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_arith.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_grayp.jpg","err":true,"m":"JPEG error: unexpected marker ffc4"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_prog444.jpg","err":true,"m":"JPEG error: unexpected marker ffda"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q100_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q50_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q50_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q5_s1x2.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q5_s4x1.jpg","w":32,"h":32,"n":1024,"sha":"0b01351ec7557b5646eae7fbe21f2fa87a4da64bd82bd30b9e345e9bccd8b2a8"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_q95_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_rst1.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_c6_ycc.jpg","w":120,"h":90,"n":32400,"sha":"2927256b8c175a1cfbcb3924ba0547530c12558d551d11aeef8f6b11a8933cab"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p0_cmyk_pil.jpg","err":true,"m":"Cannot read properties of undefined (reading 'index')"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p1_444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p1_prog_opt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p2_L.jpg","w":13,"h":7,"n":91,"sha":"dca2630ab5db9e479b27aaba7859e91d1b31421649cc72b586ebae36dc387c40"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p2_qt16.jpg","err":true,"m":"JPEG error: unexpected marker ffd9"}
+{"p":"/home/claude/w/fmt/jpg/z_fl3_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: invalid huffman sequence"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_1px.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_gray.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_prog.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q100_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q100_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q50_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q5_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q5_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q95_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_q95_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c2_tall.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_arith.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_grayp.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_prog444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q100_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q50_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q50_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q5_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q5_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_q95_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_rst1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c3_ycc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_cmyk.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_noopt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q100_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q100_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q50_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q50_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q5_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q95_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_q95_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c4_rst7p.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_1px.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_gray.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_prog.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q100_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q100_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q50_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q5_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q5_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q95_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_q95_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c5_tall.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_arith.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_grayp.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_prog444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q100_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q50_s1x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q50_s2x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q5_s1x2.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q5_s4x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_q95_s2x1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_rst1.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_c6_ycc.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p0_cmyk_pil.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p1_444.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p1_prog_opt.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p2_L.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p2_qt16.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_junk_p3_cmyk_pil.jpg","err":true,"m":"_util is not defined"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c2_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c3_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_cmyk.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_noopt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_q95_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c4_rst7p.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c5_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_c6_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p0_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p1_444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p1_prog_opt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p2_L.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p2_qt16.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_noeoi_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1001_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1001_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr102_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr109_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1101_c5_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1118_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1122_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1124_c3_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1124_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr112_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr113_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr113_c6_q50_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr113_c6_q50_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1140_p1_444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1142_p1_444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1159_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1161_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1198_c3_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1205_c3_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr122_c2_q100_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr122_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1231_c5_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1255_c6_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1257_c6_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr125_c2_q95_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1261_c6_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1263_c6_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1306_c2_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr13566_c3_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr13568_c3_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr136_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr136_c5_q5_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1378_c4_noopt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1394_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1396_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1407_c3_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr140_c6_arith.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr142_c2_1px.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr144_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr145_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1503_c5_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr151_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1522_c4_rst7p.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr157_c5_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr158_c2_q5_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr159_c5_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr159_c6_q100_s2x1.jpg","err":true,"m":"Cannot set properties of undefined (setting 'D')"}
+{"p":"/home/claude/w/fmt/jpg/z_tr161_c2_tall.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr164_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1670_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1671_c6_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1672_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr167_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1724_c6_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1726_c6_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1765_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr1767_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr177_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr177_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr179_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr179_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr180_c2_q50_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr192_p2_L.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr194_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr195_p1_prog_opt.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr198_p0_cmyk_pil.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr204_c2_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr205_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr205_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr205_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr213_p2_qt16.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2181_c4_cmyk.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr218_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2199_c5_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2201_c5_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2234_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2236_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr223_c6_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr223_c6_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2248_c3_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr224_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr225_c6_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr225_c6_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr227_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2396_c3_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2407_c3_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2409_c3_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr243_c4_q95_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr244_c2_q100_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2459_c5_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr245_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2461_c5_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr246_c3_q50_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr250_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr250_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr251_c2_q95_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2613_c2_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr270_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr270_c5_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr272_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr272_c5_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2753_c4_noopt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2755_c4_noopt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2811_c3_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr2813_c3_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr281_c6_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr281_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr282_c2_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr284_c2_1px.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr285_p1_444.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr288_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr290_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr291_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr3006_c5_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr300_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr302_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr3045_c4_rst7p.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr313_c2_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr314_c6_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr315_c2_q5_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr316_c6_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr316_c6_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr318_c6_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr323_c2_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr325_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr327_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr3339_c6_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr3341_c6_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr334_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr3392_c3_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr349_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr358_c2_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr360_c2_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr382_p2_L.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr384_p2_L.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr388_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr390_p1_prog_opt.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr393_p0_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr395_p0_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr407_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr408_c2_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr409_c4_q5_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr40_c5_1px.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr411_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr411_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr418_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr427_p2_qt16.jpg","err":true,"m":"JPEG error: unknown marker ff00"}
+{"p":"/home/claude/w/fmt/jpg/z_tr431_c6_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr434_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr4362_c4_cmyk.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr436_c2_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr442_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr445_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr447_c3_q5_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr4494_c3_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr4496_c3_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr451_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr453_c3_q5_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr45_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr45_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr4790_c3_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr4792_c3_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr485_c2_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr487_c2_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr487_c4_q95_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr487_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr489_c5_q50_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr492_c3_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr499_c2_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr501_c2_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr501_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr501_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr5224_c2_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr5226_c2_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr550_c5_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr559_c3_q100_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr560_c6_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr562_c6_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr562_p3_cmyk_pil.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr56_c6_q50_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr56_c6_q50_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr571_p1_444.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr573_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr575_c2_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr579_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr581_c4_q100_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr581_c4_q50_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr6009_c5_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr6011_c5_prog.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr602_c3_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr6087_c4_rst7p.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr6089_c4_rst7p.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr615_c5_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr629_c6_rst1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr632_c6_grayp.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr643_c2_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr645_c2_tall.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr665_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr667_c4_q50_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr6784_c3_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr689_c4_noopt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr68_c5_q5_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr68_c5_q5_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr698_c4_q95_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr703_c3_arith.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr71_c2_1px.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr75_c6_q95_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr773_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr775_c3_q50_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr778_p1_prog_opt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr780_p1_prog_opt.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr79_c2_q5_s2x2.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr79_c6_q100_s2x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr80_c5_1px.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr814_c2_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr816_c2_gray.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr819_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr819_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr821_c5_q95_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr821_c5_q95_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr82_c2_q5_s1x1.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr835_c6_prog444.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr836_c3_q95_s2x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr851_p2_qt16.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr853_p2_qt16.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr863_c6_ycc.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr8721_c4_cmyk.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr8723_c4_cmyk.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr884_c4_q100_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr90_c2_q50_s2x1.jpg","err":true,"m":"JPEG error: unknown marker ff00"}
+{"p":"/home/claude/w/fmt/jpg/z_tr90_c6_q5_s1x2.jpg","err":true,"m":"JPEG error: unknown marker ff00"}
+{"p":"/home/claude/w/fmt/jpg/z_tr90_c6_q5_s4x1.jpg","err":true,"m":"JPEG error: unknown marker ff00"}
+{"p":"/home/claude/w/fmt/jpg/z_tr96_p2_L.jpg","err":true,"m":"JPEG error: unknown marker 0"}
+{"p":"/home/claude/w/fmt/jpg/z_tr972_c4_q95_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr974_c4_q95_s2x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr982_c3_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr984_c3_q50_s1x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr999_c5_q100_s1x2.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr999_c5_q100_s4x1.jpg","err":true,"m":"JPEG error: marker was not found"}
+{"p":"/home/claude/w/fmt/jpg/z_tr99_p0_cmyk_pil.jpg","err":true,"m":"JPEG error: unknown marker 0"}
