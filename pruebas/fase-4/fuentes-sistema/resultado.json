@@ -1,0 +1,703 @@
+{
+ "casos": 36,
+ "familia": 32,
+ "exacta": 32,
+ "pct_exacta": 88.89,
+ "identica": 36,
+ "pct_identica": 100.0,
+ "filas": [
+  {
+   "id": "sys_000",
+   "verdad": [
+    "Caladea",
+    400,
+    false
+   ],
+   "app": [
+    "Caladea",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_001",
+   "verdad": [
+    "Caladea",
+    400,
+    true
+   ],
+   "app": [
+    "Caladea",
+    400,
+    true
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_002",
+   "verdad": [
+    "Carlito",
+    400,
+    false
+   ],
+   "app": [
+    "Carlito",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_003",
+   "verdad": [
+    "Carlito",
+    400,
+    true
+   ],
+   "app": [
+    "Carlito",
+    400,
+    true
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_004",
+   "verdad": [
+    "DejaVu Sans",
+    400,
+    false
+   ],
+   "app": [
+    "DejaVu Sans",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_005",
+   "verdad": [
+    "DejaVu Sans",
+    700,
+    false
+   ],
+   "app": [
+    "DejaVu Sans",
+    700,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_006",
+   "verdad": [
+    "DejaVu Sans Mono",
+    400,
+    false
+   ],
+   "app": [
+    "DejaVu Sans Mono",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_007",
+   "verdad": [
+    "DejaVu Sans Mono",
+    400,
+    true
+   ],
+   "app": [
+    "DejaVu Sans Mono",
+    400,
+    true
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_008",
+   "verdad": [
+    "DejaVu Serif",
+    400,
+    false
+   ],
+   "app": [
+    "DejaVu Serif",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_009",
+   "verdad": [
+    "DejaVu Serif",
+    700,
+    false
+   ],
+   "app": [
+    "DejaVu Serif",
+    700,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_010",
+   "verdad": [
+    "FreeMono",
+    400,
+    false
+   ],
+   "app": [
+    "FreeMono",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_011",
+   "verdad": [
+    "FreeMono",
+    400,
+    true
+   ],
+   "app": [
+    "FreeMono",
+    400,
+    true
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_012",
+   "verdad": [
+    "FreeSans",
+    400,
+    false
+   ],
+   "app": [
+    "FreeSans",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_013",
+   "verdad": [
+    "FreeSans",
+    400,
+    true
+   ],
+   "app": [
+    "FreeSans",
+    400,
+    true
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_014",
+   "verdad": [
+    "FreeSerif",
+    400,
+    false
+   ],
+   "app": [
+    "FreeSerif",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_015",
+   "verdad": [
+    "FreeSerif",
+    400,
+    true
+   ],
+   "app": [
+    "FreeSerif",
+    400,
+    true
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_016",
+   "verdad": [
+    "IPAGothic",
+    400,
+    false
+   ],
+   "app": [
+    "IPAGothic",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_017",
+   "verdad": [
+    "IPAPGothic",
+    400,
+    false
+   ],
+   "app": [
+    "IPAPGothic",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_018",
+   "verdad": [
+    "Inter",
+    400,
+    false
+   ],
+   "app": [
+    "Inter",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_019",
+   "verdad": [
+    "Inter",
+    400,
+    true
+   ],
+   "app": [
+    "Inter",
+    400,
+    true
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_020",
+   "verdad": [
+    "Inter Display",
+    400,
+    false
+   ],
+   "app": [
+    "Inter Display",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_021",
+   "verdad": [
+    "Inter Display",
+    400,
+    true
+   ],
+   "app": [
+    "Inter Display",
+    400,
+    true
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_022",
+   "verdad": [
+    "Liberation Mono",
+    400,
+    false
+   ],
+   "app": [
+    "Liberation Mono",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_023",
+   "verdad": [
+    "Liberation Mono",
+    400,
+    true
+   ],
+   "app": [
+    "Liberation Mono",
+    400,
+    true
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_024",
+   "verdad": [
+    "Liberation Sans",
+    400,
+    false
+   ],
+   "app": [
+    "Liberation Sans",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_025",
+   "verdad": [
+    "Liberation Sans",
+    400,
+    true
+   ],
+   "app": [
+    "Liberation Sans",
+    400,
+    true
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_026",
+   "verdad": [
+    "Liberation Serif",
+    400,
+    false
+   ],
+   "app": [
+    "Liberation Serif",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_027",
+   "verdad": [
+    "Liberation Serif",
+    400,
+    true
+   ],
+   "app": [
+    "Liberation Serif",
+    400,
+    true
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_028",
+   "verdad": [
+    "Loma",
+    400,
+    false
+   ],
+   "app": [
+    "Loma",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_029",
+   "verdad": [
+    "Loma",
+    400,
+    true
+   ],
+   "app": [
+    "Loma",
+    400,
+    true
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_030",
+   "verdad": [
+    "Unifont",
+    400,
+    false
+   ],
+   "app": [
+    "Unifont",
+    400,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [
+    [
+     "Unifont Sample",
+     400,
+     false
+    ],
+    [
+     "Unifont-JP",
+     400,
+     false
+    ]
+   ],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_031",
+   "verdad": [
+    "Unifont Sample",
+    400,
+    false
+   ],
+   "app": [
+    "Unifont",
+    400,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 19%",
+   "exacta": false,
+   "identica": true,
+   "gemelas": [
+    [
+     "Unifont",
+     400,
+     false
+    ],
+    [
+     "Unifont-JP",
+     400,
+     false
+    ]
+   ],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_032",
+   "verdad": [
+    "Unifont-JP",
+    400,
+    false
+   ],
+   "app": [
+    "Unifont",
+    400,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": false,
+   "identica": true,
+   "gemelas": [
+    [
+     "Unifont",
+     400,
+     false
+    ],
+    [
+     "Unifont Sample",
+     400,
+     false
+    ]
+   ],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_033",
+   "verdad": [
+    "WenQuanYi Zen Hei",
+    500,
+    false
+   ],
+   "app": [
+    "WenQuanYi Zen Hei Sharp",
+    500,
+    false
+   ],
+   "texto": "Quarterly report: revenue grew 14%",
+   "exacta": false,
+   "identica": true,
+   "gemelas": [
+    [
+     "WenQuanYi Zen Hei Sharp",
+     500,
+     false
+    ]
+   ],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_034",
+   "verdad": [
+    "WenQuanYi Zen Hei Mono",
+    500,
+    false
+   ],
+   "app": [
+    "WenQuanYi Zen Hei Mono",
+    500,
+    false
+   ],
+   "texto": "Please send the signed contract by Friday.",
+   "exacta": true,
+   "identica": true,
+   "gemelas": [],
+   "pct_pixeles_distintos": 0.0
+  },
+  {
+   "id": "sys_035",
+   "verdad": [
+    "WenQuanYi Zen Hei Sharp",
+    500,
+    false
+   ],
+   "app": [
+    "WenQuanYi Zen Hei",
+    500,
+    false
+   ],
+   "texto": "The invoice for 2025 is ready to sign.",
+   "exacta": false,
+   "identica": true,
+   "gemelas": [
+    [
+     "WenQuanYi Zen Hei",
+     500,
+     false
+    ]
+   ],
+   "pct_pixeles_distintos": 0.0
+  }
+ ]
+}

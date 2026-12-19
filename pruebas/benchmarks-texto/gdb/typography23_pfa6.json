@@ -1,0 +1,92 @@
+{
+ "typography-2": {
+  "base": {
+   "train": {
+    "preguntas": 448,
+    "respondidas": 443,
+    "rgb_l2_distance": 45.611,
+    "delta_e_distance": 11.824,
+    "delta_e_below_5": 66.14,
+    "hue_bucket_accuracy": 81.49
+   },
+   "holdout": {
+    "preguntas": 385,
+    "respondidas": 378,
+    "rgb_l2_distance": 33.488,
+    "delta_e_distance": 9.203,
+    "delta_e_below_5": 74.34,
+    "hue_bucket_accuracy": 84.66
+   }
+  },
+  "af": {
+   "train": {
+    "preguntas": 448,
+    "respondidas": 443,
+    "rgb_l2_distance": 54.879,
+    "delta_e_distance": 14.364,
+    "delta_e_below_5": 65.46,
+    "hue_bucket_accuracy": 77.65
+   },
+   "holdout": {
+    "preguntas": 385,
+    "respondidas": 378,
+    "rgb_l2_distance": 39.273,
+    "delta_e_distance": 10.549,
+    "delta_e_below_5": 73.28,
+    "hue_bucket_accuracy": 83.33
+   }
+  }
+ },
+ "typography-3": {
+  "base": {
+   "escala_aprendida": 0.9765,
+   "alineacion_por_defecto": "center",
+   "interlineado/cuerpo": 1.394,
+   "train": {
+    "preguntas": 455,
+    "respondidas": 450,
+    "font_size_mae": 22.891,
+    "font_size_±5%": 52.0,
+    "font_weight_accuracy": 64.67,
+    "text_align_accuracy": 64.67,
+    "letter_spacing_mae": 0.0461,
+    "line_height_mae": 36.861
+   },
+   "holdout": {
+    "preguntas": 397,
+    "respondidas": 390,
+    "font_size_mae": 15.449,
+    "font_size_±5%": 53.85,
+    "font_weight_accuracy": 66.41,
+    "text_align_accuracy": 62.56,
+    "letter_spacing_mae": 0.0406,
+    "line_height_mae": 36.522
+   }
+  },
+  "af": {
+   "escala_aprendida": 0.9968,
+   "alineacion_por_defecto": "center",
+   "interlineado/cuerpo": 1.394,
+   "train": {
+    "preguntas": 455,
+    "respondidas": 450,
+    "font_size_mae": 32.834,
+    "font_size_±5%": 54.67,
+    "font_weight_accuracy": 69.78,
+    "text_align_accuracy": 64.67,
+    "letter_spacing_mae": 0.0556,
+    "line_height_mae": 50.499
+   },
+   "holdout": {
+    "preguntas": 397,
+    "respondidas": 390,
+    "font_size_mae": 24.257,
+    "font_size_±5%": 57.95,
+    "font_weight_accuracy": 71.79,
+    "text_align_accuracy": 62.82,
+    "letter_spacing_mae": 0.0409,
+    "line_height_mae": 47.696
+   }
+  }
+ }
+}

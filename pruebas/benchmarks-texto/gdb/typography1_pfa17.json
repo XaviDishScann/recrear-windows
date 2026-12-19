@@ -1,0 +1,26 @@
+{
+ "base": {
+  "train": {
+   "preguntas": 455,
+   "acierto_top1": 48.79,
+   "f1_macro": 33.5
+  },
+  "holdout": {
+   "preguntas": 397,
+   "acierto_top1": 51.13,
+   "f1_macro": 33.26
+  }
+ },
+ "af": {
+  "train": {
+   "preguntas": 455,
+   "acierto_top1": 59.12,
+   "f1_macro": 39.88
+  },
+  "holdout": {
+   "preguntas": 397,
+   "acierto_top1": 61.21,
+   "f1_macro": 36.55
+  }
+ }
+}

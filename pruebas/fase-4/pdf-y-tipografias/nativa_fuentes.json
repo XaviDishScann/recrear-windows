@@ -1,0 +1,190 @@
+{
+  "archivo": "documento.pdf",
+  "caja": "Tipografías\nHelvetica normal, negrita\nViene con Windows o macOS · no viene en el PDF\nNo viene en el PDF: Recrear escribe con Arimo, que tiene sus mismas medidas.\nDejaVu Serif normal\nLibre · incrustada en el PDF\nEs libre: no hay que comprar nada.\nTimes cursiva\nViene con Windows o macOS · no viene en el PDF\nNo viene en el PDF: Recrear escribe con Tinos, que tiene sus mismas medidas.\n",
+  "cambio": {
+    "antes": "Fecha: 15 de diciembre de 2026",
+    "checks": [],
+    "cursiva": false,
+    "despues": "Fecha: 15 de diciembre de 2027",
+    "fondo": {
+      "hueco_px": 22861,
+      "lineas": 1
+    },
+    "fuente": "Arimo",
+    "how": "cabe",
+    "ok": true,
+    "peso": 400,
+    "valido": true
+  },
+  "documento": {
+    "cajas": true,
+    "campos": [
+      {
+        "name": "fecha",
+        "value": "15 de diciembre de 2026"
+      },
+      {
+        "name": "total",
+        "value": "1.234,56 €"
+      },
+      {
+        "name": "campo",
+        "value": "ñandú, acción, pingüino."
+      }
+    ],
+    "confianza": 0.638,
+    "tipo": "certificado"
+  },
+  "fallos": [],
+  "fuentes": [
+    {
+      "estado": "sistema",
+      "estilos": "normal, negrita",
+      "incrustada": false,
+      "instalada": null,
+      "mejor": null,
+      "nombre": "Helvetica",
+      "sustituta": "Arimo",
+      "top": []
+    },
+    {
+      "estado": "libre",
+      "estilos": "normal",
+      "incrustada": true,
+      "instalada": null,
+      "mejor": null,
+      "nombre": "DejaVu Serif",
+      "sustituta": null,
+      "top": []
+    },
+    {
+      "estado": "sistema",
+      "estilos": "cursiva",
+      "incrustada": false,
+      "instalada": null,
+      "mejor": null,
+      "nombre": "Times",
+      "sustituta": "Tinos",
+      "top": []
+    }
+  ],
+  "lineas": [
+    {
+      "bg": "#1A338C",
+      "fam": "Arimo",
+      "fill": "#FFFFFF",
+      "it": false,
+      "sc": 0.9884964341439275,
+      "size": 108.33333333333334,
+      "sp": 0.0011637369791742459,
+      "text": "Certificado de prueba",
+      "wt": 700,
+      "x": 208.33333333333334,
+      "y": 241.6665437825518
+    },
+    {
+      "bg": "#FFFFFF",
+      "fam": "Arimo",
+      "fill": "#000000",
+      "it": false,
+      "sc": 0.9662615245591086,
+      "size": 50.0,
+      "sp": -0.0024301382211389796,
+      "text": "Se certifica que el documento se abrió sin problemas.",
+      "wt": 400,
+      "x": 208.33333333333334,
+      "y": 583.3332104492188
+    },
+    {
+      "bg": "#FFFFFF",
+      "fam": "Arimo",
+      "fill": "#000000",
+      "it": false,
+      "sc": 0.9693979492807712,
+      "size": 50.0,
+      "sp": -0.0030576508620705337,
+      "text": "Fecha: 15 de diciembre de 2026",
+      "wt": 400,
+      "x": 208.33333333333334,
+      "y": 666.6665437825518
+    },
+    {
+      "bg": "#FFFFFF",
+      "fam": "Arimo",
+      "fill": "#000000",
+      "it": false,
+      "sc": 0.9729064756048368,
+      "size": 50.0,
+      "sp": -0.0006917317708333334,
+      "text": "Importe total: 1.234,56 €",
+      "wt": 400,
+      "x": 208.33333333333334,
+      "y": 749.9998771158853
+    },
+    {
+      "bg": "#FFFFFF",
+      "fam": "DejaVu Serif (PDF)",
+      "fill": "#000000",
+      "it": false,
+      "sc": 0.9802499212075706,
+      "size": 58.333333333333336,
+      "sp": 7.189237294369377e-7,
+      "text": "Texto con fuente incrustada: ñandú, acción, pingüino.",
+      "wt": 400,
+      "x": 208.33333333333334,
+      "y": 874.9998771158853
+    },
+    {
+      "bg": "#FFFFFF",
+      "fam": "Tinos",
+      "fill": "#000000",
+      "it": true,
+      "sc": 0.8487318656587952,
+      "size": 54.16666666666667,
+      "sp": 0.08771226671006123,
+      "text": "Atentamente, la dirección",
+      "wt": 400,
+      "x": 208.33333333333334,
+      "y": 1041.6665437825518
+    }
+  ],
+  "ms": {
+    "dibujar": 26,
+    "informe": 0,
+    "recrear": 4793,
+    "texto": 186,
+    "total": 6187
+  },
+  "pagina": [
+    2480,
+    3507
+  ],
+  "pdf": {
+    "fuentes": [
+      [
+        "Helvetica-Bold → Arimo 700",
+        1
+      ],
+      [
+        "Helvetica → Arimo 400",
+        3
+      ],
+      [
+        "DejaVuSerif → DejaVu Serif (PDF) 400",
+        1
+      ],
+      [
+        "Times-Italic → Tinos 400 cursiva",
+        1
+      ]
+    ],
+    "incrustada": 1,
+    "invisibles": 0,
+    "ocultas": 0,
+    "sustituta": 5,
+    "tramos": 6,
+    "visibles": 207
+  },
+  "ppp": 300.0,
+  "sin_cambios_igual": true
+}
