@@ -1,6 +1,5 @@
-"""Prueba real de la fase 3 en Windows.
-1. Motor anterior: para las 14 imágenes, la escena (resumen, JSON, SVG, SVG completo, SVG limpio y script Python) tiene que
-   ser byte a byte la misma que da la app web en Chrome 153 (huellas en motor-anterior-sha256.txt).
+"""Prueba real de la fase 3 en Windows (sin comparar con la app web: la referencia es la recreación 1:1).
+1. (Retirada el 19-12-2026: comparaba el motor anterior con la app web en Chrome 153.)
 2. Recreación 1:1 (motor fiel y motor anterior): la app recrea cada imagen y el SVG que exporta, pintado de nuevo por la app y por un renderizador
    independiente (resvg), tiene que dar 0 píxeles distintos del original.
 3. Formatos de la app de escritorio (prueba/formatos): cada archivo se abre y su recreación es 1:1, igual que en 2.
@@ -15,27 +14,6 @@ imgs += [os.path.join(AQUI, "fase3", f) for f in ("punto_1x1.png", "castillo_fot
 lista = os.path.join(SAL, "lista.txt")
 open(lista, "w", encoding="utf-8").write("\n".join(i for i in imgs if "imagenes" in i) + "\n")
 fallos = []
-
-# 1. motor anterior frente a Chrome
-ref = {}
-for l in open(os.path.join(AQUI, "motor-anterior-sha256.txt"), encoding="utf-8"):
-    h, f = l.split()
-    ref[f] = h
-d = os.path.join(SAL, "anterior")
-p = subprocess.run([os.path.join(NUC, "sonda_escena" + EXE), lista, os.path.join(SAL, "anterior.tsv"), d], capture_output=True, text=True, timeout=7200)
-if p.returncode: fallos.append("sonda_escena"); print("FALLO sonda_escena", p.returncode, p.stderr[-500:])
-lineas = {}
-for l in open(os.path.join(SAL, "anterior.tsv"), encoding="utf-8"):
-    c = l.rstrip("\n").split("\t")
-    lineas[c[0]] = "\t".join([c[0]] + c[2:])  # sin la columna del tiempo
-for f, h in sorted(ref.items()):
-    if f.endswith(".linea"):
-        n = f[:-6]; got = hashlib.sha256(lineas.get(n, "").encode()).hexdigest()
-    else:
-        q = os.path.join(d, f); got = hashlib.sha256(open(q, "rb").read()).hexdigest() if os.path.exists(q) else "falta"
-    ok = got == h
-    if not ok: fallos.append(f)
-    print(("OK   " if ok else "FALLO"), "motor anterior", f, flush=True)
 
 # 2. 1:1 (modo exacto de la app), con el motor fiel y con el anterior: lienzo, SVG pintado por la app y SVG pintado por resvg
 lista2 = os.path.join(SAL, "lista_1a1.txt")
@@ -66,6 +44,6 @@ if fmts:
         print(("OK   " if ok else "FALLO"), "formato", c[0], f"{c[1]}x{c[2]}" if len(c) > 2 else "", "motor usado", c[3] if len(c) > 3 else "?",
               "distintos (lienzo, svg, resvg):", c[6:9], c[11] if len(c) > 11 and c[3] == "no_abre" else "", flush=True)
     if len(filas) != len(fmts): fallos.append("faltan filas formatos"); print("FALLO: formatos dio", len(filas), "filas de", len(fmts))
-n = len(ref) + 2 * len(imgs) + len(fmts)
+n = 2 * len(imgs) + len(fmts)
 print(f"{n - len(fallos)} de {n} correctas")
 sys.exit(1 if fallos else 0)

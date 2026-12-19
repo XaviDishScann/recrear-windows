@@ -1,7 +1,7 @@
 """Prueba real de la fase 5 (GPU): en Windows con la gráfica que haya (en GitHub, WARP de Direct3D 12, emulada).
 1. gpu_info: qué gráfica encuentra y si pasa la comprobación de arranque contra la CPU.
 2. «Precisión máxima» con las comparaciones en la GPU (recrear_pm_gpu) sobre las 3 imágenes de siempre: el SVG tiene que
-   ser byte a byte el validado (precision-maxima-sha256.txt), con trozos normales y con trozos pequeños (cruza bordes).
+   ser byte a byte el de la misma herramienta en la CPU, con trozos normales y con trozos pequeños (cruza bordes).
 3. La corrección del motor anterior (exacta_robusta) con la máscara de la GPU: los mismos tramos que con la CPU.
 Uso: python prueba/gpu.py carpeta_de_binarios salida"""
 import hashlib, json, os, subprocess, sys, time
@@ -21,9 +21,14 @@ if not info.get("gpu"):
     print("FALLO sin gráfica"); sys.exit(1)
 if not info.get("autoprueba"):
     print("FALLO autoprueba"); fallos += 1
+# la referencia es la misma herramienta sin GPU (RECREAR_SIN_GPU=1), en esta misma máquina: la GPU tiene que dar lo mismo
 ref = {}
-for l in open(os.path.join(AQUI, "precision-maxima-sha256.txt"), encoding="utf-8"):
-    h, f = l.split(); ref[f] = h
+for img in ("openmoji_castillo.png", "openmoji_cerebro.png", "openmoji_tortuga_contorno.png"):
+    out = os.path.join(SAL, img + ".cpu.svg")
+    q = subprocess.run([os.path.join(BIN, "recrear_pm_gpu" + EXE), os.path.join(AQUI, "imagenes", img), out], capture_output=True, text=True,
+                       env={**ent, "RECREAR_SIN_GPU": "1"}, timeout=3600)
+    if q.returncode or not os.path.exists(out): print("FALLO referencia en CPU", img, q.stderr[-300:]); fallos += 1; continue
+    ref[img + ".svg"] = hashlib.sha256(open(out, "rb").read()).hexdigest()
 filas = []
 for trozo in ("", "512"):
     e = dict(ent)

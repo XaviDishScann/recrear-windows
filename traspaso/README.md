@@ -16,9 +16,10 @@ detectando el hardware y adaptándose a él. Salida en capas, con el texto edita
 2. **Interfaz nativa minimalista**, con pocos botones y muy intuitiva. *No* es una copia de la interfaz web.
 3. **Cada fase lleva una prueba REAL y exigente** (nada teórico), guardada en `pruebas/fase-N/`. Solo se avanza con
    la prueba al 100 %.
-4. **REGLA 0**: `workers/nucleo.js` de la web tiene sha256
-   `57c1212ec31fab0b7f3e6471686a64d153d1bc993a8da5bc8d2824241bc729bd`; `index.html` no se edita a mano.
-   Lo que da la web en Chrome 153 es la referencia de paridad (`prueba/app-web-sha256.txt`).
+4. ~~REGLA 0~~ (retirada el 19-12-2026 por Xavi): **ya no se compara con la app web**. La referencia es la calidad
+   propia: `prueba/linea-base.json` (nota de las formas, tamaño del SVG, tiempo, píxeles corregidos), que cada cambio
+   tiene que igualar o mejorar (`prueba/windows.py`; `--nueva-base` solo tras comprobar una mejora). Objetivo de Xavi
+   (19-12-2026): **superar a la web por mucho, todo por encima del 96 %**, y afinar con los benchmarks más avanzados.
 5. **Texto editable**: «si sustituyes «2025» por «2026», el resultado debe parecer producido originalmente con «2026»,
    no una imagen retocada, y el texto debe seguir siendo editable con sus propiedades tipográficas».
    Fuente: primero la incrustada en el PDF, luego las instaladas en Windows (comprobadas dibujando); si falta la exacta,

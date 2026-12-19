@@ -1,0 +1,108 @@
+{
+ "recrear": {
+  "controlnet_casa_lineas.png": {
+   "nota": 99.80278015136719,
+   "piezas": 21,
+   "svg_bytes": 24818,
+   "segundos": 0.19
+  },
+  "controlnet_hombre.png": {
+   "nota": 20.506807169324144,
+   "piezas": 38610,
+   "svg_bytes": 11491724,
+   "segundos": 11.5
+  },
+  "controlnet_pajaro.png": {
+   "nota": 0.595417735526382,
+   "piezas": 65649,
+   "svg_bytes": 18096963,
+   "segundos": 22.46
+  },
+  "controlnet_usuario_boceto.png": {
+   "nota": 81.55784606933594,
+   "piezas": 4798,
+   "svg_bytes": 1237851,
+   "segundos": 0.98
+  },
+  "fluent_girasol_3d.png": {
+   "nota": 65.57159423828125,
+   "piezas": 1716,
+   "svg_bytes": 417309,
+   "segundos": 0.33
+  },
+  "fluent_mariposa_3d.png": {
+   "nota": 43.9666748046875,
+   "piezas": 4523,
+   "svg_bytes": 1066670,
+   "segundos": 0.96
+  },
+  "openmoji_castillo.png": {
+   "nota": 83.12282024696013,
+   "piezas": 19,
+   "svg_bytes": 56428,
+   "segundos": 0.4
+  },
+  "openmoji_cerebro.png": {
+   "nota": 98.84060703176549,
+   "piezas": 6,
+   "svg_bytes": 64055,
+   "segundos": 0.3
+  },
+  "openmoji_mariposa.png": {
+   "nota": 98.91313455032939,
+   "piezas": 1507,
+   "svg_bytes": 315953,
+   "segundos": 0.49
+  },
+  "openmoji_tortuga_contorno.png": {
+   "nota": 98.5031053298562,
+   "piezas": 7,
+   "svg_bytes": 115349,
+   "segundos": 0.28
+  },
+  "skimage_pagina_escaneada.png": {
+   "nota": 38.96433246073299,
+   "piezas": 7277,
+   "svg_bytes": 1727863,
+   "segundos": 1.95
+  },
+  "skimage_texto_escaneado.png": {
+   "nota": 18.764275332225914,
+   "piezas": 3056,
+   "svg_bytes": 890559,
+   "segundos": 0.86
+  },
+  "usuario_mandala.png": {
+   "nota": 71.83923611111112,
+   "piezas": 283,
+   "svg_bytes": 2379916,
+   "segundos": 2.96
+  },
+  "usuario_raices.png": {
+   "nota": 80.46243055555556,
+   "piezas": 8325,
+   "svg_bytes": 2497728,
+   "segundos": 2.53
+  }
+ },
+ "precision_maxima": {
+  "openmoji_castillo.png": {
+   "malos": 3830,
+   "pixeles": 64484,
+   "svg_bytes": 185567,
+   "segundos": 4.36
+  },
+  "openmoji_cerebro.png": {
+   "malos": 2190,
+   "pixeles": 4521,
+   "svg_bytes": 134316,
+   "segundos": 12.41
+  },
+  "openmoji_tortuga_contorno.png": {
+   "malos": 1201,
+   "pixeles": 5900,
+   "svg_bytes": 209823,
+   "segundos": 17.66
+  }
+ }
+}
