@@ -231,7 +231,7 @@ pub fn filas(src: &Img, tp: &TextoPag, cat: &Catalogo) -> Option<(Vec<Entrada>, 
         let (um, vm) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0); let (cx, cy) = (r.x + c * um - s * vm, r.y + s * um + c * vm);
         let wmed = pick.cara.ancho(text, pick.size, 0.0) + pick.sp * text.chars().count().saturating_sub(1) as f64;
         rows.push(Entrada { text: text.clone(), fam: pick.fam.clone(), wt: pick.wt, it: pick.it, size: r.size, sp: pick.sp, x: r.x, y: r.y, ang: r.ang, fill: hex(t.fg), conf: 99.0, sc: pick.sc, w: wmed,
-            p: [cx, cy, (u1 - u0).max(1.0), (v1 - v0).max(1.0), r.ang], bg: hex(t.bg) });
+            p: [cx, cy, (u1 - u0).max(1.0), (v1 - v0).max(1.0), r.ang], bg: hex(t.bg), ws: 0.0 });
     }
     log.ms = t0.elapsed().as_millis();
     if rows.is_empty() { None } else { Some((rows, log, cat2)) }

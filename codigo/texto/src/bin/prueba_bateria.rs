@@ -25,7 +25,7 @@ fn entradas(rows: &[recrear_texto::doc::Fila]) -> Vec<recrear_texto::analisis::E
     rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
         let w = f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
         recrear_texto::analisis::Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w,
-            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it }
+            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws }
     })).collect()
 }
 /// El sitio de cada letra de una caja, en píxeles de la imagen: (carácter, x, y de la línea base), con el giro de la caja.
@@ -72,7 +72,7 @@ fn main() {
         // línea afinada al subpíxel (lo que hace doc_fit sin RECREAR_SIN_AFINAR)
         let mut filas_af = filas.clone();
         { use rayon::prelude::*; filas_af.par_iter_mut().for_each(|r| { let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; if let Some(f) = r.f.as_mut() {
-            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir_en(&src, f, &fams, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; }
+            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir_en(&src, f, &fams, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ws = a.ws; f.ang = a.ang; }
                 if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, f) { f.fill = col; } } }
         } }); }
         let rows_af = entradas(&filas_af);

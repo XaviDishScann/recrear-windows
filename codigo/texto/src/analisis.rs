@@ -15,7 +15,9 @@ pub struct Entrada { pub text: String, pub fam: String, pub wt: u16, pub size: f
     /// la caja leída (R.P: centro, ancho, alto y giro) y el color del fondo que midió la fuente (R.F.bg)
     pub p: [f64; 5], pub bg: String,
     /// cursiva (las líneas de un PDF con su fuente exacta; el OCR no la mide)
-    pub it: bool }
+    pub it: bool,
+    /// nativo: espacio de más entre palabras, en píxeles (texto justificado)
+    pub ws: f64 }
 
 #[derive(Clone, Debug)]
 pub struct Tramo { pub role: &'static str, pub a: usize, pub b: usize, pub value: String, pub label: Option<String>, pub conf: f64 }

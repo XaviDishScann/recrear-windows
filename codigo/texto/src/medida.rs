@@ -303,7 +303,7 @@ fn paradas(e: &Caja, cat: &Catalogo) -> (crate::editable::Maq, Vec<(usize, char,
         let tw = |s: &str| st.as_ref().map(|st| adv(st, s, r.size)).unwrap_or(0.0);
         let (mut base, mut word, mut k) = (0f64, String::new(), 0usize); let chars: Vec<char> = r.t.chars().collect();
         for &c in &chars { if c == ' ' || c == '\t' || word.is_empty() { base = if k > 0 { tw(&chars[..k].iter().collect::<String>()) } else { 0.0 }; word.clear(); }
-            let x = r.x + base + if word.is_empty() { 0.0 } else { tw(&word) } + k as f64 * r.tr; if let Some(st) = &st { out.push((i, c, x, ln.y - r.shift, st.clone())); } word.push(c); k += 1; i += 1; if c == ' ' || c == '\t' { word.clear(); } }
+            let x = r.x + base + if word.is_empty() { 0.0 } else { tw(&word) } + k as f64 * r.tr + r.ws * chars[..k].iter().filter(|c| **c == ' ').count() as f64; if let Some(st) = &st { out.push((i, c, x, ln.y - r.shift, st.clone())); } word.push(c); k += 1; i += 1; if c == ' ' || c == '\t' { word.clear(); } }
     } }
     (l, out)
 }

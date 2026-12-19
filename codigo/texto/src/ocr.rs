@@ -522,7 +522,9 @@ pub fn verify(c: &Cand, t: &Mapa, text: &str, gaps0: &[Hueco], k: f64, narrow: &
 pub struct Fuente { pub fam: Arc<Familia>, pub wt: u16, pub src: char, pub size: f64, pub sp: f64, pub x: f64, pub y: f64, pub ang: f64, pub fill: String, pub sg: f64, pub sg_px: f64,
     pub cand: Vec<(String, u16, f64)>, pub bg: String, pub sc: f64, pub text: String, pub wsc: Option<Vec<f64>>, pub part: Option<String>, pub list: Vec<String>,
     /// cursiva (la decide afinar::elegir; la lectura de la web no la mira)
-    pub it: bool }
+    pub it: bool,
+    /// nativo: espacio de más tras cada espacio entre palabras, en píxeles (texto justificado); 0 en la web
+    pub ws: f64 }
 impl Fuente { pub fn nombre(&self) -> &str { &self.fam.nombre } }
 
 #[derive(Clone, Default)]
@@ -587,7 +589,7 @@ pub fn fit(src: &Img, p: &Prop, text0: &str, opt: &OpcFit, todas: &[Fam]) -> Opt
     if sg > 0.0 { let pk = 0.35f64.max(tp::rendered(&up(&best, ks / kk), &ts, &text, sg, fr).1); if pk < 0.98 { for i in 0..3 { fg[i] = jround(ts.bg[i] + (fg[i] - ts.bg[i]) / pk).clamp(0.0, 255.0); } } }
     cand.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap());
     Some(Fuente { fam: best.fam.clone(), wt: best.wt, src: best.src, size, sp, x: p0[0], y: p0[1], ang: p.ang, fill: tp::hex(fg), sg, sg_px: sg / ks, cand, bg: tp::hex(t.bg), sc: best.sc, text,
-        wsc: Some(wsc), part: None, list: r.list.iter().map(|c| format!("{} {}", c.fam.nombre, c.wt)).collect() , it: false})
+        wsc: Some(wsc), part: None, list: r.list.iter().map(|c| format!("{} {}", c.fam.nombre, c.wt)).collect() , it: false, ws: 0.0})
 }
 
 /// ocrLeadColor: cuánto se aparta el color de la primera palabra del de las demás (un icono suele ir en otro color).

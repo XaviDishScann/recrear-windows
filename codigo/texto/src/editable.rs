@@ -55,6 +55,11 @@ pub struct Caja {
     pub id: String, pub uid: String, pub z: f64, pub layer: u8, pub by: &'static str, pub del: bool, pub bb: [f64; 4],
     pub x: f64, pub y: f64, pub anchor: &'static str, pub max_width: f64, pub lead: f64, pub font: String, pub wt: u16, pub it: bool,
     pub size: f64, pub fill: String, pub tracking: f64, pub shift: f64, pub segs: Vec<String>, pub t: Option<Giro>,
+    /// nativo: espacio de más tras cada espacio entre palabras, en píxeles al cuerpo de la caja (texto justificado)
+    pub ws: f64,
+    /// nativo: el ancho de una línea justificada (al cuerpo de la caja); si es > 0, el espacio entre palabras se ajusta
+    /// para que el texto, cambiado o no, ocupe ese ancho (como un párrafo justificado)
+    pub justo: f64,
     pub fit: Option<&'static str>, pub min_size: f64, pub max_h: f64, pub valign: Option<&'static str>,
     // lo del documento
     pub sem: Sem, pub edit: Edicion, pub doc_low: bool, pub doc_text: Vec<String>, pub doc_offs: Vec<usize>, pub doc_letters: usize,
@@ -63,14 +68,14 @@ pub struct Caja {
 impl Caja {
     pub fn nueva(x: f64, y: f64, font: &str, wt: u16, size: f64, fill: &str, tracking: f64, text: &str) -> Caja {
         Caja { id: String::new(), uid: String::new(), z: 0.0, layer: CAPA_TEXTOS, by: "ocr", del: false, bb: [0.0; 4], x, y, anchor: "left", max_width: 0.0, lead: 1.2,
-            font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
+            font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
             sem: Sem::default(), edit: Edicion::default(), doc_low: false, doc_text: vec![], doc_offs: vec![], doc_letters: 0, doc_room: None, doc_clean: false, doc_sig: String::new(),
             doc_free: false, doc_merged: None, doc_geo: vec![], is_doc: false }
     }
     pub fn plain(&self) -> String { self.segs.concat() }
     /// docSig: lo que, si cambia, hace que la caja deje de ser la línea original
     pub fn sig(&self) -> String {
-        format!("{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.it), (self.size, &self.fill, self.tracking, self.shift,
+        format!("{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.it), (self.size, &self.fill, self.tracking, self.shift, self.ws, self.justo,
             self.fit, self.min_size, self.max_h, self.valign), (self.del, &self.segs, self.t.as_ref().filter(|t| !is_id(t))))
     }
 }
@@ -84,7 +89,8 @@ pub fn cara_de_it(cat: &Catalogo, font: &str, wt: u16, it: bool) -> Option<Arc<C
 #[derive(Clone, Copy, Debug)]
 struct Ch { c: char, seg: usize, i: usize }
 #[derive(Clone, Debug)]
-pub struct Run { pub t: String, pub seg: usize, pub x: f64, pub w: f64, pub tr: f64, pub n: usize, pub size: f64, pub shift: f64 }
+pub struct Run { pub t: String, pub seg: usize, pub x: f64, pub w: f64, pub tr: f64, pub n: usize, pub size: f64, pub shift: f64, pub ws: f64 }
+fn n_esp(t: &str) -> usize { t.chars().filter(|c| *c == ' ').count() }
 #[derive(Clone, Debug)]
 pub struct Lin { pub y: f64, pub x0: f64, pub w: f64, pub aw: f64, pub asc: f64, pub desc: f64, pub sz: f64, pub runs: Vec<Run>, q: Vec<Ch>, nl: Option<Ch> }
 #[derive(Clone, Debug)]
@@ -103,8 +109,8 @@ fn runs_of(arr: &[Ch]) -> Vec<(usize, String, usize)> { let mut r: Vec<(usize, S
 /// tbLayK: maquetar a la escala k, partiendo en espacios si hay ancho máximo W
 fn lay_k(e: &Caja, m: &Medidor, ch: &[Ch], k: f64, ww: f64) -> Maq {
     let (size, shift) = if k != 1.0 { (e.size * k, e.shift * k) } else { (e.size, e.shift) };
-    let tr = e.tracking / 1000.0 * size;
-    let w_of = |arr: &[Ch]| -> f64 { runs_of(arr).iter().map(|r| m.w(&r.1, size) + tr * r.2 as f64).sum() };
+    let tr = e.tracking / 1000.0 * size; let wsk = e.ws * k;
+    let w_of = |arr: &[Ch]| -> f64 { runs_of(arr).iter().map(|r| m.w(&r.1, size) + tr * r.2 as f64 + wsk * n_esp(&r.1) as f64).sum() };
     let sp = |q: &Ch| q.c == ' ' || q.c == '\t';
     let mut lines: Vec<(Vec<Ch>, Option<Ch>)> = vec![]; let mut broke = false;
     let mut wrap = |para: &[Ch], nl: Option<Ch>, lines: &mut Vec<(Vec<Ch>, Option<Ch>)>| {
@@ -133,10 +139,13 @@ fn lay_k(e: &Caja, m: &Medidor, ch: &[Ch], k: f64, ww: f64) -> Maq {
         for _ in &rr { sz = sz.max(size); asc = asc.max(ma + shift.max(0.0)); desc = desc.max(md - shift.min(0.0)); }
         if li > 0 { y += lead * sz; }
         let mut x = 0.0; let mut runs = vec![];
-        for (seg, t, n) in rr { let w = m.w(&t, size) + tr * n as f64; runs.push(Run { t, seg, x, w, tr, n, size, shift }); x += w; }
+        // línea justificada: el espacio entre palabras que la deja del ancho de la original (sin espacios al final)
+        let wsl = if e.justo > 0.0 { let txt: String = rr.iter().map(|r| r.1.as_str()).collect::<String>(); let t2 = txt.trim_end(); let ne = n_esp(t2.trim_start());
+            if ne > 0 { let nat: f64 = m.w(t2, size) + tr * (t2.chars().count().saturating_sub(1)) as f64; ((e.justo * k - nat) / ne as f64).clamp(-0.1 * size, 1.5 * size) } else { wsk } } else { wsk };
+        for (seg, t, n) in rr { let w = m.w(&t, size) + tr * n as f64 + wsl * n_esp(&t) as f64; runs.push(Run { t, seg, x, w, tr, n, size, shift, ws: wsl }); x += w; }
         // ancho para alinear: sin los espacios del final ni el espaciado tras la última letra
         let mut aw = 0.0;
-        for r in runs.iter().rev() { let keep = r.t.trim_end_matches([' ', '\t']); if keep.is_empty() { continue; } let n = nch(keep); aw = r.x + (if keep.len() == r.t.len() { r.w } else { m.w(keep, size) + r.tr * n as f64 }) - r.tr; break; }
+        for r in runs.iter().rev() { let keep = r.t.trim_end_matches([' ', '\t']); if keep.is_empty() { continue; } let n = nch(keep); aw = r.x + (if keep.len() == r.t.len() { r.w } else { m.w(keep, size) + r.tr * n as f64 + r.ws * n_esp(keep) as f64 }) - r.tr; break; }
         let x0 = match e.anchor { "center" => e.x - aw / 2.0, "right" => e.x - aw, _ => e.x };
         for r in runs.iter_mut() { r.x += x0; }
         wmax = wmax.max(aw);
@@ -268,7 +277,8 @@ impl EscenaDoc {
 /// ocrBox: la caja que reproduce la línea medida
 pub fn ocr_box(f: &crate::analisis::Entrada, text: &str, size: f64, sp: f64, anchor: &'static str, cat: &Catalogo) -> Caja {
     let mut e = Caja::nueva(tf(f.x, 3), tf(f.y, 3), &f.fam, f.wt, tf(size, 3), &f.fill, tf(sp / size * 1000.0, 2), text);
-    e.it = f.it;
+    e.it = f.it; e.ws = tf(f.ws * size / f.size.max(1e-9), 3);
+    if e.ws.abs() > 0.02 * size && std::env::var_os("RECREAR_SIN_JUSTO").is_none() { e.justo = tf(maquetar(&e, cat).lines[0].aw, 3); }
     if anchor != "left" {
         let aw = maquetar(&e, cat).lines[0].aw; let k = if anchor == "right" { 1.0 } else { 0.5 };
         e.anchor = anchor; e.x = tf(f.x + f.ang.cos() * aw * k, 3); e.y = tf(f.y + f.ang.sin() * aw * k, 3);
@@ -838,7 +848,7 @@ pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>)
             if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
                 cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
             let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
-            for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo(&r.t, r.size, r.tr, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
+            for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
             cv.restore();
         }
     }
@@ -858,7 +868,7 @@ pub fn pintar_textos(sc: &EscenaDoc, cat: &Catalogo) -> Vec<u8> {
         if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
             cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
         let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
-        for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo(&r.t, r.size, r.tr, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
+        for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
         cv.restore();
     }
     let info = ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);

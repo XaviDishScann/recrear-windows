@@ -580,7 +580,7 @@ fn variant_pass(src: &Img, rows: &mut [Fila], d: &mut DocLog, todas: &[Fam]) {
 pub fn afinar_fila(src: &Img, r: &mut Fila, todas: &[Fam]) {
     let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
     if let Some(f) = r.f.as_mut() {
-        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; } }
+        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
         if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
         if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; }
         if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = crate::afinar::confusiones(src, f) { f.text = t.clone(); r.text = t; } }

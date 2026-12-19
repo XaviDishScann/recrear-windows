@@ -44,6 +44,7 @@ fn caja_svg(e: &Caja, cat: &Catalogo, out: &mut String) {
             if e.wt != 400 { format!(" font-weight=\"{}\"", e.wt) } else { String::new() }, if e.it { " font-style=\"italic\"" } else { "" },
             // con espaciado entre letras, sin ligaduras (como el lienzo y como lo maqueta la app)
             if r.tr.abs() > 1e-9 { format!(" letter-spacing=\"{}\" style=\"font-variant-ligatures:none\"", n4(r.tr)) } else { String::new() }, e.fill.to_uppercase(), esc(&r.t));
+        if r.ws.abs() > 1e-9 { if let Some(k) = s.rfind(" fill=\"") { s.insert_str(k, &format!(" word-spacing=\"{}\"", n4(r.ws))); } }
     } }
     if s.is_empty() { return; }
     match e.t.as_ref().filter(|t| t.dx != 0.0 || t.dy != 0.0 || t.rot != 0.0) {
