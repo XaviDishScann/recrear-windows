@@ -34,8 +34,7 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, x: f64,
     let (w, h) = (x1 - x0, y1 - y0);
     // la tinta del Original: cada píxel entre el fondo (0) y el color del texto (1)
     let mut ink = vec![0f32; w * h];
-    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
-        let t = (((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0); ink[yy * w + xx] = t as f32; } }
+    tinta_local(src, x0, y0, w, h, fgc, bgc, size, &mut ink);
     let mut tin = Tinta::nueva(w, h);
     // el cuerpo y el espaciado se compensan (más cuerpo y menos espaciado dan casi el mismo ancho): se busca con el ancho
     // de la línea fijo al mover el cuerpo, y el espaciado sale de ese ancho. Así la forma de las letras decide el cuerpo
@@ -77,6 +76,31 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, x: f64,
 
 /// Una cara candidata con su colocación de partida: familia, grosor, cursiva, cuerpo, espaciado, origen (x, y) y su nota de
 /// la criba (la diferencia con la tinta, menor es mejor; 0 si no viene de la criba).
+/// La tinta del Original en un recorte: cada píxel entre su fondo (0) y el color del texto (1). Nativo: el fondo es el de
+/// cada píxel (un cierre, si el texto es oscuro, o una apertura, si es claro, con una ventana algo mayor que el trazo borra
+/// las letras y deja el fondo local: degradados, una hoja, una foto), y un píxel lejos de la recta fondo→texto no es tinta.
+/// RECREAR_SIN_FONDO_LOCAL y RECREAR_SIN_CLAVE vuelven al fondo único y a la proyección simple.
+pub fn tinta_local(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f64; 3], bgc: [f64; 3], size: f64, ink: &mut [f32]) {
+    let clave = std::env::var_os("RECREAR_SIN_CLAVE").is_none();
+    let local = std::env::var_os("RECREAR_SIN_FONDO_LOCAL").is_none() && size >= 8.0;
+    let fl: Option<[Vec<f32>; 3]> = if local {
+        let oscuro = 0.299 * fgc[0] + 0.587 * fgc[1] + 0.114 * fgc[2] < 0.299 * bgc[0] + 0.587 * bgc[1] + 0.114 * bgc[2];
+        let r = (0.15 * size).ceil().max(2.0) as usize;
+        let mut chs: [Vec<f32>; 3] = std::array::from_fn(|k| { let mut v = vec![0f32; w * h]; for yy in 0..h { for xx in 0..w { v[yy * w + xx] = src.rgba[((y0 + yy) * src.w + x0 + xx) * 4 + k] as f32; } } v });
+        for ch in chs.iter_mut() { filtro(ch, w, h, r, oscuro); filtro(ch, w, h, r, !oscuro); }
+        Some(chs)
+    } else { None };
+    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3]; let i = yy * w + xx;
+        let b = match &fl { Some(c) => [c[0][i] as f64, c[1][i] as f64, c[2][i] as f64], None => bgc };
+        let vl = [fgc[0] - b[0], fgc[1] - b[1], fgc[2] - b[2]]; let vvl = vl[0] * vl[0] + vl[1] * vl[1] + vl[2] * vl[2];
+        if vvl < 900.0 { ink[i] = 0.0; continue; }
+        let lvl = vvl.sqrt(); let (o0, o1) = (0.15 * lvl + 8.0, 0.3 * lvl + 16.0);
+        let d = [p[0] as f64 - b[0], p[1] as f64 - b[1], p[2] as f64 - b[2]]; let t = (d[0] * vl[0] + d[1] * vl[1] + d[2] * vl[2]) / vvl;
+        let mut a = t.clamp(0.0, 1.0);
+        if clave && a > 0.0 { let r = [d[0] - t * vl[0], d[1] - t * vl[1], d[2] - t * vl[2]]; let off = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            if off >= o1 { a = 0.0; } else if off > o0 { a *= (o1 - off) / (o1 - o0); } }
+        ink[i] = a as f32; } }
+}
 /// Máximo (max=true) o mínimo de una ventana cuadrada de radio r, separable (filas y luego columnas).
 fn filtro(v: &mut [f32], w: usize, h: usize, r: usize, max: bool) {
     let op = |a: f32, b: f32| if max { a.max(b) } else { a.min(b) };
@@ -106,28 +130,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let mut ink = vec![0f32; w * h];
     // tinta con clave de color: un píxel lejos de la recta fondo→texto (una hoja verde junto a un texto negro) no es tinta
     let clave = std::env::var_os("RECREAR_SIN_CLAVE").is_none(); let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
-    // nativo: el fondo de cada píxel, no uno solo para toda la línea. Un cierre (texto oscuro) o una apertura (texto claro)
-    // con una ventana algo mayor que el trazo borra las letras y deja el fondo local (degradados, una hoja, una foto), que
-    // ya no cuenta como tinta. RECREAR_SIN_FONDO_LOCAL vuelve al fondo único.
-    let local = std::env::var_os("RECREAR_SIN_FONDO_LOCAL").is_none() && size >= 8.0;
-    let fl: Option<[Vec<f32>; 3]> = if local {
-        let oscuro = 0.299 * fgc[0] + 0.587 * fgc[1] + 0.114 * fgc[2] < 0.299 * bgc[0] + 0.587 * bgc[1] + 0.114 * bgc[2];
-        let r = (0.15 * size).ceil().max(2.0) as usize;
-        let mut chs: [Vec<f32>; 3] = std::array::from_fn(|k| { let mut v = vec![0f32; w * h]; for yy in 0..h { for xx in 0..w { v[yy * w + xx] = src.rgba[((y0 + yy) * src.w + x0 + xx) * 4 + k] as f32; } } v });
-        for ch in chs.iter_mut() { filtro(ch, w, h, r, oscuro); filtro(ch, w, h, r, !oscuro); }
-        Some(chs)
-    } else { None };
-    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3]; let i = yy * w + xx;
-        let b = match &fl { Some(c) => [c[0][i] as f64, c[1][i] as f64, c[2][i] as f64], None => bgc };
-        let vl = [fgc[0] - b[0], fgc[1] - b[1], fgc[2] - b[2]]; let vvl = vl[0] * vl[0] + vl[1] * vl[1] + vl[2] * vl[2];
-        if vvl < 900.0 { ink[i] = 0.0; continue; }
-        let lvl = vvl.sqrt(); let (o0, o1) = if fl.is_some() { (0.15 * lvl + 8.0, 0.3 * lvl + 16.0) } else { (o0, o1) };
-        let d = [p[0] as f64 - b[0], p[1] as f64 - b[1], p[2] as f64 - b[2]]; let t = (d[0] * vl[0] + d[1] * vl[1] + d[2] * vl[2]) / vvl;
-        let mut a = t.clamp(0.0, 1.0);
-        if clave && a > 0.0 { let r = [d[0] - t * vl[0], d[1] - t * vl[1], d[2] - t * vl[2]]; let off = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
-            if off >= o1 { a = 0.0; } else if off > o0 { a *= (o1 - off) / (o1 - o0); } }
-        ink[i] = a as f32; } }
-    let _ = lv;
+    tinta_local(src, x0, y0, w, h, fgc, bgc, size, &mut ink); let _ = (lv, o0, o1, clave);
     // nativo: la banda de la línea. En el recorte puede haber otras cosas del color del texto (una foto debajo, una línea
     // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
     // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
