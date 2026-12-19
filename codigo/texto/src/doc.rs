@@ -318,6 +318,83 @@ fn partir_color(src: &Img, q: Prop) -> Vec<Prop> {
         n.gaps.clear(); n.narrow.clear(); n.alt = None; n.cut_l = None; n.split = true; n }).collect()
 }
 
+/// Área de la intersección de dos cajas [x0, y0, x1, y1].
+fn inter_cajas(a: [f64; 4], b: [f64; 4]) -> f64 { (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0) }
+/// La caja recta que contiene un rectángulo girado.
+fn caja_recta(cx: f64, cy: f64, w: f64, h: f64, ang: f64) -> [f64; 4] {
+    let (c, s) = (ang.cos().abs(), ang.sin().abs()); let (ex, ey) = ((w * c + h * s) / 2.0, (w * s + h * c) / 2.0);
+    [cx - ex, cy - ey, cx + ex, cy + ey]
+}
+
+/// La tinta de una caja del detector (que lleva margen alrededor de las letras): el centro, ancho y alto de lo que hay
+/// dentro. Se separan letras y fondo por luminancia (umbral de Otsu); las letras son lo que no toca el borde de la caja.
+/// None si no sale una mancha clara (entonces vale la caja del detector, reducida).
+fn apretar(src: &Img, caja: [f64; 5]) -> Option<(f64, f64, f64, f64)> {
+    let [cx, cy, w, h, ang] = caja;
+    let (gw, gh) = (w.round().max(4.0) as usize, h.round().max(4.0) as usize);
+    if gw * gh > 4_000_000 { return None; }
+    let (c, s) = (ang.cos(), ang.sin());
+    let lum = |x: f64, y: f64| -> f64 {
+        let (x0, y0) = (x.floor(), y.floor()); let (fx, fy) = (x - x0, y - y0);
+        let px = |xx: f64, yy: f64| { let (xx, yy) = ((xx as isize).clamp(0, src.w as isize - 1) as usize, (yy as isize).clamp(0, src.h as isize - 1) as usize); let o = (yy * src.w + xx) * 4;
+            0.299 * src.rgba[o] as f64 + 0.587 * src.rgba[o + 1] as f64 + 0.114 * src.rgba[o + 2] as f64 };
+        px(x0, y0) * (1.0 - fx) * (1.0 - fy) + px(x0 + 1.0, y0) * fx * (1.0 - fy) + px(x0, y0 + 1.0) * (1.0 - fx) * fy + px(x0 + 1.0, y0 + 1.0) * fx * fy
+    };
+    let mut g = vec![0f64; gw * gh];
+    for v in 0..gh { for u in 0..gw {
+        let (lu, lv) = (u as f64 + 0.5 - gw as f64 / 2.0, v as f64 + 0.5 - gh as f64 / 2.0);
+        g[v * gw + u] = lum(cx + lu * c - lv * s - 0.5, cy + lu * s + lv * c - 0.5);
+    } }
+    // Otsu
+    let mut hist = [0f64; 256]; for &x in &g { hist[x.round().clamp(0.0, 255.0) as usize] += 1.0; }
+    let n = g.len() as f64; let total: f64 = (0..256).map(|i| i as f64 * hist[i]).sum();
+    let (mut wb, mut sb, mut mejor, mut t) = (0f64, 0f64, -1f64, 128usize);
+    for i in 0..256 { wb += hist[i]; if wb == 0.0 { continue; } let wf = n - wb; if wf == 0.0 { break; } sb += i as f64 * hist[i];
+        let (mb, mf) = (sb / wb, (total - sb) / wf); let var = wb * wf * (mb - mf) * (mb - mf); if var > mejor { mejor = var; t = i; } }
+    // las letras: la clase que menos sale en el borde de la caja
+    let borde: Vec<f64> = (0..gw).flat_map(|u| [g[u], g[(gh - 1) * gw + u]]).chain((0..gh).flat_map(|v| [g[v * gw], g[v * gw + gw - 1]])).collect();
+    let osc_borde = borde.iter().filter(|&&x| x <= t as f64).count() as f64 / borde.len().max(1) as f64;
+    let oscuras = osc_borde < 0.5;
+    let es = |x: f64| if oscuras { x <= t as f64 } else { x > t as f64 };
+    let filas: Vec<usize> = (0..gh).map(|v| (0..gw).filter(|&u| es(g[v * gw + u])).count()).collect();
+    let min_fila = (gw / 50).max(2);
+    let pico = (0..gh).max_by_key(|&v| filas[v])?;
+    if filas[pico] < min_fila { return None; }
+    let (mut v0, mut v1) = (pico, pico);
+    while v0 > 0 && filas[v0 - 1] >= min_fila { v0 -= 1; }
+    while v1 + 1 < gh && filas[v1 + 1] >= min_fila { v1 += 1; }
+    let cols: Vec<bool> = (0..gw).map(|u| (v0..=v1).any(|v| es(g[v * gw + u]))).collect();
+    let u0 = cols.iter().position(|&b| b)?; let u1 = cols.iter().rposition(|&b| b)?;
+    let (nw, nh) = ((u1 - u0 + 1) as f64, (v1 - v0 + 1) as f64);
+    if nh < 0.3 * h || nw < 0.3 * w || nh > 0.98 * h { return None; }
+    let (du, dv) = ((u0 + u1 + 1) as f64 / 2.0 - gw as f64 / 2.0, (v0 + v1 + 1) as f64 / 2.0 - gh as f64 / 2.0);
+    Some((cx + du * c - dv * s, cy + du * s + dv * c, nw, nh))
+}
+
+/// nativo: las líneas que encuentra el detector de texto (detector_nn, PP-OCRv5) donde no hay ninguna línea leída:
+/// letras con contorno o sombra sobre fotos, rótulos de colores, texto suelto que el análisis de página de Tesseract no
+/// ve. Cada una se lee con el segundo lector (lector_nn) y se queda si lo leído es texto con buena confianza.
+/// RECREAR_SIN_DETECTOR_NN lo quita.
+fn lineas_detector(src: &Img, out: &[Prop]) -> Vec<Prop> {
+    let (Some(det), Some(lec)) = (crate::detector_nn::global(), crate::lector_nn::global()) else { return vec![] };
+    let ya: Vec<[f64; 4]> = out.iter().filter(|q| q.usar).map(|q| caja_recta(q.cx, q.cy, q.w, q.h, q.ang)).collect();
+    let mut nuevas: Vec<Prop> = Vec::new();
+    for c in det.detectar(&src.rgba, src.w, src.h) {
+        let [cx, cy, w, h, ang] = c.caja;
+        let b = caja_recta(cx, cy, w, h, ang); let area = ((b[2] - b[0]) * (b[3] - b[1])).max(1.0);
+        if ya.iter().map(|y| inter_cajas(b, *y)).sum::<f64>() / area >= 0.3 { continue; }
+        let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { continue };
+        if conf < 0.8 || texto.chars().filter(|ch| ch.is_alphanumeric()).count() < 2 { continue; }
+        let (x, y, ww, hh) = apretar(src, c.caja).unwrap_or((cx, cy, (w - 0.4 * h).max(2.0), h / 1.4));
+        let mut q = Prop { text: texto, conf: conf as f64 * 100.0, cx: x, cy: y, w: ww, h: hh, ang, ang_local: ang, found: Some("detector"), sparse: true, ..Default::default() };
+        q.ang = angle(src, &q); q.ang_local = q.ang;
+        q.usar = doc_use(q.conf, &q.text);
+        if std::env::var_os("RECREAR_DEPURA_DETECTOR").is_some() { eprintln!("DETECTOR «{}» conf {:.2} caja {:?} → [{x:.1}, {y:.1}, {ww:.1}, {hh:.1}, {:.2}°]", q.text, conf, c.caja, q.ang.to_degrees()); }
+        if q.usar { nuevas.push(q); }
+    }
+    nuevas
+}
+
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     crate::lienzo::con_sk(src, || {
     let (mut p, _) = detect(src, lec); dep_det("detect", &p);
@@ -352,6 +429,8 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     if std::env::var_os("RECREAR_SIN_GIRO_PAGINA").is_none() && out.iter().filter(|q| (q.ang - ang).abs() < 0.01).count() >= 3 {
         for q in out.iter_mut() { if (q.ang - ang).abs() > 0.03 && crate::ocr::giro_pagina_vale(src, q, ang) { q.ang = ang; } }
     }
+    // nativo: las líneas que solo ve el detector de texto (contorno o sombra sobre fotos, rótulos de colores)
+    out.extend(lineas_detector(src, &out));
     if std::env::var_os("RECREAR_SIN_COLORES").is_none() { out = out.into_iter().flat_map(|q| partir_color(src, q)).collect(); }
     for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }

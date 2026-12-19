@@ -18,3 +18,4 @@ pub mod afinar;
 pub mod svg_editable;
 pub mod sesion;
 pub mod lector_nn;
+pub mod detector_nn;

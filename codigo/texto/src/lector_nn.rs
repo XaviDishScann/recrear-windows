@@ -27,6 +27,14 @@ pub fn carpeta() -> PathBuf {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("modelos"))).unwrap_or_else(|| PathBuf::from("modelos"))
 }
 
+/// Las dimensiones dinámicas de los modelos exportados de PaddlePaddle se llaman «DynamicDimension.N», que tract no
+/// acepta como símbolo: se cambian en memoria por «DynamicDimension_N» (mismo largo, así la protobuf no cambia).
+pub(crate) fn parchear_dims(bytes: &mut [u8]) {
+    let pat = b"DynamicDimension.";
+    let mut i = 0;
+    while i + pat.len() <= bytes.len() { if &bytes[i..i + pat.len()] == pat { bytes[i + pat.len() - 1] = b'_'; i += pat.len(); } else { i += 1; } }
+}
+
 static GLOBAL: OnceLock<Option<LectorNn>> = OnceLock::new();
 
 /// El lector del programa (se carga la primera vez). None si no están los modelos o está apagado.
@@ -38,11 +46,7 @@ pub fn global() -> Option<&'static LectorNn> {
 impl LectorNn {
     pub fn cargar(dir: &Path) -> Result<LectorNn, String> {
         let mut bytes = std::fs::read(dir.join("latin_rec.onnx")).map_err(|e| format!("sin el modelo del lector en «{}»: {e}", dir.display()))?;
-        // las dimensiones dinámicas del modelo exportado se llaman «DynamicDimension.N», que tract no acepta como símbolo:
-        // se cambian en memoria por «DynamicDimension_N» (mismo largo, así la protobuf no cambia)
-        let pat = b"DynamicDimension.";
-        let mut i = 0;
-        while i + pat.len() <= bytes.len() { if &bytes[i..i + pat.len()] == pat { bytes[i + pat.len() - 1] = b'_'; i += pat.len(); } else { i += 1; } }
+        parchear_dims(&mut bytes);
         let mut model = tract_onnx::onnx().model_for_read(&mut std::io::Cursor::new(bytes)).map_err(|e| format!("modelo del lector dañado: {e}"))?;
         let w = model.symbols.sym("W");
         model = model.with_input_fact(0, f32::fact([1.to_dim(), 3.to_dim(), ALTO.to_dim(), w.to_dim()]).into()).map_err(|e| e.to_string())?;
