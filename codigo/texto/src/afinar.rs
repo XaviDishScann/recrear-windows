@@ -88,9 +88,12 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
 /// cada píxel (un cierre, si el texto es oscuro, o una apertura, si es claro, con una ventana algo mayor que el trazo borra
 /// las letras y deja el fondo local: degradados, una hoja, una foto), y un píxel lejos de la recta fondo→texto no es tinta.
 /// RECREAR_SIN_FONDO_LOCAL y RECREAR_SIN_CLAVE vuelven al fondo único y a la proyección simple.
-pub fn tinta_local(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f64; 3], bgc: [f64; 3], size: f64, ink: &mut [f32]) {
-    let clave = std::env::var_os("RECREAR_SIN_CLAVE").is_none();
-    let local = std::env::var_os("RECREAR_SIN_FONDO_LOCAL").is_none() && size >= 8.0;
+/// Devuelve si el fondo del recorte es limpio (papel, un color liso): entonces no hace falta nada de eso, y la limpieza
+/// recortaría el antialiasado de un JPEG; la tinta es la proyección simple sobre el fondo único.
+pub fn tinta_local(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f64; 3], bgc: [f64; 3], size: f64, ink: &mut [f32]) -> bool {
+    let limpio = fondo_limpio(src, x0, y0, w, h, fgc, bgc);
+    let clave = !limpio && std::env::var_os("RECREAR_SIN_CLAVE").is_none();
+    let local = !limpio && std::env::var_os("RECREAR_SIN_FONDO_LOCAL").is_none() && size >= 8.0;
     let fl: Option<[Vec<f32>; 3]> = if local {
         let oscuro = 0.299 * fgc[0] + 0.587 * fgc[1] + 0.114 * fgc[2] < 0.299 * bgc[0] + 0.587 * bgc[1] + 0.114 * bgc[2];
         let r = (0.15 * size).ceil().max(2.0) as usize;
@@ -108,6 +111,48 @@ pub fn tinta_local(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f6
         if clave && a > 0.0 { let r = [d[0] - t * vl[0], d[1] - t * vl[1], d[2] - t * vl[2]]; let off = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
             if off >= o1 { a = 0.0; } else if off > o0 { a *= (o1 - off) / (o1 - o0); } }
         ink[i] = a as f32; } }
+    limpio
+}
+/// Fondo limpio (papel, un color liso, aunque la foto lo ilumine algo desigual): casi ningún píxel del recorte queda lejos
+/// de la recta fondo→texto, y lo que no es tinta en el borde está cerca del color de fondo. RECREAR_SIEMPRE_LIMPIA lo da
+/// siempre por sucio (limpieza siempre, como antes).
+pub fn fondo_limpio(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f64; 3], bgc: [f64; 3]) -> bool {
+    if std::env::var_os("RECREAR_SIEMPRE_LIMPIA").is_some() || w < 2 || h < 2 { return false; }
+    let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).max(1.0); let o1 = 0.3 * vv.sqrt() + 16.0;
+    let mide = |xx: usize, yy: usize| -> (f64, f64, f64) { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
+        let d = [p[0] as f64 - bgc[0], p[1] as f64 - bgc[1], p[2] as f64 - bgc[2]]; let t = (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / vv;
+        let r = [d[0] - t * v[0], d[1] - t * v[1], d[2] - t * v[2]]; ((r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt(), t, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()) };
+    // fuera: lejos de la recta; croma: algo apartado de ella (una hoja verde clara junto a un texto gris queda cerca en
+    // luz pero no en color), que en papel o en un color liso casi no aparece
+    let oc = 24f64.max(0.06 * vv.sqrt()); let (mut fuera, mut croma) = (0usize, 0usize);
+    for yy in 0..h { for xx in 0..w { let o = mide(xx, yy).0; if o >= o1 { fuera += 1; } if o >= oc { croma += 1; } } }
+    let fcroma = croma as f64 / (w * h) as f64;
+    let dep = std::env::var_os("RECREAR_DEPURA_LIMPIO").is_some();
+    if fuera as f64 > 0.02 * (w * h) as f64 { if dep { eprintln!("  fuera={:.3}", fuera as f64 / (w * h) as f64); } return false; }
+    // el borde recorrido en orden; de lo que no es tinta, cuánto se aleja del fondo y cuánto cambia de un píxel al
+    // siguiente: un degradado de luz cambia despacio (limpio), una foto o una textura salta (sucio)
+    let mut camino: Vec<(usize, usize)> = vec![];
+    for xx in 0..w { camino.push((xx, 0)); } for yy in 1..h { camino.push((w - 1, yy)); }
+    for xx in (0..w - 1).rev() { camino.push((xx, h - 1)); } for yy in (1..h - 1).rev() { camino.push((0, yy)); }
+    let px = |xx: usize, yy: usize| { let j = ((y0 + yy) * src.w + x0 + xx) * 4; [src.rgba[j] as f64, src.rgba[j + 1] as f64, src.rgba[j + 2] as f64] };
+    let (mut ds, mut dd): (Vec<f64>, Vec<f64>) = (vec![], vec![]); let mut prev: Option<[f64; 3]> = None;
+    // rugosidad: lo que el fondo se aparta de su media móvil a lo largo del borde (tramos seguidos sin tinta); un
+    // degradado casi no se aparta, una textura sí
+    let (mut tramo, mut rug): (Vec<f64>, Vec<f64>) = (vec![], vec![]);
+    let cierra = |tr: &mut Vec<f64>, rug: &mut Vec<f64>| { let k = 4usize; if tr.len() > 2 * k + 1 { for i in k..tr.len() - k { let m = tr[i - k..=i + k].iter().sum::<f64>() / (2 * k + 1) as f64; rug.push((tr[i] - m).abs()); } } tr.clear(); };
+    for &(xx, yy) in &camino { let (_, t, d) = mide(xx, yy);
+        if t < 0.12 { ds.push(d); let p = px(xx, yy); tramo.push(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]); if let Some(q) = prev { dd.push(((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()); } prev = Some(p); } else { prev = None; cierra(&mut tramo, &mut rug); } }
+    cierra(&mut tramo, &mut rug); rug.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let rug90 = if rug.is_empty() { 0.0 } else { rug[(rug.len() * 9 / 10).min(rug.len() - 1)] };
+    let rug50 = if rug.is_empty() { 0.0 } else { rug[rug.len() / 2] };
+    if ds.len() < 8 || dd.len() < 8 { return false; }
+    ds.sort_by(|a, b| a.partial_cmp(b).unwrap()); dd.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let q = |v: &Vec<f64>, f: f64| v[((v.len() as f64 * f) as usize).min(v.len() - 1)];
+    // textura: rugosa y lejos del fondo medido (el papel de un JPEG también es algo rugoso, pero cerca de su fondo)
+    let textura = rug50 > 0.8 && q(&ds, 0.5) >= 7.0;
+    let ok = q(&dd, 0.8) <= 8.0 && q(&ds, 0.9) <= 0.25 * vv.sqrt() && fcroma <= 0.005 && !textura;
+    if dep { eprintln!("  rug50={rug50:.1} rug90={rug90:.1} croma={fcroma:.4} fuera={:.3} n={} d50={:.0} d90={:.0} salto50={:.0} salto80={:.0} salto90={:.0} |v|={:.0}", fuera as f64 / (w * h) as f64, ds.len(), q(&ds, 0.5), q(&ds, 0.9), q(&dd, 0.5), q(&dd, 0.8), q(&dd, 0.9), vv.sqrt()); }
+    ok
 }
 /// Máximo (max=true) o mínimo de una ventana cuadrada de radio r, separable (filas y luego columnas).
 fn filtro(v: &mut [f32], w: usize, h: usize, r: usize, max: bool) {
@@ -138,17 +183,18 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let mut ink = vec![0f32; w * h];
     // tinta con clave de color: un píxel lejos de la recta fondo→texto (una hoja verde junto a un texto negro) no es tinta
     let clave = std::env::var_os("RECREAR_SIN_CLAVE").is_none(); let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
-    tinta_local(src, x0, y0, w, h, fgc, bgc, size, &mut ink); let _ = (lv, o0, o1, clave);
+    let limpia = tinta_local(src, x0, y0, w, h, fgc, bgc, size, &mut ink); let _ = (lv, o0, o1, clave);
+    if std::env::var_os("RECREAR_DEPURA_LIMPIO").is_some() { eprintln!("limpio={limpia} {text}"); }
     // nativo: la banda de la línea. En el recorte puede haber otras cosas del color del texto (una foto debajo, una línea
     // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
     // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
     // la caja leída de la línea (centro, ancho, alto, giro), si se sabe: lo que queda lejos de ella no es de esta línea
-    if let Some(q) = caja.filter(|q| q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
+    if let Some(q) = caja.filter(|q| !limpia && q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
         let (uc, vc) = (c * (q[0] - x0 as f64) + s * (q[1] - y0 as f64), -s * (q[0] - x0 as f64) + c * (q[1] - y0 as f64));
         let (mu, mv) = (q[2] / 2.0 + 0.3 * q[3], q[3] / 2.0 + 0.15 * q[3] + 2.0);
         for yy in 0..h { for xx in 0..w { let (uu, vv2) = (c * xx as f64 + s * yy as f64, -s * xx as f64 + c * yy as f64); if (uu - uc).abs() > mu || (vv2 - vc).abs() > mv { ink[yy * w + xx] = 0.0; } } }
     }
-    if std::env::var_os("RECREAR_SIN_BANDA").is_none() {
+    if !limpia && std::env::var_os("RECREAR_SIN_BANDA").is_none() {
         let vs = |xx: usize, yy: usize| -s * xx as f64 + c * yy as f64; let us = |xx: usize, yy: usize| c * xx as f64 + s * yy as f64;
         let (vmin, vmax) = { let a = [vs(0, 0), vs(w, 0), vs(0, h), vs(w, h)]; (a.iter().cloned().fold(f64::MAX, f64::min).floor(), a.iter().cloned().fold(f64::MIN, f64::max).ceil()) };
         let nv = (vmax - vmin) as usize + 1; let mut pv = vec![0f64; nv];
