@@ -8,8 +8,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     env:
+      # Solo el C va con clang-cl (igual que en windows.yml). El C++ de Tesseract va con cl.exe de MSVC: clang-cl no acepta /EHc- de su compilación.
       CC_x86_64_pc_windows_msvc: clang-cl
-      CXX_x86_64_pc_windows_msvc: clang-cl
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.97
