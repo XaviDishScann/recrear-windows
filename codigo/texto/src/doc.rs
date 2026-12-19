@@ -227,19 +227,21 @@ pub fn reread(src: &Img, lec: &mut Lector, p: Vec<Prop>, ang: f64, todas: &[Fam]
 }
 fn key(t: &str) -> String { norm(t).chars().filter(|c| c.is_alphabetic() || c.is_numeric()).collect() }
 /// docDetect: toda la detección del documento.
+fn dep_det(et: &str, p: &[Prop]) { if std::env::var_os("RECREAR_DEPURA_DET").is_some() { for q in p { eprintln!("det {et}: ({:.0},{:.0},{:.0}) {:.1} | {}", q.cx, q.cy, q.w, q.conf, q.text); } } }
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
-    let (mut p, _) = detect(src, lec);
+    let (mut p, _) = detect(src, lec); dep_det("detect", &p);
     for q in p.iter_mut() { q.usar = doc_use(q.conf, &q.text); }
     let hs: Vec<f64> = p.iter().map(|q| q.h).collect(); let hm = { let m = med(&hs); if m == 0.0 { 20.0 } else { m } };
     let big = src.w.max(src.h) as f64; let k = 0.5f64.max(4f64.min(30.0 / hm).min(6000.0 / big)); let ang = med_ang(&p);
     { let c = canvas(src, k, ang);
       let mut ps: Vec<Prop> = leer(lec, &c, 11).iter().map(propose).filter(|q| !q.text.trim().is_empty() && q.conf >= 60.0 && RE_LN.is_match(&q.text)).collect();
       if !ps.is_empty() { for q in ps.iter_mut() { q.ang = angle(src, q); q.sparse = true; q.usar = doc_use(q.conf, &q.text); } p = merge(p, ps); } }
-    let mut p: Vec<Prop> = join(p).into_iter().flat_map(split).collect();
+    dep_det("merge", &p);
+    let mut p: Vec<Prop> = join(p).into_iter().flat_map(split).collect(); dep_det("split", &p);
     for q in p.iter_mut() { if q.split && (q.ang - ang).abs() > 0.01 { reanchor(src, q, ang); } }
     if p.len() >= 2 { p = uncovered(src, lec, p, k, ang).into_iter().flat_map(split).collect(); }
-    p = currency(src, lec, p, ang);
-    let (p, _) = reread(src, lec, p, ang, todas);
+    dep_det("uncovered", &p); p = currency(src, lec, p, ang);
+    let (p, _) = reread(src, lec, p, ang, todas); dep_det("reread", &p);
     let mut out: Vec<Prop> = Vec::new();
     for q in p { if out.iter().any(|r| (r.cx - q.cx).hypot(r.cy - q.cy) < 0.4 * q.h.min(r.h) && norm(&r.text) == norm(&q.text)) { continue; } out.push(q); }
     let bad = |q: &Prop| (q.ang - ang).abs() + if q.found == Some("tinta") { 0.005 } else { 0.0 } + if q.split { 0.002 } else { 0.0 } + if q.reanchored { 0.01 } else { 0.0 };

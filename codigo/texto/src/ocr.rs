@@ -267,7 +267,24 @@ pub fn merge(a1: Vec<Prop>, a2: Vec<Prop>) -> Vec<Prop> {
     let val = |ps: &[&Prop]| ps.iter().map(|p| (p.conf / 100.0).powi(2) * n_ln(&p.text) as f64).sum::<f64>();
     let mut out: Vec<Prop> = Vec::new();
     for r in orden { let g = &grupos[&r]; let a: Vec<&Prop> = g.iter().filter(|&&i| all[i].1 == 0).map(|&i| &all[i].0).collect(); let b: Vec<&Prop> = g.iter().filter(|&&i| all[i].1 == 1).map(|&i| &all[i].0).collect();
-        let pick = if b.is_empty() { a } else if a.is_empty() { b } else if val(&b) > val(&a) { b } else { a };
+        let usa_b = !b.is_empty() && (a.is_empty() || val(&b) > val(&a));
+        // nativo: la misma línea con las mismas letras («W here» / «Where»): el texto de la que gana, pero la caja que cubre las dos,
+        // para que ninguna letra se quede fuera (una letra encima de una imagen puede salir solo en una de las dos lecturas)
+        if usa_b && a.len() == 1 && b.len() == 1 && std::env::var_os("RECREAR_SIN_UNION").is_none() {
+            let sq = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+            let (pa, pb) = (a[0], b[0]);
+            if sq(&pa.text) == sq(&pb.text) && (pa.ang - pb.ang).abs() < 0.02 {
+                let (c, s) = (pb.ang.cos(), pb.ang.sin()); let du = c * (pa.cx - pb.cx) + s * (pa.cy - pb.cy);
+                let (l, r) = ((-pb.w / 2.0).min(du - pa.w / 2.0), (pb.w / 2.0).max(du + pa.w / 2.0));
+                if l < -pb.w / 2.0 - 0.15 * pb.h || r > pb.w / 2.0 + 0.15 * pb.h {
+                    let mut q = pb.clone(); let sh = -pb.w / 2.0 - l; let m = (l + r) / 2.0;
+                    q.cx = pb.cx + c * m; q.cy = pb.cy + s * m; q.w = r - l;
+                    if let Some(ws) = q.words.as_mut() { for w in ws.iter_mut() { w.a += sh; w.b += sh; } }
+                    out.push(q); continue;
+                }
+            }
+        }
+        let pick = if usa_b { b } else { a };
         out.extend(pick.into_iter().cloned()); }
     ordenar(&mut out);
     out
@@ -599,7 +616,10 @@ pub fn fit_best(src: &Img, rp: &mut Prop, text: &str, todas: &[Fam], fams: Optio
     let w00 = rp.text.split(' ').next().unwrap_or("").to_string();
     if RE_ICON0.is_match(&w00) && icon_color(lead_color(src, rp)) {
         let p2 = mk_p2(rp); let o2 = OpcFit { gaps: Some(alt.gaps.clone()), narrow: Some(alt.narrow.clone()), ..opt.clone() };
-        if let Some(f2) = fit(src, &p2, &alt.text, &o2, todas) { *rp = p2; rp.text = alt.text.clone(); rp.gaps = alt.gaps.clone(); rp.narrow = alt.narrow.clone(); rp.alt = None; rp.icon = Some(w00); return Some(f2); }
+        if let Some(f2) = fit(src, &p2, &alt.text, &o2, todas) {
+            // nativo: una letra suelta encima de una imagen («W here» sobre una hoja) no es un icono si la línea con ella dibuja mejor la tinta
+            if std::env::var_os("RECREAR_SIN_PRIMERA").is_none() && w00.chars().all(|c| c.is_alphabetic()) && crate::afinar::mejor_texto(src, &f, &f2) == Some(true) { return Some(f); }
+            *rp = p2; rp.text = alt.text.clone(); rp.gaps = alt.gaps.clone(); rp.narrow = alt.narrow.clone(); rp.alt = None; rp.icon = Some(w00); return Some(f2); }
     }
     let Some(wsc) = f.wsc.clone() else { return Some(f) }; if wsc.len() < 2 { return Some(f); }
     let mut rest = wsc[1..].to_vec(); rest.sort_by(|a, b| a.partial_cmp(b).unwrap()); let medv = rest[rest.len() >> 1];

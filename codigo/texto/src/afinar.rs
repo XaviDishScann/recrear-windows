@@ -77,6 +77,13 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, x: f64,
 
 /// Una cara candidata con su colocación de partida: familia, grosor, cursiva, cuerpo, espaciado, origen (x, y) y su nota de
 /// la criba (la diferencia con la tinta, menor es mejor; 0 si no viene de la criba).
+/// Máximo (max=true) o mínimo de una ventana cuadrada de radio r, separable (filas y luego columnas).
+fn filtro(v: &mut [f32], w: usize, h: usize, r: usize, max: bool) {
+    let op = |a: f32, b: f32| if max { a.max(b) } else { a.min(b) };
+    let mut t = vec![0f32; w.max(h)];
+    for y in 0..h { for x in 0..w { let (a, b) = (x.saturating_sub(r), (x + r).min(w - 1)); let mut m = v[y * w + a]; for q in a + 1..=b { m = op(m, v[y * w + q]); } t[x] = m; } v[y * w..y * w + w].copy_from_slice(&t[..w]); }
+    for x in 0..w { for y in 0..h { let (a, b) = (y.saturating_sub(r), (y + r).min(h - 1)); let mut m = v[a * w + x]; for q in a + 1..=b { m = op(m, v[q * w + x]); } t[y] = m; } for y in 0..h { v[y * w + x] = t[y]; } }
+}
 pub type Cand = (std::sync::Arc<crate::fuentes::Familia>, u16, bool, f64, f64, f64, f64, f64);
 
 /// La criba de todas las caras del catálogo (nativo; la web compara solo unas pocas): cada cara se dibuja con el texto
@@ -97,8 +104,67 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     if x1 <= x0 + 4 || y1 <= y0 + 4 { return vec![]; }
     let (w, h) = (x1 - x0, y1 - y0);
     let mut ink = vec![0f32; w * h];
-    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
-        ink[yy * w + xx] = ((((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0)) as f32; } }
+    // tinta con clave de color: un píxel lejos de la recta fondo→texto (una hoja verde junto a un texto negro) no es tinta
+    let clave = std::env::var_os("RECREAR_SIN_CLAVE").is_none(); let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
+    // nativo: el fondo de cada píxel, no uno solo para toda la línea. Un cierre (texto oscuro) o una apertura (texto claro)
+    // con una ventana algo mayor que el trazo borra las letras y deja el fondo local (degradados, una hoja, una foto), que
+    // ya no cuenta como tinta. RECREAR_SIN_FONDO_LOCAL vuelve al fondo único.
+    let local = std::env::var_os("RECREAR_SIN_FONDO_LOCAL").is_none() && size >= 8.0;
+    let fl: Option<[Vec<f32>; 3]> = if local {
+        let oscuro = 0.299 * fgc[0] + 0.587 * fgc[1] + 0.114 * fgc[2] < 0.299 * bgc[0] + 0.587 * bgc[1] + 0.114 * bgc[2];
+        let r = (0.15 * size).ceil().max(2.0) as usize;
+        let mut chs: [Vec<f32>; 3] = std::array::from_fn(|k| { let mut v = vec![0f32; w * h]; for yy in 0..h { for xx in 0..w { v[yy * w + xx] = src.rgba[((y0 + yy) * src.w + x0 + xx) * 4 + k] as f32; } } v });
+        for ch in chs.iter_mut() { filtro(ch, w, h, r, oscuro); filtro(ch, w, h, r, !oscuro); }
+        Some(chs)
+    } else { None };
+    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3]; let i = yy * w + xx;
+        let b = match &fl { Some(c) => [c[0][i] as f64, c[1][i] as f64, c[2][i] as f64], None => bgc };
+        let vl = [fgc[0] - b[0], fgc[1] - b[1], fgc[2] - b[2]]; let vvl = vl[0] * vl[0] + vl[1] * vl[1] + vl[2] * vl[2];
+        if vvl < 900.0 { ink[i] = 0.0; continue; }
+        let lvl = vvl.sqrt(); let (o0, o1) = if fl.is_some() { (0.15 * lvl + 8.0, 0.3 * lvl + 16.0) } else { (o0, o1) };
+        let d = [p[0] as f64 - b[0], p[1] as f64 - b[1], p[2] as f64 - b[2]]; let t = (d[0] * vl[0] + d[1] * vl[1] + d[2] * vl[2]) / vvl;
+        let mut a = t.clamp(0.0, 1.0);
+        if clave && a > 0.0 { let r = [d[0] - t * vl[0], d[1] - t * vl[1], d[2] - t * vl[2]]; let off = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            if off >= o1 { a = 0.0; } else if off > o0 { a *= (o1 - off) / (o1 - o0); } }
+        ink[i] = a as f32; } }
+    let _ = lv;
+    // nativo: la banda de la línea. En el recorte puede haber otras cosas del color del texto (una foto debajo, una línea
+    // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
+    // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
+    if std::env::var_os("RECREAR_SIN_BANDA").is_none() {
+        let vs = |xx: usize, yy: usize| -s * xx as f64 + c * yy as f64; let us = |xx: usize, yy: usize| c * xx as f64 + s * yy as f64;
+        let (vmin, vmax) = { let a = [vs(0, 0), vs(w, 0), vs(0, h), vs(w, h)]; (a.iter().cloned().fold(f64::MAX, f64::min).floor(), a.iter().cloned().fold(f64::MIN, f64::max).ceil()) };
+        let nv = (vmax - vmin) as usize + 1; let mut pv = vec![0f64; nv];
+        for yy in 0..h { for xx in 0..w { let a = ink[yy * w + xx]; if a >= 0.5 { pv[((vs(xx, yy) - vmin) as usize).min(nv - 1)] += 1.0; } } }
+        let vb = vs((x - x0 as f64).max(0.0) as usize, (y - y0 as f64 - 0.3 * size).max(0.0) as usize) - vmin;
+        let mx = pv.iter().cloned().fold(0.0, f64::max);
+        if mx > 0.0 {
+            let lleno = |i: usize| pv[i] > 1.0f64.max(0.002 * mx);
+            let mut k0 = (vb.max(0.0) as usize).min(nv - 1);
+            if !lleno(k0) { let mut best = None; for d in 0..(0.5 * size) as usize { if k0 + d < nv && lleno(k0 + d) { best = Some(k0 + d); break; } if k0 >= d && lleno(k0 - d) { best = Some(k0 - d); break; } } if let Some(b) = best { k0 = b; } }
+            if lleno(k0) {
+                let gap = 2usize.max((0.25 * size) as usize);
+                let (mut a, mut b) = (k0, k0);
+                loop { let mut moved = false; for g in 1..=gap { if a >= g && lleno(a - g) { a -= g; moved = true; break; } } if !moved { break; } }
+                loop { let mut moved = false; for g in 1..=gap { if b + g < nv && lleno(b + g) { b += g; moved = true; break; } } if !moved { break; } }
+                let (va, vb2) = (vmin + a as f64 - 1.0, vmin + b as f64 + 2.0);
+                // columnas dentro de la banda
+                let (umin, umax) = { let q = [us(0, 0), us(w, 0), us(0, h), us(w, h)]; (q.iter().cloned().fold(f64::MAX, f64::min).floor(), q.iter().cloned().fold(f64::MIN, f64::max).ceil()) };
+                let nu = (umax - umin) as usize + 1; let mut pu = vec![0f64; nu];
+                for yy in 0..h { for xx in 0..w { let a = ink[yy * w + xx]; let vv2 = vs(xx, yy); if a >= 0.5 && vv2 >= va && vv2 <= vb2 { pu[((us(xx, yy) - umin) as usize).min(nu - 1)] += a as f64; } } }
+                let hb = (vb2 - va).max(4.0); let gu = (2.0 * hb) as usize + 2;
+                let mut tramos: Vec<(usize, usize, f64)> = vec![]; let mut i = 0;
+                while i < nu { if pu[i] <= 0.0 { i += 1; continue; } let st = i; let mut en = i; let mut m = 0.0; let mut j = i;
+                    while j < nu && j <= en + gu { if pu[j] > 0.0 { en = j; m += pu[j]; } j += 1; }
+                    tramos.push((st, en, m)); i = en + 1; }
+                if let Some(&(ua, ub, _)) = tramos.iter().max_by(|p, q| p.2.partial_cmp(&q.2).unwrap()) {
+                    let (ua, ub) = (umin + ua as f64 - 1.0, umin + ub as f64 + 2.0);
+                    for yy in 0..h { for xx in 0..w { let (uu, vv2) = (us(xx, yy), vs(xx, yy)); if uu < ua || uu > ub || vv2 < va - 0.15 * hb || vv2 > vb2 + 0.15 * hb { ink[yy * w + xx] = 0.0; } } }
+                }
+            }
+        }
+    }
+    if let Ok(dp) = std::env::var("RECREAR_DEPURA_TINTA") { let mut b = format!("P5 {w} {h} 255\n").into_bytes(); b.extend(ink.iter().map(|&a| 255 - (a * 255.0) as u8)); let _ = std::fs::write(format!("{dp}_{x0}_{y0}.pgm"), b); }
     // la caja de la tinta en el marco de la línea (sin su giro): u a lo largo, v hacia abajo
     let (mut u0, mut v0, mut u1, mut v1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
@@ -107,6 +173,8 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     if u0 == f64::MAX || u1 <= u0 + 2.0 || v1 <= v0 + 2.0 { return vec![]; }
     let (wi, hi) = (u1 - u0, v1 - v0);
     let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
+    // si la medida de partida encaja mal, su cuerpo vale poco como límite
+    let (lo_sz, hi_sz) = if f.sc < 0.4 { (0.3, 2.5) } else { (0.6, 1.6) };
     // las caras, en paralelo (cada hilo con su lienzo)
     let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
     for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
@@ -116,7 +184,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
         let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
         if b.height() <= 0.0 || b.width() <= 0.0 { return None; }
-        let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz > 0.6 * size && sz < 1.6 * size) { return None; }
+        let sz = hi / (b.height() as f64 / 100.0); if !(sz.is_finite() && sz > 3.0 && sz > lo_sz * size && sz < hi_sz * size) { return None; }
         let sp = if n > 1 { (wi - b.width() as f64 * sz / 100.0) / (n - 1) as f64 } else { 0.0 };
         if sp.abs() > 0.5 * sz { return None; }
         let pth = cara.trazo(text, sz, sp, 0.0, 0.0);
@@ -129,7 +197,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         Some((fm.clone(), *wt, *it, sz, sp, x0 as f64 + tx, y0 as f64 + ty, e / (suma_ink + sa).max(1.0)))
     }).flatten().collect();
     res.sort_by(|a, b| a.7.partial_cmp(&b.7).unwrap());
-    if let Ok(fam) = std::env::var("RECREAR_DEPURA_CRIBA") { for (i, r) in res.iter().enumerate() { if r.0.nombre == fam { eprintln!("  criba-fam {} {} {} puesto {} nota {:.4} size {:.2}", r.0.nombre, r.1, r.2, i, r.7, r.3); } } eprintln!("  criba caras {}", res.len()); }
+    if let Ok(fam) = std::env::var("RECREAR_DEPURA_CRIBA") { eprintln!("  criba «{}» size {:.1} tinta u {:.0}..{:.0} v {:.0}..{:.0} en ({x0},{y0}) {w}x{h}", text, size, u0, u1, v0, v1); for (i, r) in res.iter().enumerate() { if r.0.nombre == fam { eprintln!("  criba-fam {} {} {} puesto {} nota {:.4} size {:.2}", r.0.nombre, r.1, r.2, i, r.7, r.3); } } eprintln!("  criba caras {}", res.len()); }
     res.truncate(k); res
 }
 
@@ -279,7 +347,26 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         let c = cur.text.chars().nth(i)?;
         let Some(gr) = GRUPOS.iter().find(|g| g.contains(c)) else { continue };
         let mut mejor: Option<(f64, String)> = None;
-        for o in gr.chars().filter(|&o| o != c && cara.tiene(o as u32)) {
+        // solo cambios que pueden ser: una cifra dentro de una palabra de letras (o una letra dentro de un número) no, y
+        // tampoco una mayúscula suelta en medio de una palabra en minúsculas (ni al revés)
+        let cs: Vec<char> = cur.text.chars().collect();
+        let (mut a0, mut a1) = (i, i + 1); while a0 > 0 && !cs[a0 - 1].is_whitespace() { a0 -= 1; } while a1 < cs.len() && !cs[a1].is_whitespace() { a1 += 1; }
+        let palabra: Vec<char> = cs[a0..a1].to_vec(); let j = i - a0;
+        let vecinos: Vec<char> = palabra.iter().enumerate().filter(|(k, _)| *k != j).map(|(_, c)| *c).collect();
+        let letras = vecinos.iter().filter(|c| c.is_alphabetic()).count(); let cifras = vecinos.iter().filter(|c| c.is_ascii_digit()).count();
+        let puede = |o: char| -> bool {
+            if o.is_ascii_digit() && c.is_alphabetic() && letras > 0 && cifras == 0 { return false; }
+            if !o.is_alphanumeric() && c.is_alphanumeric() && letras + cifras > 0 { return false; }
+            if o.is_alphabetic() && c.is_ascii_digit() && cifras > 0 && letras == 0 { return false; }
+            if o.is_alphabetic() && c.is_alphabetic() && o.to_lowercase().eq(c.to_lowercase()) {
+                let otras: Vec<char> = vecinos.iter().copied().filter(|c| c.is_alphabetic()).collect();
+                if otras.is_empty() { return true; }
+                let todas_may = otras.iter().all(|c| c.is_uppercase()); let todas_min = otras.iter().all(|c| c.is_lowercase());
+                if o.is_uppercase() { return todas_may || (j == 0 && todas_min); } else { return j > 0 && todas_min; }
+            }
+            true
+        };
+        for o in gr.chars().filter(|&o| o != c && cara.tiene(o as u32) && puede(o)) {
             let t: String = cur.text.chars().enumerate().map(|(k, x)| if k == i { o } else { x }).collect();
             let mut g = cur.clone(); g.text = t.clone();
             if let Some((ea, eb)) = errores(src, &g, &cur) { if mejora(ea, eb) && mejor.as_ref().map_or(true, |m| ea < m.0) { mejor = Some((ea, t)); } }

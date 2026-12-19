@@ -65,6 +65,7 @@ fn main() {
         let mut info = json!({"id": id, "hallada": pick.map(|p| p.1), "cajas": cajas.len()});
         if let Some((ci, exacta)) = pick {
             let t0b = sc.cajas[ci].plain(); let uid = sc.cajas[ci].uid.clone();
+            info["geo"] = json!(sc.cajas[ci].doc_geo.iter().map(|g| g.p.to_vec()).collect::<Vec<_>>()); info["bb0"] = json!(sc.cajas[ci].bb); info["font"] = json!(sc.cajas[ci].font); info["size"] = json!(sc.cajas[ci].size);
             let t1 = if exacta {
                 // el mismo trozo en la caja, respetando lo que tenga alrededor
                 match t0b.find(viejo) { Some(k) => format!("{}{}{}", &t0b[..k], nuevo, &t0b[k + viejo.len()..]), None => { let tl = t0b.to_lowercase(); match tl.find(&viejo.to_lowercase()) { Some(k) if tl.len() == t0b.len() => format!("{}{}{}", &t0b[..k], nuevo, &t0b[k + viejo.len()..]), _ => nuevo.to_string() } } }

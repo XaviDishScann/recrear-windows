@@ -22,6 +22,8 @@ pub fn ink_map(src: &Img, rx: f64, ry: f64, rw: f64, rh: f64, k: f64) -> Mapa {
     let im = if rx == 0.0 && ry == 0.0 && (rw - tw as f64).abs() < 1e-12 && (rh - th as f64).abs() < 1e-12 && src.w == tw && src.h == th { src.clone() } else { recortar_escalar(src, rx, ry, rw, rh, tw, th) };
     ink_map_img(&im)
 }
+/// La clave de color de la tinta (nativo); RECREAR_SIN_CLAVE la quita (como la web).
+pub fn clave_on() -> bool { static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *C.get_or_init(|| std::env::var_os("RECREAR_SIN_CLAVE").is_none()) }
 pub fn ink_map_img(im: &Img) -> Mapa {
     let (tw, th) = (im.w, im.h); let p = &im.rgba; let n = tw * th;
     let q = |i: usize| ((p[i] as u32 >> 3) << 10) | ((p[i + 1] as u32 >> 3) << 5) | (p[i + 2] as u32 >> 3);
@@ -48,8 +50,14 @@ pub fn ink_map_img(im: &Img) -> Mapa {
     let v = [fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]]; let vv0 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; let vv = if vv0 == 0.0 { 1.0 } else { vv0 };
     let mut ink = vec![0f32; n];
     let (mut x0, mut y0, mut x1, mut y1) = (tw as i64, th as i64, -1i64, -1i64);
+    // nativo: tinta con clave de color. Un píxel lejos de la recta fondo→texto (una hoja verde junto a un texto negro, una foto)
+    // no es tinta del texto; la web lo cuenta. RECREAR_SIN_CLAVE vuelve a lo de la web.
+    let clave = vv0 > 0.0 && clave_on(); let lv = vv.sqrt(); let (o0, o1) = (0.15 * lv + 8.0, 0.3 * lv + 16.0);
     for i in 0..n { let j = i * 4;
-        let t = (((p[j] as f64 - bg[0]) * v[0] + (p[j + 1] as f64 - bg[1]) * v[1] + (p[j + 2] as f64 - bg[2]) * v[2]) / vv).clamp(0.0, 1.0);
+        let d = [p[j] as f64 - bg[0], p[j + 1] as f64 - bg[1], p[j + 2] as f64 - bg[2]];
+        let t0 = (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / vv; let mut t = t0.clamp(0.0, 1.0);
+        if clave && t > 0.0 { let r = [d[0] - t0 * v[0], d[1] - t0 * v[1], d[2] - t0 * v[2]]; let off = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            if off >= o1 { t = 0.0; } else if off > o0 { t *= (o1 - off) / (o1 - o0); } }
         ink[i] = if t < 0.06 { 0.0 } else { t as f32 };
         if t > 0.4 { let x = (i % tw) as i64; let y = (i / tw) as i64; x0 = x0.min(x); x1 = x1.max(x); y0 = y0.min(y); y1 = y1.max(y); } }
     Mapa { ink, w: tw, h: th, bg, fg, caja: if x1 < 0 { None } else { Some([x0, y0, x1 + 1, y1 + 1]) }, contraste: vv.sqrt() }
