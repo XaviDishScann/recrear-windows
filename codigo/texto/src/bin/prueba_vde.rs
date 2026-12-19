@@ -62,11 +62,23 @@ fn main() {
         let cajas: Vec<(usize, String)> = sc.cajas.iter().enumerate().filter(|(_, e)| e.is_doc && !e.del).map(|(i, e)| (i, e.plain())).collect();
         let pick = cajas.iter().find(|(_, t)| norm(t).contains(&nv)).map(|c| (c.0, true))
             .or_else(|| cajas.iter().map(|(i, t)| (*i, strsim(&norm(t), &nv))).max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).filter(|c| c.1 >= 0.6).map(|c| (c.0, false)));
-        let mut info = json!({"id": id, "hallada": pick.map(|p| p.1), "cajas": cajas.len()});
+        // el texto viejo repartido entre varias cajas de la misma línea (palabras de dos colores): se cambia solo la caja
+        // donde cae el cambio, con su trozo del texto nuevo (lo que haría quien edita esa caja)
+        let parcial: Option<(usize, String)> = if pick.map_or(true, |p| !p.1) {
+            let (a, b): (Vec<char>, Vec<char>) = (viejo.chars().collect(), nuevo.chars().collect());
+            let mut pre = 0; while pre < a.len() && pre < b.len() && a[pre] == b[pre] { pre += 1; }
+            let mut suf = 0; while suf < a.len() - pre && suf < b.len() - pre && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] { suf += 1; }
+            cajas.iter().filter_map(|(i, t)| { let tc: Vec<char> = t.trim().chars().collect(); if tc.len() < 3 { return None; }
+                let st: String = tc.iter().collect(); let k = viejo.find(&st)?; if viejo[k + 1..].contains(&st) { return None; }
+                let off = viejo[..k].chars().count(); let fin = off + tc.len();
+                if pre >= off && a.len() - suf <= fin { let nb: String = b[off..(fin as isize + b.len() as isize - a.len() as isize) as usize].iter().collect(); Some((*i, nb)) } else { None } }).next()
+        } else { None };
+        let pick = if let Some((ci, _)) = &parcial { Some((*ci, true)) } else { pick };
+        let mut info = json!({"id": id, "hallada": pick.map(|p| p.1), "cajas": cajas.len(), "parcial": parcial.is_some()});
         if let Some((ci, exacta)) = pick {
             let t0b = sc.cajas[ci].plain(); let uid = sc.cajas[ci].uid.clone();
             info["geo"] = json!(sc.cajas[ci].doc_geo.iter().map(|g| g.p.to_vec()).collect::<Vec<_>>()); info["bb0"] = json!(sc.cajas[ci].bb); info["font"] = json!(sc.cajas[ci].font); info["size"] = json!(sc.cajas[ci].size);
-            let t1 = if exacta {
+            let t1 = if let Some((_, nb)) = &parcial { nb.clone() } else if exacta {
                 // el mismo trozo en la caja, respetando lo que tenga alrededor
                 match t0b.find(viejo) { Some(k) => format!("{}{}{}", &t0b[..k], nuevo, &t0b[k + viejo.len()..]), None => { let tl = t0b.to_lowercase(); match tl.find(&viejo.to_lowercase()) { Some(k) if tl.len() == t0b.len() => format!("{}{}{}", &t0b[..k], nuevo, &t0b[k + viejo.len()..]), _ => nuevo.to_string() } } }
             } else { nuevo.to_string() };

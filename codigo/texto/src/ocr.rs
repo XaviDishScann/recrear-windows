@@ -401,6 +401,14 @@ pub fn angle(src: &Img, p: &Prop) -> f64 {
     best
 }
 
+/// Nativo: ¿dibuja la línea igual de nítida con el giro de la página que con el suyo? Con un recorte justo (sin las
+/// líneas vecinas, que pueden haber decidido el giro propio: un título de un color pegado a texto negro).
+pub fn giro_pagina_vale(src: &Img, p: &Prop, a_pag: f64) -> bool {
+    let k = 0.5f64.max(3f64.min(28.0 / p.h.max(1.0)));
+    let sharp = |a: f64| { let mut q = p.clone(); q.ang = a; let t = crop(src, &q, 0.3, k, 0.08).mapa(); let (mut s1, mut s2) = (0.0, 0.0);
+        for y in 0..t.h { let mut r = 0.0; for x in 0..t.w { r += t.ink[y * t.w + x] as f64; } s1 += r; s2 += r * r; } if s1 != 0.0 { s2 / (s1 * s1) } else { 0.0 } };
+    sharp(a_pag) >= 0.97 * sharp(p.ang)
+}
 pub fn fams_de(cat: &[Arc<Familia>]) -> Vec<Fam> { cat.iter().map(Fam::de).collect() }
 
 // ---------------------------------------------------------------- la medida de la fuente de una línea (ocrFit)
