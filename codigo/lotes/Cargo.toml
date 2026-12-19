@@ -1,0 +1,12 @@
+[package]
+name = "recrear-lotes"
+version = "0.1.0"
+edition = "2024"
+description = "Recrear: lotes, plantilla y QR (fase 8), literales de la app web"
+
+[dependencies]
+recrear-nucleo = { path = "../nucleo" }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
