@@ -4,6 +4,7 @@
 //! caja; el SVG lleva el texto nuevo como <text> en la fuente de la caja; el PNG exportado es lo que enseña la app.
 //! RECREAR_PRUEBA_TEXTO_IMG: el documento; RECREAR_PRUEBA_SALIDA: capturas y archivos; RECREAR_FUENTES y
 //! RECREAR_TESSDATA: las fuentes libres y los idiomas del lector (en la app instalada van junto al .exe).
+//! Al final, Lotes: la fecha pasa a ser {{fecha}} y un CSV de 3 filas da 3 documentos (PNG y SVG con texto editable).
 use egui_kittest::{Harness, kittest::Queryable};
 use recrear_app::app::{App, Formato};
 
@@ -125,4 +126,45 @@ fn editar_texto_y_exportar() {
     assert_eq!((pw, ph), (w, hh));
     assert!(png == px2, "el PNG exportado no es lo que enseña la app");
     println!("EXPORTADO {} {}", ps.display(), pp.display());
+
+    // LOTES: la caja de la fecha pasa a ser la variable {{fecha}}; con 3 filas de datos salen 3 documentos, cada uno con su
+    // fecha en la misma fuente y nada cambiado fuera de esa caja, con el nombre del patrón
+    let ls = h.state().lineas_texto().to_vec();
+    let (iv, lv) = ls.iter().enumerate().find(|(_, x)| x.texto == nuevo).map(|(i, x)| (i, x.clone())).expect("la caja cambiada");
+    let plantilla = lv.texto.replace("15/07/2026", "{{fecha}}");
+    assert!(plantilla.contains("{{fecha}}"), "la caja no tiene la fecha esperada: «{}»", lv.texto);
+    h.state_mut().cambiar_texto(&ctx, iv, plantilla.clone()); h.step(); esperar(&mut h, 1200);
+    assert!(h.state().lineas_texto().iter().any(|x| x.texto == plantilla), "la caja no tiene la variable: {}", h.state().aviso());
+    let csv = salida.join("datos-lote.csv");
+    std::fs::write(&csv, "Fecha;Cliente\n01/01/2027;Ana\n02/02/2027;Luis\n03/03/2027;Marta\n").unwrap();
+    let t = recrear_app::trabajo::leer_datos(&csv).expect("leer el CSV");
+    assert_eq!((t.cols.len(), t.filas.len()), (2, 3));
+    h.state_mut().poner_lote(t);
+    let dir_lote = salida.join("lote");
+    let _ = std::fs::remove_dir_all(&dir_lote);
+    h.state_mut().generar_lote(&ctx, dir_lote.clone()); h.step(); esperar(&mut h, 2400);
+    println!("LOTE: {}", h.state().aviso());
+    let mut hechos: Vec<String> = std::fs::read_dir(&dir_lote).expect("la carpeta del lote").map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    hechos.sort();
+    println!("LOTE: {hechos:?}");
+    assert_eq!(hechos, ["01_01_2027.png", "01_01_2027.svg", "02_02_2027.png", "02_02_2027.svg", "03_03_2027.png", "03_03_2027.svg"], "archivos del lote");
+    let mut previo: Option<Vec<u8>> = None;
+    for f in ["01_01_2027", "02_02_2027", "03_03_2027"] {
+        let sv = std::fs::read_to_string(dir_lote.join(format!("{f}.svg"))).unwrap();
+        let fecha_lote = f.replace('_', "/");
+        assert!(sv.contains(&fecha_lote), "{f}.svg no lleva «{fecha_lote}» como texto");
+        assert!(!sv.contains("{{fecha}}"), "{f}.svg aún lleva la variable");
+        let (lw, lh, lp) = decodificar_png(&std::fs::read(dir_lote.join(format!("{f}.png"))).unwrap());
+        assert_eq!((lw, lh), (w, hh));
+        // fuera de la caja de la fecha, cada documento es la página de antes (con todo el texto vivo)
+        let mut fuera_l = 0;
+        for (k, (a, b)) in lp.chunks_exact(4).zip(px2.chunks_exact(4)).enumerate() {
+            if a[..3] == b[..3] { continue; }
+            let (x, y) = ((k % w) as f64, (k / w) as f64);
+            if x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m { fuera_l += 1; }
+        }
+        assert_eq!(fuera_l, 0, "{f}.png cambió píxeles fuera de la caja de la fecha");
+        assert!(previo.as_ref() != Some(&lp), "{f}.png es igual que el anterior");
+        previo = Some(lp);
+    }
 }

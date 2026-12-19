@@ -229,6 +229,8 @@ pub struct Documento {
     pub th: f64, pub tipo: Tipo, pub blocks: Vec<BloqueDoc>, pub reading_order: Vec<String>, pub tables: Vec<Value>, pub signatures: Vec<(String, String)>,
     pub variables: Vec<VarDoc>, pub relations: Vec<Relacion>, pub report: Vec<Aviso>, pub lines: usize, pub boxes: usize, pub letters: usize, pub ms_apply: f64, pub template: bool,
 }
+/// Se puede copiar entera (lotes: una copia por registro).
+#[derive(Clone)]
 pub struct EscenaDoc { pub w: f64, pub h: f64, pub background: String, pub piezas: Vec<Pieza>, pub cajas: Vec<Caja>, pub doc: Option<Documento>,
     /// p19: el Original (RGBA sobre blanco), las máscaras de las letras de cada línea (calculadas una vez) y lo que falta reconstruir
     pub orig: Option<Arc<crate::fondo::Orig>>, pub masc: std::cell::RefCell<HashMap<String, Option<Arc<crate::fondo::Mascara>>>>, pub pend: Vec<(String, Vec<usize>)>, pub n_fondo: u64 }

@@ -41,36 +41,50 @@ detectando el hardware y adaptándose a él. Salida en capas, con el texto edita
 
 | Fase | Qué | Estado | Prueba |
 |---|---|---|---|
-| 1 | Núcleo (motor que recrea, byte a byte como la web) | cerrada | `pruebas/fase-1` (en /mnt/project-files) |
-| 2 | Precisión máxima (0 píxeles distintos) | cerrada | 14 imágenes en Windows real |
-| 3 | App mínima (ventana, instalador, portable) | cerrada | Windows real: instalador y portable |
-| 4 | Texto editable (lector, tipografías, fondo, edición en la app) | cerrada; mejorando precisión | `pruebas/fase-4`, `pruebas/benchmarks-texto` |
-| 5 | GPU (wgpu: AMD/Nvidia/Intel, igual que la CPU) | cerrada (rama gpu-fase5, unida a main) | `pruebas/fase-5` |
-| 6 | Formatos y PDF | en curso (gpu-fase5) | `pruebas/fase-6` |
-| 7 | Estudio | en curso (estudio-fase7) | — |
-| 8 | Hilos, lotes, QR | en curso (gpu-fase5) | — |
-| 9 | Entrega (Windows real en AMD y Nvidia) | pendiente (gpu-fase5) | — |
+| 1 | Núcleo (motor que recrea) | cerrada | `prueba/windows.py` (calidad propia y determinismo) |
+| 2 | Precisión máxima (0 píxeles distintos) | cerrada | `prueba/windows.py` |
+| 3 | App mínima (ventana, instalador, portable) | cerrada | `prueba/fase3.py`, `prueba/arranque.ps1` |
+| 4 | Texto editable | cerrada; afinando hacia > 96 % | `pruebas/fase-4`, `pruebas/benchmarks-texto`, `codigo/app/tests/texto.rs` |
+| 5 | GPU (wgpu, igual que la CPU) | cerrada y **dentro de la app** (autoprueba al arrancar) | `prueba/gpu.py` |
+| 6 | Formatos | PNG, JPG, TIFF, PSD, **PDF, SVG, WebP, GIF, BMP, ICO** en la app; falta AVIF, HEIC, JXL, RAW/DNG | `prueba/formatos` (1:1), `tests/archivos_rotos.rs` |
+| 7 | Estudio | en la app (botón Estudio); falta su prueba de interfaz (egui_kittest) | `codigo/estudio/tests` (trabajo `estudio` de CI) |
+| 8 | Lotes y QR | lectura de datos y QR hechos (`codigo/lotes`); falta la generación por registro y su interfaz | `pruebas/fase-8` |
+| 9 | Entrega en AMD y Nvidia reales | pendiente (PC de Xavi) | — |
 | 10 | Solo la lista de limitaciones | al final | — |
 
-## Reparto actual (tres ramas, tres tareas en paralelo)
+## Ramas
 
-| Rama | Tarea | Fases | Toca | Notas de la rama |
-|---|---|---|---|---|
-| `main` | precisión del texto | 4 (objetivos 98 % / 96 %) | `codigo/texto`, `codigo/app` (panel de texto), `pruebas/fase-4`, `pruebas/benchmarks-texto` | [traspaso/texto.md](texto.md) |
-| `gpu-fase5` | GPU y lo que sigue | 6, 8, 9 | `codigo/gpu`, `codigo/nucleo` (formatos), `.github/workflows/gpu-windows.yml` | [traspaso/gpu.md en gpu-fase5](https://github.com/XaviDishScann/recrear-windows/blob/gpu-fase5/traspaso/gpu.md) |
-| `estudio-fase7` | Estudio | 7 | no toca `codigo/texto` | [traspaso/estudio.md en estudio-fase7](https://github.com/XaviDishScann/recrear-windows/blob/estudio-fase7/traspaso/estudio.md) (cuando lo suba) |
+Todo está unido en `main` (19-12-2026): `gpu-fase5`, `estudio-fase7` y `texto-trabajo` se unieron sin conflictos en
+`claude/integracion-total`, que se pasa a `main` cuando CI de Windows sale verde. Las ramas viejas se pueden borrar.
+Notas de cada parte: [texto](texto.md), [gpu.md](gpu.md), [estudio.md](estudio.md).
 
-`main` ya contiene `gpu-fase5` hasta `ce0ed5e` (unión `07bbf79`). Para unir más adelante: `git merge origin/<rama>`
-en `main`, compilar la app y repetir la prueba de edición (`codigo/app/tests/texto.rs`) antes de subir.
+## Mejoras del 19-12 por la tarde (sesión de integración)
+
+- App: abre PDF (hayro, página a página), SVG/SVGZ (resvg), WebP, GIF, BMP e ICO; GPU instalada en segundo plano; un
+  fallo interno ya no deja la ventana ocupada (aviso + registro en `%LOCALAPPDATA%\Recrear\fallos.txt`); exportar no
+  cierra la app; manifiesto de Windows (UTF-8, PPP por monitor, rutas largas, sin elevación); versión 0.5.0.
+- Núcleo: fuera un `transmute` de un valor del PNG antes de validarlo (comportamiento indefinido con archivos
+  manipulados), una declaración C duplicada con otra firma y un búfer sin alinear; gancho de pánico sin carreras.
+- Texto: Tesseract encuentra sus idiomas aunque la carpeta tenga «ñ»; **segundo lector neuronal** (`lector_nn.rs`,
+  PP-OCRv5 latín en ONNX con tract) que arbitra con Tesseract por el dibujo; si no se encuentra ninguna línea, se lee la
+  imagen como una línea.
+- Pruebas: calidad propia (sin la web), 1:1 con resvg en los dos motores y en los formatos, robustez con 2.800 archivos
+  dañados, texto con carpeta con «ñ», manifiesto, Estudio en paralelo, GPU en cada push.
 
 ## Cómo compilar y probar
 
-- **En Windows real (lo que vale)**: GitHub Actions. `windows.yml` compila núcleo, app y versión AVX2, corre las
-  14 imágenes contra la web, la fase 3, la ventana, la edición de texto (`factura_0_003`, 2025→2026, SVG editable) y
-  el instalador y el portable de verdad. `texto-windows.yml` prueba las fuentes instaladas en Windows.
-  `gpu-windows.yml` la GPU. Lanzar a mano:
-  `gh api -X POST repos/XaviDishScann/recrear-windows/actions/workflows/windows.yml/dispatches -f ref=main`.
-  Los commits con «[skip ci]» no lanzan nada. Última ejecución completa de `main`: run 50497904585 (07bbf79), verde.
+- **En Windows real (lo que vale)**: GitHub Actions, en cada push. `windows.yml` (dos trabajos en paralelo):
+  - `compilar-y-probar`: núcleo y su robustez (1.600 archivos dañados), app y sus pruebas unitarias (formatos y 1.200
+    archivos dañados), versión AVX2, calidad propia (`prueba/windows.py`: determinismo AVX2/básica y línea base),
+    1:1 con resvg (`prueba/fase3.py`: motor fiel, motor anterior y `prueba/formatos`), ventana, edición de texto
+    (factura, 2025→2026, con fuentes, idiomas y modelos en una carpeta con «ñ») e instalador y portable de verdad
+    (`prueba/arranque.ps1`: abren PNG, JPG, PDF, WebP y SVG; manifiesto UTF-8 dentro de los .exe).
+  - `estudio`: coherencia del Estudio en las 14 imágenes y su SVG.
+  `gpu-windows.yml`: GPU = CPU (WARP) en cada push. `texto-windows.yml` (a mano): fuentes instaladas en Windows.
+  Lanzar a mano: `gh api -X POST repos/XaviDishScann/recrear-windows/actions/workflows/windows.yml/dispatches -f ref=main`.
+  Los commits con «[skip ci]» no lanzan nada.
+  Si una mejora sube la calidad a propósito: `python prueba/windows.py BIN SALIDA --nueva-base` y subir
+  `prueba/linea-base.json` con la explicación.
 - **En Linux** (para medir): detalles en `traspaso/texto.md`.
 
 ## GitHub Actions

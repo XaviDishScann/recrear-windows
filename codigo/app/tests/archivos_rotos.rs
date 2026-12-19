@@ -2,7 +2,8 @@
 //! cambiados, con la cabecera o los tamaños alterados) tienen que dar Ok o un error para el usuario, nunca un pánico ni
 //! un cierre. Las variantes salen de una semilla fija: la prueba es la misma en cada máquina y en cada ejecución.
 //! Las que se abren y son pequeñas se recrean también: `entrada::recrear` puede fallar con un mensaje, no cerrarse.
-//! RECREAR_ROTOS_N cambia cuántas variantes por archivo (por defecto 400).
+//! RECREAR_ROTOS_N cambia cuántas variantes por archivo (por defecto 400). Vive en la app (y no en el núcleo) porque las
+//! pruebas del núcleo arrastran core-math, que en Windows no compila con clang-cl; la app ya compila sus pruebas allí.
 use recrear_nucleo::{entrada, nucleo};
 
 /// xorshift64*: números al azar reproducibles, sin dependencias.

@@ -21,6 +21,9 @@ enum Msg {
     /// un trabajo en segundo plano que se rompió por dentro (pánico): el mensaje para el usuario. Sin esto el hilo moría
     /// sin avisar y la ventana se quedaba «ocupada» para siempre.
     Fallo(String),
+    /// lotes: los datos leídos, y el lote generado (archivos escritos y carpeta)
+    Datos(Result<trabajo::TablaLotes, String>),
+    Lote(Result<(trabajo::ResultadoLote, std::path::PathBuf), String>),
 }
 
 /// Qué exportar con «Exportar».
@@ -65,6 +68,12 @@ pub struct App {
     estudio: Option<recrear_estudio::Estudio>,
     vista_estudio: crate::estudio::Vista,
     en_estudio: bool,
+    /// lotes (fase 8): los datos, el nombre de cada archivo, los formatos y el progreso (filas hechas, total)
+    lote: Option<std::sync::Arc<trabajo::TablaLotes>>,
+    lote_patron: String,
+    lote_png: bool,
+    lote_svg: bool,
+    progreso: Option<(std::sync::Arc<std::sync::atomic::AtomicUsize>, usize)>,
 }
 
 impl Default for App {
@@ -72,7 +81,8 @@ impl Default for App {
         App { doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
-            estudio: None, vista_estudio: Default::default(), en_estudio: false }
+            estudio: None, vista_estudio: Default::default(), en_estudio: false,
+            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None }
     }
 }
 
@@ -209,7 +219,14 @@ impl App {
                 match res { Ok(como) => { self.cambios += 1; self.aviso = format!("Texto cambiado ({como})."); } Err(e) => self.aviso = e }
                 self.texto = Some(ses); self.poner_pintado(ctx, px);
             }
+            Msg::Datos(Ok(t)) => self.recibir_datos(t),
+            Msg::Datos(Err(e)) => self.aviso = e,
+            Msg::Lote(r) => { self.progreso = None; self.aviso = match r {
+                Ok((res, c)) if res.filas_mal.is_empty() => format!("Lote hecho: {} archivos en «{}».", res.escritos, c.display()),
+                Ok((res, c)) => format!("Lote hecho: {} archivos en «{}»; {} filas no cupieron (ver informe-lote.txt).", res.escritos, c.display(), res.filas_mal.len()),
+                Err(e) => e }; }
             Msg::Fallo(e) => {
+                self.progreso = None;
                 trabajo::anotar_fallo(&e);
                 // si falló un cambio de texto, la sesión se fue con el hilo: se vuelve a la recreación (se puede leer otra vez)
                 if self.texto.is_none() && !self.lineas.is_empty() { self.volver_a_recreacion(ctx); }
@@ -284,6 +301,55 @@ impl App {
     pub fn en_estudio(&self) -> bool { self.en_estudio }
     /// ¿Hay cambios del Estudio guardados con «Listo»? Entonces lo que se exporta sale de su escena.
     fn con_estudio(&self) -> bool { !self.en_estudio && self.estudio.as_ref().map_or(false, |e| e.hay_cambios()) }
+
+    /// Lotes: elegir los datos, ver qué variable va con qué columna, el nombre de cada archivo y generar.
+    fn panel_lotes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, libre: bool) {
+        let flojo = ui.visuals().weak_text_color();
+        let vars = trabajo::variables(&self.lineas);
+        ui.label(RichText::new("Escribe {{columna}} en las cajas que cambian en cada documento (por ejemplo {{nombre}}) y elige los datos.").color(flojo).size(12.0));
+        if vars.is_empty() { ui.label(RichText::new("Todavía ninguna caja tiene variables.").color(flojo).size(12.0)); }
+        if ui.add_enabled(libre, egui::Button::new("Datos (CSV, JSON o Excel)…")).clicked() {
+            if let Some(p) = rfd::FileDialog::new().add_filter("Datos", &["csv", "tsv", "txt", "json", "xlsx"]).pick_file() {
+                self.en_segundo_plano(ctx, "Leyendo los datos…", move || Msg::Datos(trabajo::leer_datos(&p)));
+            }
+        }
+        let Some(t) = self.lote.clone() else { return };
+        ui.label(RichText::new(format!("{}: {} filas", t.archivo, t.filas.len())).size(12.5));
+        let mut faltan = 0;
+        for v in &vars {
+            match trabajo::columna_de(v, &t.cols) {
+                Some(i) => { ui.label(RichText::new(format!("✓ {{{{{v}}}}} ← «{}»", t.cols[i])).size(12.0)); }
+                None => { faltan += 1; ui.label(RichText::new(format!("✗ {{{{{v}}}}}: no hay columna con ese nombre (quedará vacía)")).color(ui.visuals().error_fg_color).size(12.0)); }
+            }
+        }
+        ui.horizontal(|ui| { ui.label(RichText::new("Nombre de cada archivo").size(12.0)); ui.add(egui::TextEdit::singleline(&mut self.lote_patron).desired_width(160.0)); });
+        ui.label(RichText::new("{{columna}} pone el dato de la fila; {{n}}, su número.").color(flojo).size(11.5));
+        ui.horizontal(|ui| { ui.checkbox(&mut self.lote_png, "Imagen (.png)"); ui.checkbox(&mut self.lote_svg, "SVG con texto editable"); });
+        let puede = libre && !vars.is_empty() && (self.lote_png || self.lote_svg) && faltan < vars.len();
+        if ui.add_enabled(puede, egui::Button::new(format!("Generar {} documentos…", t.filas.len()))).clicked() {
+            if let Some(carpeta) = rfd::FileDialog::new().pick_folder() { self.generar_lote(ctx, carpeta); }
+        }
+    }
+
+    /// Genera el lote en `carpeta` en segundo plano (lo mismo que el botón «Generar», también para la prueba).
+    pub fn generar_lote(&mut self, ctx: &egui::Context, carpeta: std::path::PathBuf) {
+        let (Some(ses), Some(rs), Some(t)) = (self.texto.clone(), self.recursos.clone(), self.lote.clone()) else { return };
+        if self.ocupado.is_some() { return; }
+        let o = trabajo::OpcionesLote { patron: if self.lote_patron.trim().is_empty() { "documento-{{n}}".into() } else { self.lote_patron.clone() }, png: self.lote_png, svg: self.lote_svg };
+        let hechos = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.progreso = Some((hechos.clone(), t.filas.len()));
+        self.en_segundo_plano(ctx, "Generando el lote…", move || Msg::Lote(trabajo::generar_lote(&ses, &rs, &t, &carpeta, &o, &hechos).map(|n| (n, carpeta))));
+    }
+
+    /// Para la prueba: carga una tabla de lotes ya leída.
+    pub fn poner_lote(&mut self, t: trabajo::TablaLotes) { self.recibir_datos(t); }
+
+    /// Datos de lotes leídos: el aviso, el nombre de cada archivo por defecto (la primera variable) y la tabla.
+    fn recibir_datos(&mut self, t: trabajo::TablaLotes) {
+        self.aviso = format!("«{}»: {} filas, columnas: {}.", t.archivo, t.filas.len(), t.cols.join(", "));
+        if self.lote_patron.is_empty() { self.lote_patron = trabajo::variables(&self.lineas).first().map(|v| format!("{{{{{v}}}}}")).unwrap_or_else(|| "documento-{{n}}".into()); }
+        self.lote = Some(std::sync::Arc::new(t));
+    }
 
     pub fn lineas_texto(&self) -> &[trabajo::LineaTexto] { &self.lineas }
     pub fn cambios_texto(&self) -> usize { self.cambios }
@@ -442,6 +508,8 @@ impl App {
         egui::Panel::right("texto").resizable(true).default_size(340.0).frame(egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 12))).show(ui, |ui| {
             ui.label(fuerte("Texto", 16.0));
             ui.label(RichText::new("Cambia una caja y pulsa Intro. El texto nuevo sale en su misma fuente.").color(flojo).size(12.5));
+            ui.add_space(4.0);
+            egui::CollapsingHeader::new("Lotes: un documento por fila de datos").id_salt("lotes").show(ui, |ui| { self.panel_lotes(ui, ctx, libre); });
             ui.add_space(6.0);
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 for (i, l) in self.lineas.iter().enumerate() {
@@ -551,7 +619,9 @@ impl eframe::App for App {
                 let caja = Rect::from_center_size(zona.center(), egui::vec2(240.0, 56.0));
                 ui.painter().rect_filled(caja, 14, ui.visuals().window_fill.gamma_multiply(0.96));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(caja.shrink2(egui::vec2(18.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                    ui.spinner(); ui.label(format!("{t}  {:.0} s", t0.elapsed().as_secs_f32()));
+                    ui.spinner();
+                    let pr = self.progreso.as_ref().map(|(h, n)| format!("  {} de {}", h.load(std::sync::atomic::Ordering::Relaxed), n)).unwrap_or_default();
+                    ui.label(format!("{t}{pr}  {:.0} s", t0.elapsed().as_secs_f32()));
                 });
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
             }

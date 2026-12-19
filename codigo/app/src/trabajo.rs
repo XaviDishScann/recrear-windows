@@ -271,3 +271,116 @@ pub fn leer_texto(d: &Documento, r: &Recreacion, rs: &Recursos) -> Result<Sesion
     let Some(Escena::Fiel(e)) = &r.escena else { return Err("La edición de texto necesita la recreación del motor fiel (no la del motor anterior).".into()) };
     Sesion::abrir(e, r.exacta.as_deref(), &d.im.rgba, d.im.w, d.im.h, rs)
 }
+
+// ---------------------------------------------------------------- lotes: un documento por registro
+
+/// Los datos de un lote: columnas y filas (el texto de cada columna, en el orden de `cols`).
+#[derive(Clone, Debug, Default)]
+pub struct TablaLotes { pub archivo: String, pub cols: Vec<String>, pub filas: Vec<Vec<String>> }
+
+/// Lee un archivo de datos: CSV (separador detectado), JSON (lista de objetos) o Excel .xlsx (la hoja con más filas), con
+/// la primera fila como nombres de columna.
+pub fn leer_datos(ruta: &std::path::Path) -> Result<TablaLotes, String> {
+    use recrear_lotes::datos;
+    let archivo = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let b = std::fs::read(ruta).map_err(|e| format!("No pude leer «{archivo}»: {e}"))?;
+    if b.len() > 512 << 20 { return Err(format!("«{archivo}» pasa de 512 MB: divídelo en partes.")); }
+    let t = match datos::read(&b, &archivo).map_err(|e| format!("No pude leer «{archivo}»: {e}"))? {
+        datos::Leido::Xlsx(h) => { if h.is_empty() { return Err(format!("«{archivo}» no tiene hojas.")); } datos::table(&h[datos::hoja_mayor(&h)].grid, true) }
+        datos::Leido::Json(t) => t,
+        datos::Leido::Csv(texto) => {
+            let filas = datos::csv_rows(&texto, datos::sep(&texto));
+            let grid: Vec<Vec<Option<String>>> = filas.into_iter().map(|r| r.into_iter().map(Some).collect()).collect();
+            datos::table(&grid, true)
+        }
+    };
+    let filas: Vec<Vec<String>> = t.rows.iter().map(|r| t.cols.iter().map(|c| datos::col(r, c).unwrap_or_default()).collect()).collect();
+    if t.cols.is_empty() || filas.is_empty() { return Err(format!("«{archivo}» no tiene filas de datos.")); }
+    Ok(TablaLotes { archivo, cols: t.cols, filas })
+}
+
+/// Las variables {{así}} que hay en las cajas de texto, en orden y sin repetir.
+pub fn variables(lineas: &[LineaTexto]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for l in lineas { for x in recrear_lotes::datos::tb_vars(&l.texto) { if !v.contains(&x) { v.push(x); } } }
+    v
+}
+
+/// La columna de una variable: el mismo nombre sin distinguir mayúsculas, tildes ni espacios (datos::norm).
+pub fn columna_de(var: &str, cols: &[String]) -> Option<usize> {
+    let n = recrear_lotes::datos::norm(var);
+    cols.iter().position(|c| recrear_lotes::datos::norm(c) == n)
+}
+
+/// Cambia cada {{variable}} de `texto` por su valor en `fila` (vacío si la columna no existe).
+pub fn rellenar(texto: &str, cols: &[String], fila: &[String]) -> String {
+    let mut out = texto.to_string();
+    for v in recrear_lotes::datos::tb_vars(texto) {
+        let val = columna_de(&v, cols).and_then(|i| fila.get(i)).cloned().unwrap_or_default();
+        // la variable puede llevar espacios dentro de las llaves: se busca con una expresión que los admita
+        let re = regex_lite_var(&v);
+        out = re.replace_all(&out, regex::NoExpand(&val)).into_owned();
+    }
+    out
+}
+
+fn regex_lite_var(v: &str) -> regex::Regex { regex::Regex::new(&format!(r"\{{\{{\s*{}\s*\}}\}}", regex::escape(v))).expect("variable") }
+
+/// Un nombre de archivo seguro en Windows (sin \ / : * ? " < > |, sin puntos ni espacios al final, sin nombres
+/// reservados) y de como mucho 120 caracteres.
+pub fn nombre_seguro(s: &str) -> String {
+    let mut t: String = s.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    t = t.trim().trim_end_matches(['.', ' ']).chars().take(120).collect();
+    let base = t.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3"].contains(&base.as_str()) { t.insert(0, '_'); }
+    if t.is_empty() { "documento".into() } else { t }
+}
+
+/// Qué genera un lote: el patrón del nombre de cada archivo ({{columna}} y {{n}}, el número de fila) y los formatos.
+#[derive(Clone, Debug)]
+pub struct OpcionesLote { pub patron: String, pub png: bool, pub svg: bool }
+
+/// Lo que dejó un lote: archivos escritos y las filas que no se pudieron hacer (con el porqué).
+#[derive(Clone, Debug, Default)]
+pub struct ResultadoLote { pub escritos: usize, pub filas_mal: Vec<String> }
+
+/// Genera un documento por fila de `tabla` en `carpeta`: en cada caja, cada {{variable}} se cambia por su columna, se
+/// reconstruye lo de detrás de las letras viejas y se guarda la imagen (PNG) y/o el SVG con el texto editable. Un texto
+/// que no cabe puede bajar su cuerpo hasta el 85 %; si ni así cabe, esa fila no se escribe, se anota en
+/// «informe-lote.txt» y el lote sigue. Los nombres repetidos llevan -2, -3… `hechos` cuenta las filas terminadas.
+pub fn generar_lote(ses: &Sesion, rs: &Recursos, tabla: &TablaLotes, carpeta: &std::path::Path, o: &OpcionesLote,
+                    hechos: &std::sync::atomic::AtomicUsize) -> Result<ResultadoLote, String> {
+    use std::sync::atomic::Ordering;
+    if !o.png && !o.svg { return Err("Elige al menos un formato (PNG o SVG).".into()); }
+    let lineas = ses.lineas(rs);
+    let con_var: Vec<&LineaTexto> = lineas.iter().filter(|l| !recrear_lotes::datos::tb_vars(&l.texto).is_empty()).collect();
+    if con_var.is_empty() { return Err("Ninguna caja tiene variables: escribe {{columna}} en las cajas que cambian en cada documento.".into()); }
+    std::fs::create_dir_all(carpeta).map_err(|e| format!("No pude crear «{}»: {e}", carpeta.display()))?;
+    let mut usados: std::collections::HashSet<String> = Default::default();
+    let mut base_ses = ses.clone();
+    for l in &con_var { base_ses.permitir_reducir(&l.uid, 0.85); }
+    let mut res = ResultadoLote::default();
+    for (i, fila) in tabla.filas.iter().enumerate() {
+        let mut s = base_ses.clone();
+        let mut mal = None;
+        for l in &con_var {
+            let nuevo = rellenar(&l.texto, &tabla.cols, fila);
+            if let Err(e) = s.cambiar(&l.uid, &nuevo, rs) { mal = Some(format!("fila {}: «{}»: {e}", i + 1, nuevo.replace('\n', " "))); break; }
+        }
+        if let Some(m) = mal { res.filas_mal.push(m); hechos.store(i + 1, std::sync::atomic::Ordering::Relaxed); continue; }
+        // el nombre: el patrón con los datos de la fila; {{n}} es el número de fila (desde 1)
+        let mut cols = tabla.cols.clone(); cols.push("n".into());
+        let mut f2 = fila.clone(); f2.push(format!("{:0w$}", i + 1, w = tabla.filas.len().to_string().len()));
+        let mut base = nombre_seguro(&rellenar(&o.patron, &cols, &f2));
+        if usados.contains(&base.to_lowercase()) { let mut k = 2; while usados.contains(&format!("{base}-{k}").to_lowercase()) { k += 1; } base = format!("{base}-{k}"); }
+        usados.insert(base.to_lowercase());
+        if o.png { let (w, h, px) = s.pintar(rs); guardar(&carpeta.join(format!("{base}.png")), &png_rgba(w, h, &px)?)?; res.escritos += 1; }
+        if o.svg { guardar(&carpeta.join(format!("{base}.svg")), s.svg(rs).as_bytes())?; res.escritos += 1; }
+        hechos.store(i + 1, Ordering::Relaxed);
+    }
+    if !res.filas_mal.is_empty() {
+        let t = format!("Recrear {}: lote de «{}» ({} filas)\nFilas sin hacer ({}):\n{}\n", env!("CARGO_PKG_VERSION"), tabla.archivo, tabla.filas.len(), res.filas_mal.len(), res.filas_mal.join("\n"));
+        guardar(&carpeta.join("informe-lote.txt"), t.as_bytes())?;
+    }
+    Ok(res)
+}

@@ -23,6 +23,9 @@ rfd = "0.18"
 rayon = "1"
 png = "0.18"
 resvg = { version = "0.51", default-features = false }
+# lotes (fase 8): leer CSV, JSON y Excel para hacer un documento por registro
+recrear-lotes = { path = "../lotes" }
+regex = "1"
 # la GPU (fase 5): comparaciones de píxeles idénticas a la CPU, comprobadas al arrancar
 recrear-gpu = { path = "../gpu" }
 # WebP, GIF, BMP e ICO (Rust puro); PNG para los ICO que lo llevan dentro

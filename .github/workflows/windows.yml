@@ -37,10 +37,6 @@ jobs:
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
         run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip --bin sonda_escena
-      - name: Robustez del núcleo (1.600 PNG, JPG y TIFF dañados a propósito, sin pánicos ni cierres)
-        if: ${{ !inputs.solo_arranque }}
-        working-directory: codigo/nucleo
-        run: cargo test --release --locked --test archivos_rotos -- --nocapture
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
@@ -48,6 +44,10 @@ jobs:
         if: ${{ !inputs.solo_arranque }}
         working-directory: codigo/app
         run: cargo test --release --locked --lib
+      - name: Robustez de los lectores del núcleo (1.600 PNG, JPG y TIFF dañados a propósito, sin pánicos ni cierres)
+        if: (success() || failure()) && !inputs.solo_arranque
+        working-directory: codigo/app
+        run: cargo test --release --locked --test archivos_rotos -- --nocapture
       - name: Compilar la versión AVX2 (núcleo y app)
         shell: pwsh
         env:

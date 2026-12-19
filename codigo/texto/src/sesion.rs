@@ -43,6 +43,7 @@ pub struct LineaTexto {
     pub caja: [f64; 4],
 }
 
+#[derive(Clone)]
 pub struct Sesion { pub sc: EscenaDoc, pub tipo: String, pub ms_leer: u128, pub todo_editable: bool }
 
 impl Sesion {
@@ -87,6 +88,12 @@ impl Sesion {
         let a = ed::set_text(&mut self.sc, uid, texto, &rs.cat);
         crate::fondo::al_dia(&mut self.sc);
         if a.ok { Ok(a.how) } else { Err(match a.over { Some(o) => format!("El texto nuevo no cabe: sobran {o:.0} px."), None => "No pude poner ese texto.".into() }) }
+    }
+
+    /// Lotes: si un texto nuevo de la caja `uid` no cabe ni con menos espaciado, su cuerpo puede bajar hasta `min` (en
+    /// tanto por uno del actual) en vez de quedarse sin poner. Las demás reglas de la caja no cambian.
+    pub fn permitir_reducir(&mut self, uid: &str, min: f64) {
+        if let Some(i) = self.sc.caja(uid) { let e = &mut self.sc.cajas[i]; e.edit.overflow_policy = "shrink"; e.edit.min_size = Some(min * e.size); }
     }
 
     /// La recreación con los cambios, pintada a tamaño real (RGBA).

@@ -4074,8 +4074,10 @@ dependencies = [
  "rayon",
  "recrear-estudio",
  "recrear-gpu",
+ "recrear-lotes",
  "recrear-nucleo",
  "recrear-texto",
+ "regex",
  "resvg",
  "rfd",
 ]
@@ -4100,6 +4102,19 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "wgpu",
+]
+
+[[package]]
+name = "recrear-lotes"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "num-bigint",
+ "recrear-nucleo",
+ "regex",
+ "serde_json",
+ "unicode-normalization",
+ "zlib-rs",
 ]
 
 [[package]]
