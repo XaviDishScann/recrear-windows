@@ -7,6 +7,11 @@ use skia_safe::Path;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// De dónde salen las fuentes de las cajas de texto: el catálogo solo o los recursos de la edición de texto de la app.
+pub trait Fuentes: Send + Sync { fn cat(&self) -> &Catalogo; }
+impl Fuentes for Catalogo { fn cat(&self) -> &Catalogo { self } }
+impl Fuentes for recrear_texto::sesion::Recursos { fn cat(&self) -> &Catalogo { &self.cat } }
+
 /// La transformación de una pieza (e.t de la web).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct T { pub dx: f64, pub dy: f64, pub sx: f64, pub sy: f64, pub rot: f64 }
@@ -46,7 +51,7 @@ pub struct Estudio {
     pub fut: Vec<Copia>,
     pub tx: Option<Escribiendo>,
     pub lienzo: Lienzo,
-    pub cat: Option<Arc<Catalogo>>,
+    pub cat: Option<Arc<dyn Fuentes>>,
     // copias para deshacer y si la pieza o caja ha cambiado desde su copia
     copia_p: Vec<Option<Arc<Pieza>>>, tocada_p: Vec<bool>,
     copia_c: Vec<Option<Arc<Caja>>>, tocada_c: Vec<bool>,
@@ -64,7 +69,7 @@ const NADA: usize = usize::MAX;
 
 impl Estudio {
     /// Abre el Estudio sobre una escena (la de la recreación, con o sin el texto del documento) y su Original (RGBA del mismo tamaño).
-    pub fn nuevo(sc: EscenaDoc, orig: Arc<Vec<u8>>, cat: Option<Arc<Catalogo>>) -> Estudio {
+    pub fn nuevo(sc: EscenaDoc, orig: Arc<Vec<u8>>, cat: Option<Arc<dyn Fuentes>>) -> Estudio {
         let (w, h) = (sc.w.round() as usize, sc.h.round() as usize);
         let lienzo = Lienzo::nuevo(w, h, orig);
         let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
@@ -91,7 +96,7 @@ impl Estudio {
             Ref::P(i) => { let e = &self.sc.piezas[i]; (e.bb, self.t_de(i).copied().unwrap_or_default(), 2.0) }
             Ref::C(i) => {
                 let e = &self.sc.cajas[i];
-                let b = match &self.cat { Some(c) => ed::maquetar(e, c).caja, None => e.bb };
+                let b = match &self.cat { Some(c) => ed::maquetar(e, c.cat()).caja, None => e.bb };
                 let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
                 // el pivote del giro es el centro de e.bb (como al pintarla)
                 let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
@@ -270,7 +275,7 @@ impl Estudio {
         match r {
             Ref::C(i) => {
                 let Some(cat) = &self.cat else { return false };
-                let e = &self.sc.cajas[i]; let b = ed::maquetar(e, cat).caja;
+                let e = &self.sc.cajas[i]; let b = ed::maquetar(e, cat.cat()).caja;
                 let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
                 let q = local(p, e.bb, &t);
                 q.0 >= b[0] && q.0 <= b[0] + b[2] && q.1 >= b[1] && q.1 <= b[1] + b[3]
@@ -403,13 +408,13 @@ impl Estudio {
         for r in self.sel.clone() { if let Ref::C(i) = r { self.hornear(i); } }
     }
     fn hornear(&mut self, i: usize) {
-        let Some(cat) = self.cat.clone() else { return };
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
         let e = &mut self.sc.cajas[i];
         let Some(t) = e.t.as_mut() else { return };
         if t.dx == 0.0 && t.dy == 0.0 { return; }
         e.x = tf(e.x + t.dx, 3); e.y = tf(e.y + t.dy, 3); t.dx = 0.0; t.dy = 0.0;
         if t.rot == 0.0 { e.t = None; }
-        e.bb = ed::maquetar(e, &cat).caja;
+        e.bb = ed::maquetar(e, cat).caja;
         // una línea del documento movida deja de ser las letras de la recreación: sus letras se esconden y lo de detrás se
         // reconstruye (docTouch)
         if self.sc.cajas[i].is_doc && self.sc.cajas[i].doc_clean { self.sc.cajas[i].doc_free = true; ed::touch_ya(&mut self.sc, i); recrear_texto::fondo::al_dia(&mut self.sc); }
@@ -447,7 +452,7 @@ impl Estudio {
         for &r in &self.sel {
             let c = match r {
                 Ref::P(i) => { let e = &self.sc.piezas[i]; esquinas(e.bb, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &self.t_de(i).copied().unwrap_or_default(), 0.0) }
-                Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c).caja);
+                Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c.cat()).caja);
                     let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
             };
             b = Some(une(b, c));
@@ -459,17 +464,17 @@ impl Estudio {
     /// tbCreate: una caja de texto nueva en (x, top), con la fuente y el tamaño de la última usada (o Montserrat al 6 % del lado
     /// menor), y empieza a escribir en ella. Devuelve su índice.
     pub fn texto_nuevo(&mut self, x: f64, top: f64) -> Option<usize> {
-        let cat = self.cat.clone()?;
+        let fu = self.cat.clone()?; let cat = fu.cat();
         if self.tx.is_some() { self.terminar_texto(); }
         let fam = if cat.familia("Montserrat").is_some() { "Montserrat".to_string() } else { cat.familias.first()?.nombre.clone() };
         let size = (self.sc.w.min(self.sc.h) * 0.06).round().max(12.0);
         let mut e = Caja::nueva(x, top, &fam, 400, size, "#111111", 0.0, "");
         e.by = "mano"; e.layer = CAPA_TEXTOS;
         // la línea base, a la altura de las letras por debajo de top (tbM(...).a)
-        let asc = ed::cara_de_it(&cat, &fam, 400, false).map(|c| c.lineas().0).unwrap_or(0.8) * size;
+        let asc = ed::cara_de_it(cat, &fam, 400, false).map(|c| c.lineas().0).unwrap_or(0.8) * size;
         e.y = tf(top + asc, 2);
         self.guardar();
-        let i = self.anadir(e, &cat);
+        let i = self.anadir(e, cat);
         self.sel = vec![Ref::C(i)];
         self.tx = Some(Escribiendo { i, texto: vec![], cursor: 0, nueva: true, antes: String::new(), fondo_pendiente: false });
         Some(i)
@@ -509,18 +514,18 @@ impl Estudio {
         tx.cursor = match fin { Some(true) => tx.texto.len(), Some(false) => 0, None => (tx.cursor as isize + a).clamp(0, tx.texto.len() as isize) as usize };
     }
     fn aplicar_texto(&mut self) {
-        let Some(cat) = self.cat.clone() else { return };
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
         let (i, s) = { let tx = self.tx.as_ref().unwrap(); (tx.i, tx.texto.iter().collect::<String>()) };
         if self.sc.cajas[i].is_doc {
             // una línea del documento: el mismo cambio que hace la edición del texto (cabe en su sitio, sus letras se esconden);
             // lo de detrás se reconstruye al parar de escribir o al terminar (p19)
             let uid = self.sc.cajas[i].uid.clone();
-            ed::set_text(&mut self.sc, &uid, &s, &cat);
+            ed::set_text(&mut self.sc, &uid, &s, cat);
             if let Some(tx) = self.tx.as_mut() { tx.fondo_pendiente = true; }
             self.sincronizar();
         } else {
             let e = &mut self.sc.cajas[i];
-            e.segs = vec![s]; e.bb = ed::maquetar(e, &cat).caja;
+            e.segs = vec![s]; e.bb = ed::maquetar(e, cat).caja;
             self.cambia(Ref::C(i));
         }
     }
@@ -548,13 +553,13 @@ impl Estudio {
 }
 
 /// Pinta el papel y estos elementos, en su orden (lzPintaEls), como editable::pintar.
-fn pintar_refs(cv: &skia_safe::Canvas, sc: &EscenaDoc, tr: &HashMap<String, T>, caminos: &[Option<Path>], cat: &Option<Arc<Catalogo>>, refs: &[Ref], zona: Option<[f64; 4]>) {
+fn pintar_refs(cv: &skia_safe::Canvas, sc: &EscenaDoc, tr: &HashMap<String, T>, caminos: &[Option<Path>], cat: &Option<Arc<dyn Fuentes>>, refs: &[Ref], zona: Option<[f64; 4]>) {
     let mut bg = skia_safe::Paint::default(); bg.set_color(lienzo::color(&sc.background));
     cv.draw_rect(skia_safe::Rect::from_wh(sc.w.round() as f32, sc.h.round() as f32), &bg);
     for &r in refs {
         match r {
             Ref::P(i) => { let e = &sc.piezas[i]; lienzo::pintar_pieza(cv, e, caminos[i].as_ref(), tr.get(&e.id), zona); }
-            Ref::C(i) => { let e = &sc.cajas[i]; if e.doc_clean { continue; } if let Some(cat) = cat { lienzo::pintar_caja(cv, e, cat); } }
+            Ref::C(i) => { let e = &sc.cajas[i]; if e.doc_clean { continue; } if let Some(cat) = cat { lienzo::pintar_caja(cv, e, cat.cat()); } }
         }
     }
 }

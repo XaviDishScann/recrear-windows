@@ -55,10 +55,14 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
 
 ## Estado
 
-- 19-dic 15:00: plan y diseño hechos; empezado el crate `codigo/estudio` (Cargo.toml y lib.rs; escena.rs, lienzo.rs y svg.rs en camino).
-- Recursos de texto aquí: fuentes con `prueba/preparar_texto.py` (npm funciona); tessdata de GitHub da 403 en este entorno, así que se copian de `apt-get install tesseract-ocr-eng tesseract-ocr-spa` (/usr/share/tesseract-ocr/5/tessdata).
+- 19-dic 15:00: plan y diseño hechos.
+- 19-dic 15:45: crate `codigo/estudio` hecho (escena.rs: escena, orden, rejilla, elegir, mover, flechas, borrar, texto nuevo,
+  escribir en una línea del documento, deshacer/rehacer con copias reutilizadas; lienzo.rs: pintado y medida por zonas).
+  Prueba de coherencia pasando en las 14 imágenes y en un documento: ver `pruebas/fase-7/coherencia/README.md`.
+- Hallazgo importante: las zonas se pintan SIN recorte (con recorte Skia cambia un nivel el borde suavizado de las piezas
+  cortadas). No volver a poner `clip_rect` en `Lienzo::pintar`.
 
 ## Qué falta
 
-- Todo lo de «Diseño» y «Pruebas».
+- SVG con cambios (svg.rs), interfaz en la app (estudio.rs), prueba de interfaz, medida de rendimiento.
 - Pedir a la tarea principal: cifras de rendimiento.js de la web, y comprobar con Chrome que el SVG con cambios es el de la web.

@@ -16,7 +16,7 @@ fn imagenes() -> Vec<std::path::PathBuf> {
 }
 
 /// La escena del Estudio como la abre la app: la recreación fiel con su capa «Corrección exacta» (0 píxeles distintos).
-pub fn abrir(ruta: &std::path::Path, cat: Option<Arc<recrear_texto::fuentes::Catalogo>>) -> Option<Estudio> {
+pub fn abrir(ruta: &std::path::Path, cat: Option<Arc<dyn recrear_estudio::escena::Fuentes>>) -> Option<Estudio> {
     let im = entrada::abrir_archivo(ruta).ok()?;
     let nombre = ruta.file_name().unwrap().to_string_lossy().into_owned();
     let o = nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false };
@@ -33,7 +33,7 @@ impl Azar { fn f(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >>
 
 #[test]
 fn coherencia() {
-    let cat = std::env::var("RECREAR_FUENTES").ok().map(|f| Arc::new(recrear_texto::fuentes::Catalogo::cargar(std::path::Path::new(&f))));
+    let cat = std::env::var("RECREAR_FUENTES").ok().map(|f| Arc::new(recrear_texto::fuentes::Catalogo::cargar(std::path::Path::new(&f))) as Arc<dyn recrear_estudio::escena::Fuentes>);
     let mut fallos = vec![]; let mut resumen = vec![];
     for ruta in imagenes() {
         let nombre = ruta.file_name().unwrap().to_string_lossy().into_owned();
@@ -69,11 +69,12 @@ fn coherencia() {
             let t = std::time::Instant::now(); let ini = e.empezar_mover();
             for k in 1..=16 { e.mover(&ini, dx * k as f64 / 16.0, dy * k as f64 / 16.0); e.repintar(); }
             e.soltar(true); paso(&mut e, "arrastre", t);
-            if std::env::var("RECREAR_DEPURA_COH").is_ok() { for l in e.depura_px(302.0, 145.0) { println!("    {l}"); } }
             let t = std::time::Instant::now(); e.sel.clear(); paso(&mut e, "suelta", t);
             let en_sitio = e.elegir_en((x + dx, y + dy)) == Some(r);
-            println!("  se elige en su sitio nuevo: {en_sitio}");
-            if !en_sitio { fallos.push(format!("{nombre}: la pieza no se elige en su sitio nuevo")); }
+            // como en coherencia.js, solo se informa: si otra pieza queda encima en ese punto, se elige esa (es lo correcto)
+            let encima = e.elegir_en((x + dx, y + dy)).map(|q| e.sc.piezas.get(match q { Ref::P(i) => i, _ => 0 }).map(|p| p.z).unwrap_or(f64::MAX) > e.sc.piezas[match r { Ref::P(i) => i, _ => 0 }].z).unwrap_or(false);
+            println!("  se elige en su sitio nuevo: {en_sitio}{}", if !en_sitio && encima { " (otra pieza queda encima en ese punto)" } else { "" });
+            if !en_sitio && !encima { fallos.push(format!("{nombre}: la pieza no se elige en su sitio nuevo y no hay otra encima")); }
             for (cual, rehacer) in [("deshacer", false), ("rehacer", true)] {
                 let copia = e.ultima(rehacer).cloned().unwrap();
                 let t = std::time::Instant::now(); if rehacer { e.rehacer(); } else { e.deshacer(); }
@@ -112,6 +113,51 @@ fn coherencia() {
             pasos.iter().map(|(n, d, a, b, ms)| format!("{{\"paso\":\"{n}\",\"zona_vs_todo\":{d},\"malos_zonas\":{a},\"malos_todo\":{b},\"ms\":{ms}}}")).collect::<Vec<_>>().join(",")));
     }
     if let Ok(s) = std::env::var("RECREAR_COH_SALIDA") { std::fs::write(s, format!("{{\"imagenes\":[\n{}\n],\"fallos\":{}}}\n", resumen.join(",\n"), fallos.len())).unwrap(); }
+    for f in &fallos { println!("FALLO {f}"); }
+    assert!(fallos.is_empty(), "{} fallos", fallos.len());
+}
+
+/// Un texto del documento (el final de coherencia.js): doble clic en la línea más grande, escribir « xyz» al final, salir (el fondo
+/// se reconstruye) y deshacerlo (vuelven sus letras). Necesita RECREAR_FUENTES y RECREAR_TESSDATA; documento: RECREAR_COH_DOC
+/// (por defecto carta_0_001.png del corpus de la web, en RECREAR_WEB/tests/corpus/documentos).
+#[test]
+fn coherencia_documento() {
+    let (Ok(f), Ok(t)) = (std::env::var("RECREAR_FUENTES"), std::env::var("RECREAR_TESSDATA")) else { println!("sin RECREAR_FUENTES y RECREAR_TESSDATA: se salta"); return };
+    let docs: Vec<std::path::PathBuf> = match std::env::var("RECREAR_COH_DOC") { Ok(v) => v.split(':').map(Into::into).collect(), Err(_) => match std::env::var("RECREAR_WEB") {
+        Ok(w) => vec![std::path::Path::new(&w).join("tests/corpus/documentos/carta_0_001.png")], Err(_) => { println!("sin RECREAR_COH_DOC ni RECREAR_WEB: se salta"); return } } };
+    let rs = Arc::new(recrear_texto::sesion::Recursos::cargar(std::path::Path::new(&f), std::path::Path::new(&t)).expect("recursos"));
+    let mut fallos = vec![];
+    for doc in docs {
+        let nombre = doc.file_name().unwrap().to_string_lossy().into_owned();
+        let im = entrada::abrir_archivo(&doc).unwrap();
+        let o = nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false };
+        let r = entrada::recrear(&nombre, &im, &o).unwrap();
+        let mut pe = precision::Escena::de(&r); let base = precision::pintar(&pe, false); pe.exacta = precision::exacta_robusta(&base, &im.rgba, pe.w, pe.h);
+        let t0 = std::time::Instant::now();
+        let ses = recrear_texto::sesion::Sesion::abrir(&r, Some(&pe), &im.rgba, im.w, im.h, &rs).expect("leer el texto");
+        println!("{nombre}: texto leído en {} ms, {} cajas", t0.elapsed().as_millis(), ses.sc.cajas.len());
+        let mut e = Estudio::nuevo(ses.sc, Arc::new(im.rgba.clone()), Some(rs.clone() as Arc<dyn recrear_estudio::escena::Fuentes>));
+        let fp = std::cell::RefCell::new(vec![]);
+        let paso = |e: &mut Estudio, n: &str| { e.repintar(); let (d, a, b) = e.comprobar(); println!("  {nombre} {n:<20} zona/todo: {d}  malos zonas {a} | todo {b}"); if d != 0 || a != b { fp.borrow_mut().push(format!("{nombre} {n}: {d} px distintos, malos {a} vs {b}")); } };
+        paso(&mut e, "inicio");
+        if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: al abrir con el texto hay {} px distintos del Original", e.lienzo.n_malo)); }
+        let Some(i) = (0..e.sc.cajas.len()).filter(|&i| { let c = &e.sc.cajas[i]; c.is_doc && c.doc_clean && !c.del }).max_by(|&a, &b| { let (p, q) = (&e.sc.cajas[a].bb, &e.sc.cajas[b].bb); (p[2] * p[3]).partial_cmp(&(q[2] * q[3])).unwrap() }) else { fallos.push(format!("{nombre}: sin texto del documento")); continue };
+        let bb = e.sc.cajas[i].bb; let pt = (bb[0] + bb[2] * 0.9, bb[1] + bb[3] / 2.0);
+        let elegido = e.elegir_en(pt); println!("  doble clic en {pt:?}: {elegido:?} (la caja es C({i}))");
+        if elegido != Some(Ref::C(i)) { fallos.push(format!("{nombre}: el doble clic no elige la línea")); }
+        let antes = e.sc.cajas[i].plain();
+        e.editar_texto(i, None); e.cursor(0, Some(true));
+        for c in [" ", "x", "y", "z"] { e.escribir(c); e.repintar(); }
+        e.fondo(); paso(&mut e, "texto_doc");
+        e.terminar_texto(); paso(&mut e, "texto_doc_fin");
+        let ahora = e.sc.cajas[i].plain(); println!("  «{antes}» → «{ahora}»");
+        if ahora != format!("{antes} xyz") { fallos.push(format!("{nombre}: el texto quedó «{ahora}»")); }
+        e.sel.clear(); e.deshacer(); paso(&mut e, "texto_doc_deshacer");
+        let vuelven = e.sc.cajas.iter().filter(|c| c.is_doc && !c.del && !c.doc_clean).count() == 0;
+        println!("  tras deshacer, el texto muestra sus letras: {vuelven}; px distintos del Original: {}", e.lienzo.n_malo);
+        if !vuelven || e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer no devuelve las letras ({} px distintos)", e.lienzo.n_malo)); }
+        fallos.extend(fp.into_inner());
+    }
     for f in &fallos { println!("FALLO {f}"); }
     assert!(fallos.is_empty(), "{} fallos", fallos.len());
 }
