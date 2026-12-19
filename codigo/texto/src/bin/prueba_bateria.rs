@@ -71,8 +71,8 @@ fn main() {
         // «af»: la fuente decidida con su dibujo afinado (sus grosores vecinos y las familias que casi empataron) y la
         // línea afinada al subpíxel (lo que hace doc_fit sin RECREAR_SIN_AFINAR)
         let mut filas_af = filas.clone();
-        { use rayon::prelude::*; filas_af.par_iter_mut().for_each(|r| { if let Some(f) = r.f.as_mut() {
-            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir(&src, f, &fams) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; }
+        { use rayon::prelude::*; filas_af.par_iter_mut().for_each(|r| { let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; if let Some(f) = r.f.as_mut() {
+            if let Some((fam, wt, it, a)) = recrear_texto::afinar::elegir_en(&src, f, &fams, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; }
                 if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, f) { f.fill = col; } } }
         } }); }
         let rows_af = entradas(&filas_af);

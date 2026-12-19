@@ -50,8 +50,8 @@ fn main() {
         let base: Vec<Value> = rows.iter().filter_map(|r| r.f.as_ref().map(|f| json!({"text": f.text, "fam": f.nombre(), "wt": f.wt, "it": f.it, "size": f.size, "sp": f.sp, "fill": f.fill, "x": f.x, "y": f.y, "ang": f.ang, "sc": f.sc, "w": ancho(f)}))).collect();
         // afinada: la familia y el grosor que mejor dibujan la línea entre los vecinos (afinar::elegir)
         let mut af: Vec<Value> = vec![];
-        for r in rows.iter_mut() { if let Some(fu) = r.f.as_mut() {
-            if let Some((fam, wt, it, ad)) = recrear_texto::afinar::elegir(&src, fu, &fams) { fu.fam = fam; fu.wt = wt; fu.it = it; fu.x = ad.x; fu.y = ad.y; fu.size = ad.size; fu.sp = ad.sp; fu.ang = ad.ang; }
+        for r in rows.iter_mut() { let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; if let Some(fu) = r.f.as_mut() {
+            if let Some((fam, wt, it, ad)) = recrear_texto::afinar::elegir_en(&src, fu, &fams, Some(caja)) { fu.fam = fam; fu.wt = wt; fu.it = it; fu.x = ad.x; fu.y = ad.y; fu.size = ad.size; fu.sp = ad.sp; fu.ang = ad.ang; }
             if let Some(c) = fu.fam.cara_cerca(fu.wt, fu.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, fu) { fu.fill = col; } }
             if let Some(t) = recrear_texto::afinar::primera_letra(&src, fu) { fu.text = t; }
             if let Some(t) = recrear_texto::afinar::confusiones(&src, fu) { fu.text = t; }

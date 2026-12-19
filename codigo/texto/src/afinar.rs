@@ -113,7 +113,7 @@ pub type Cand = (std::sync::Arc<crate::fuentes::Familia>, u16, bool, f64, f64, f
 /// La criba de todas las caras del catálogo (nativo; la web compara solo unas pocas): cada cara se dibuja con el texto
 /// leído, con el alto y el ancho de la tinta de la línea (cuerpo y espaciado salen de ahí) y su esquina sobre la de la
 /// tinta, y se mide cuánto difiere de la tinta. Devuelve las `k` que menos difieren, cada una con su colocación.
-pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], k: usize) -> Vec<Cand> {
+pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], k: usize, caja: Option<[f64; 5]>) -> Vec<Cand> {
     use std::sync::Arc;
     let text = f.text.as_str(); let n = text.chars().count(); let size = f.size;
     if text.trim().is_empty() || size < 6.0 || n == 0 { return vec![]; }
@@ -134,6 +134,12 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     // nativo: la banda de la línea. En el recorte puede haber otras cosas del color del texto (una foto debajo, una línea
     // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
     // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
+    // la caja leída de la línea (centro, ancho, alto, giro), si se sabe: lo que queda lejos de ella no es de esta línea
+    if let Some(q) = caja.filter(|q| q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
+        let (uc, vc) = (c * (q[0] - x0 as f64) + s * (q[1] - y0 as f64), -s * (q[0] - x0 as f64) + c * (q[1] - y0 as f64));
+        let (mu, mv) = (q[2] / 2.0 + 0.5 * q[3], q[3] / 2.0 + 0.3 * q[3]);
+        for yy in 0..h { for xx in 0..w { let (uu, vv2) = (c * xx as f64 + s * yy as f64, -s * xx as f64 + c * yy as f64); if (uu - uc).abs() > mu || (vv2 - vc).abs() > mv { ink[yy * w + xx] = 0.0; } } }
+    }
     if std::env::var_os("RECREAR_SIN_BANDA").is_none() {
         let vs = |xx: usize, yy: usize| -s * xx as f64 + c * yy as f64; let us = |xx: usize, yy: usize| c * xx as f64 + s * yy as f64;
         let (vmin, vmax) = { let a = [vs(0, 0), vs(w, 0), vs(0, h), vs(w, h)]; (a.iter().cloned().fold(f64::MAX, f64::min).floor(), a.iter().cloned().fold(f64::MIN, f64::max).ceil()) };
@@ -207,7 +213,9 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
 /// La fuente de la línea, decidida con su dibujo afinado: la elegida y, con ella, sus grosores vecinos y las otras familias
 /// que casi empataron; cada una se afina (mismo ancho de línea) y se queda la que menos difiere de la tinta. Otra fuente
 /// solo gana si baja la diferencia un 3 % o más (un empate no cambia lo elegido).
-pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam]) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> {
+pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam]) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> { elegir_en(src, f, todas, None) }
+/// elegir, sabiendo la caja leída de la línea (centro, ancho, alto, giro).
+pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], caja: Option<[f64; 5]>) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> {
     use std::sync::Arc;
     let cara0 = f.fam.cara_cerca(f.wt, f.it)?; let n = f.text.chars().count();
     let ancho = cara0.ancho(&f.text, f.size, 0.0) + f.sp * n.saturating_sub(1) as f64;
@@ -237,7 +245,7 @@ pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     if std::env::var_os("RECREAR_SIN_CRIBA").is_none() {
         // dos pasos: las 30 mejores de la criba con un afinado corto (80 pruebas) y las 6 mejores de ellas, afinadas del todo
         use rayon::prelude::*;
-        let cr: Vec<Cand> = cribar(src, f, todas, 30).into_iter().filter(|c| !res.iter().any(|r| Arc::ptr_eq(&r.0, &c.0) && r.1 == c.1 && r.2 == c.2)).collect();
+        let cr: Vec<Cand> = cribar(src, f, todas, 30, caja).into_iter().filter(|c| !res.iter().any(|r| Arc::ptr_eq(&r.0, &c.0) && r.1 == c.1 && r.2 == c.2)).collect();
         let mut corto: Vec<(Cand, Afinado)> = cr.into_par_iter().filter_map(|c| { let cara = c.0.cara_estilo(c.1, c.2)?; let a = linea_lim(src, &cara, &f.text, c.3, c.4, c.5, c.6, f.ang, &f.fill, &f.bg, 0.5, 0.2, 80)?; Some((c, a)) }).collect();
         corto.sort_by(|a, b| a.1.err.partial_cmp(&b.1.err).unwrap());
         for (c, a0) in corto.into_iter().take(6) {
