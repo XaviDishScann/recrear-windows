@@ -446,7 +446,7 @@ pub fn num_fmt(s: &str) -> NumFmt {
     let nd = dec.map_or(0, |d| num.split(d).last().unwrap_or("").chars().count());
     let ths: String = match dec { Some(',') => if num.contains('.') { ".".into() } else if RE_SP3.is_match(&num) { " ".into() } else { "".into() },
         Some(_) => if num.contains(',') { ",".into() } else { "".into() },
-        None => RE_TH3.find(&num).map(|m| m.as_str()[..1].to_string()).unwrap_or_default() };
+        None => RE_TH3.find(&num).map(|m| m.as_str().chars().next().map(String::from).unwrap_or_default()).unwrap_or_default() };
     let mut n2: String = if ths.is_empty() { num.clone() } else if ths == " " { num.chars().filter(|c| !c.is_whitespace() && *c != '|').collect() } else { num.replace(ths.trim(), "") };
     if let Some(d) = dec { if let Some(p) = n2.find(d) { n2.replace_range(p..p + d.len_utf8(), "."); } }
     let v = js_number(&n2);

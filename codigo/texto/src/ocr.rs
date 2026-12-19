@@ -115,7 +115,7 @@ pub fn junta_web(t: &str) -> String {
     {
         let es_web = |w: &str| w.contains('@') || w.to_lowercase().starts_with("www");
         // el dominio aún sin terminación: «ejemplo.» tras la @ o tras «www.» (así «x@y.com. Es» no se junta)
-        let sin_tld = |w: &str| { let w = w.trim_end_matches('.'); let d = if let Some(k) = w.find('@') { &w[k + 1..] } else if w.len() >= 4 && w[..4].eq_ignore_ascii_case("www.") { &w[4..] } else { return false; }; !d.is_empty() && !d.contains('.') };
+        let sin_tld = |w: &str| { let w = w.trim_end_matches('.'); let d = if let Some(k) = w.find('@') { &w[k + 1..] } else if w.get(..4).map_or(false, |p| p.eq_ignore_ascii_case("www.")) { &w[4..] } else { return false; }; !d.is_empty() && !d.contains('.') };
         let mut i = 0;
         while i < ws.len() {
             if es_web(&ws[i]) {
@@ -126,7 +126,7 @@ pub fn junta_web(t: &str) -> String {
                     if nxt.len() > 1 && nxt.starts_with('.') && RE_WORD.is_match(nxt[1..].trim_end_matches('.')) && !cur.ends_with('.') { let m = format!("{cur}{nxt}"); ws.splice(i..i + 2, [m]); continue; }
                     break;
                 }
-                if ws[i].len() > 4 && ws[i][..4].eq_ignore_ascii_case("www.") { ws[i] = format!("www.{}", &ws[i][4..]); }
+                if ws[i].len() > 4 && ws[i].get(..4).map_or(false, |p| p.eq_ignore_ascii_case("www.")) { ws[i] = format!("www.{}", &ws[i][4..]); }
             }
             i += 1;
         }

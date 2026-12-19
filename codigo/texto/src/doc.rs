@@ -586,14 +586,43 @@ fn variant_pass(src: &Img, rows: &mut [Fila], d: &mut DocLog, todas: &[Fam]) {
 /// docFit: la fuente de cada línea del documento.
 /// Lo nativo de una línea ya medida: la fuente decidida con su dibujo afinado (criba de todo el catálogo), el color
 /// dentro de sus letras, la primera letra y las letras que se confunden.
-pub fn afinar_fila(src: &Img, r: &mut Fila, todas: &[Fam]) {
-    let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
+pub fn afinar_fila(src: &Img, r: &mut Fila, todas: &[Fam]) { let _ = afinar_fila_err(src, r, todas); }
+/// afinar_fila, y la diferencia que queda con la fuente elegida (para comparar con otra después).
+pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
+    let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; let mut err = None;
     if let Some(f) = r.f.as_mut() {
-        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
+        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
         if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
         if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; }
         if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = crate::afinar::confusiones(src, f) { f.text = t.clone(); r.text = t; } }
     }
+    err
+}
+/// nativo: un documento usa pocas familias. Las que llevan al menos el 15 % de las letras (hasta tres) son las del
+/// documento; una línea con otra familia pasa a la mejor de las del documento si dibuja casi igual (hasta un 3 % peor).
+/// En letra pequeña la criba de cada línea sola falla más (una Sacramento en un «€120,00»); una familia que gana
+/// claramente se queda (un título con otra fuente). RECREAR_SIN_ARMONIA lo quita.
+pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Option<f64>]) {
+    use rayon::prelude::*;
+    let mut peso: std::collections::HashMap<String, f64> = Default::default(); let mut total = 0.0;
+    for r in rows.iter() { if let Some(f) = &r.f { let n = f.text.chars().filter(|c| c.is_alphanumeric()).count() as f64; *peso.entry(f.fam.nombre.clone()).or_default() += n; total += n; } }
+    if total < 20.0 { return; }
+    let mut orden: Vec<(String, f64)> = peso.into_iter().collect(); orden.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+    let dom: Vec<String> = orden.iter().take(3).filter(|(_, w)| *w >= 0.15 * total).map(|(n, _)| n.clone()).collect();
+    if dom.is_empty() { return; }
+    let sub: Vec<Fam> = todas.iter().filter(|f| dom.contains(&f.f.nombre)).cloned().collect();
+    if sub.is_empty() { return; }
+    rows.par_iter_mut().zip(errs.par_iter()).for_each(|(r, e)| {
+        let (Some(e0), Some(f)) = (e, r.f.as_mut()) else { return };
+        if dom.contains(&f.fam.nombre) { return; }
+        let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
+        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, &sub, Some(caja)) {
+            if a.err <= 1.03 * e0 {
+                f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
+                if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
+            }
+        }
+    });
 }
 pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     crate::lienzo::con_sk(src, || {
@@ -626,7 +655,8 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     variant_pass(src, rows, d, todas);
     // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro)
     if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
-        rows.par_iter_mut().for_each(|r| afinar_fila(src, r, todas));
+        let errs: Vec<Option<f64>> = rows.par_iter_mut().map(|r| afinar_fila_err(src, r, todas)).collect();
+        if std::env::var_os("RECREAR_SIN_ARMONIA").is_none() { armonizar_nativo(src, rows, todas, &errs); }
     }
 })
 }

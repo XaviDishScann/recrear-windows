@@ -211,8 +211,11 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         acc.iter().zip(cnt.iter()).map(|(a, c)| if *c > 0.0 { a / c } else { 0.0 }).collect()
     } else { ink };
     let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
-    // si la medida de partida encaja mal, su cuerpo vale poco como límite
-    let (lo_sz, hi_sz) = if f.sc < 0.4 { (0.3, 2.5) } else { (0.6, 1.6) };
+    // el cuerpo de la medida de partida limita la criba (0,6 a 1,6): con margen amplio pasan familias de proporciones muy
+    // distintas (una Sacramento a medio cuerpo en un «€120,00» de 14 px). Solo si esa medida encaja mal y su cuerpo no
+    // casa con el alto de la caja leída (una hoja encima de la W hizo medir 100 px), el margen se abre a 0,3 a 2,5.
+    let cuerpo_raro = caja.map_or(false, |q| q[3] > 2.0 && (f.size > 2.2 * q[3] || f.size < 0.5 * q[3]));
+    let (lo_sz, hi_sz) = if f.sc < 0.4 && (cuerpo_raro || std::env::var_os("RECREAR_CRIBA_TAM_ANCHO").is_some()) { (0.3, 2.5) } else { (0.6, 1.6) };
     // las caras, en paralelo (cada hilo con su lienzo)
     let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
     for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
