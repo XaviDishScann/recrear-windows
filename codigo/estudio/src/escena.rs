@@ -1,0 +1,594 @@
+//! La escena del Estudio y lo que hacen los gestos (el editor de index.html: ED, edSnap/edRestore, punteros y teclas,
+//! con el orden, la rejilla y la elección por geometría de p20_lienzo.js).
+use crate::lienzo::{self, Lienzo};
+use recrear_texto::editable::{self as ed, Caja, EscenaDoc, Giro, Pieza, CAPA_OCULTA, CAPA_TEXTOS};
+use recrear_texto::fuentes::Catalogo;
+use skia_safe::Path;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// De dónde salen las fuentes de las cajas de texto: el catálogo solo o los recursos de la edición de texto de la app.
+pub trait Fuentes: Send + Sync { fn cat(&self) -> &Catalogo; }
+impl Fuentes for Catalogo { fn cat(&self) -> &Catalogo { self } }
+impl Fuentes for recrear_texto::sesion::Recursos { fn cat(&self) -> &Catalogo { &self.cat } }
+
+/// La transformación de una pieza (e.t de la web).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct T { pub dx: f64, pub dy: f64, pub sx: f64, pub sy: f64, pub rot: f64 }
+impl Default for T { fn default() -> T { T { dx: 0.0, dy: 0.0, sx: 1.0, sy: 1.0, rot: 0.0 } } }
+impl T { pub fn es_id(&self) -> bool { self.dx == 0.0 && self.dy == 0.0 && self.sx == 1.0 && self.sy == 1.0 && self.rot == 0.0 } }
+
+/// Un elemento de la escena: una pieza (índice en `sc.piezas`) o una caja de texto (índice en `sc.cajas`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Ref { P(usize), C(usize) }
+
+/// Una copia de la escena para deshacer (edSnap): cada pieza y caja en un Arc que se reutiliza mientras no cambie.
+#[derive(Clone)]
+pub struct Copia { piezas: Vec<Arc<Pieza>>, cajas: Vec<Arc<Caja>>, tr: HashMap<String, T>, pend: Vec<(String, Vec<usize>)>, n_fondo: u64, doc: Option<ed::Documento> }
+
+/// Escribiendo en una caja (ED.tx): su texto letra a letra, el cursor, si es nueva y cómo era al empezar.
+#[derive(Clone, Debug)]
+pub struct Escribiendo { pub i: usize, pub texto: Vec<char>, pub cursor: usize, pub nueva: bool, antes: String, pub fondo_pendiente: bool }
+
+struct Rejilla { x0: f64, y0: f64, cs: f64, nx: usize, ny: usize, c: Vec<Vec<Ref>> }
+impl Rejilla {
+    fn celdas(&self, b: [f64; 4]) -> [usize; 4] {
+        let cl = |v: f64, n: usize| (v.floor().max(0.0) as usize).min(n - 1);
+        [cl((b[0] - self.x0) / self.cs, self.nx), cl((b[1] - self.y0) / self.cs, self.ny), cl((b[2] - self.x0) / self.cs, self.nx), cl((b[3] - self.y0) / self.cs, self.ny)]
+    }
+}
+
+const fn toca(a: [f64; 4], b: [f64; 4]) -> bool { a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1] }
+fn une(a: Option<[f64; 4]>, b: [f64; 4]) -> [f64; 4] { match a { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] } }
+fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unwrap_or(v) }
+
+pub struct Estudio {
+    pub sc: EscenaDoc,
+    /// transformaciones de las piezas movidas, por id
+    pub tr: HashMap<String, T>,
+    pub sel: Vec<Ref>,
+    pub hist: Vec<Copia>,
+    pub fut: Vec<Copia>,
+    pub tx: Option<Escribiendo>,
+    pub lienzo: Lienzo,
+    pub cat: Option<Arc<dyn Fuentes>>,
+    // copias para deshacer y si la pieza o caja ha cambiado desde su copia
+    copia_p: Vec<Option<Arc<Pieza>>>, tocada_p: Vec<bool>,
+    copia_c: Vec<Option<Arc<Caja>>>, tocada_c: Vec<bool>,
+    // orden de pintado (el de editable::pintar: capa, z y posición), con las cajas limpias del documento (no se pintan, se eligen)
+    orden: Vec<Ref>, rango_p: Vec<usize>, rango_c: Vec<usize>, sucio_orden: bool,
+    rej: Option<Rejilla>, bb_p: Vec<Option<[f64; 4]>>, bb_c: Vec<Option<[f64; 4]>>,
+    // trazados ya construidos (lzPath), con la versión de la pieza
+    caminos: Vec<Option<Path>>,
+    sucio: Vec<[f64; 4]>, nuevos: Vec<Ref>,
+    /// la copia al abrir (Cancelar vuelve a ella)
+    inicio: Option<Copia>,
+}
+
+const NADA: usize = usize::MAX;
+
+impl Estudio {
+    /// Abre el Estudio sobre una escena (la de la recreación, con o sin el texto del documento) y su Original (RGBA del mismo tamaño).
+    pub fn nuevo(sc: EscenaDoc, orig: Arc<Vec<u8>>, cat: Option<Arc<dyn Fuentes>>) -> Estudio {
+        let (w, h) = (sc.w.round() as usize, sc.h.round() as usize);
+        let lienzo = Lienzo::nuevo(w, h, orig);
+        let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
+            copia_p: vec![], tocada_p: vec![], copia_c: vec![], tocada_c: vec![], orden: vec![], rango_p: vec![], rango_c: vec![], sucio_orden: true,
+            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None };
+        e.ajustar_largos();
+        e.inicio = Some(e.foto());
+        e.repintar_todo();
+        e
+    }
+
+    fn ajustar_largos(&mut self) {
+        let (np, nc) = (self.sc.piezas.len(), self.sc.cajas.len());
+        self.copia_p.resize(np, None); self.tocada_p.resize(np, true); self.caminos.resize(np, None); self.bb_p.resize(np, None); self.rango_p.resize(np, NADA);
+        self.copia_c.resize(nc, None); self.tocada_c.resize(nc, true); self.bb_c.resize(nc, None); self.rango_c.resize(nc, NADA);
+    }
+
+    pub fn t_de(&self, i: usize) -> Option<&T> { self.tr.get(&self.sc.piezas[i].id) }
+
+    // ------------------------------------------------------------------------------------------------ cajas y orden
+    /// La caja de un elemento en la escena, girado y movido, con margen para el suavizado (lzBB); la del texto, con holgura.
+    pub fn caja_de(&self, r: Ref) -> Option<[f64; 4]> {
+        let (bb, t, m) = match r {
+            Ref::P(i) => { let e = &self.sc.piezas[i]; (e.bb, self.t_de(i).copied().unwrap_or_default(), 2.0) }
+            Ref::C(i) => {
+                let e = &self.sc.cajas[i];
+                let b = match &self.cat { Some(c) => ed::maquetar(e, c.cat()).caja, None => e.bb };
+                let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
+                // el pivote del giro es el centro de e.bb (como al pintarla)
+                let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
+                let s = 2.0 + 0.35 * e.size;
+                return Some(esquinas(b, (px, py), &t, s));
+            }
+        };
+        if !(bb[2].is_finite() && bb[3].is_finite()) { return None; }
+        let (px, py) = (bb[0] + bb[2] / 2.0, bb[1] + bb[3] / 2.0);
+        let s = t.sx.abs().max(t.sy.abs()).max(1.0);
+        Some(esquinas(bb, (px, py), &t, m * s))
+    }
+
+    fn visible(&self, r: Ref) -> bool {
+        match r { Ref::P(i) => { let e = &self.sc.piezas[i]; !e.del && e.layer != CAPA_OCULTA } Ref::C(i) => !self.sc.cajas[i].del }
+    }
+    fn pinta(&self, r: Ref) -> bool { match r { Ref::P(_) => true, Ref::C(i) => !self.sc.cajas[i].doc_clean } }
+    fn bloqueada(&self, r: Ref) -> bool { match r { Ref::P(i) => self.sc.piezas[i].exacta, Ref::C(_) => false } }
+
+    fn rehacer_orden(&mut self) {
+        self.ajustar_largos();
+        let mut els: Vec<(u8, f64, Ref)> = self.sc.piezas.iter().enumerate().map(|(i, e)| (e.layer, e.z, Ref::P(i)))
+            .chain(self.sc.cajas.iter().enumerate().map(|(i, e)| (e.layer, e.z, Ref::C(i)))).filter(|x| self.visible(x.2)).collect();
+        els.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap()));
+        self.orden = els.into_iter().map(|x| x.2).collect();
+        self.rango_p.iter_mut().for_each(|v| *v = NADA); self.rango_c.iter_mut().for_each(|v| *v = NADA);
+        for (k, r) in self.orden.iter().enumerate() { match *r { Ref::P(i) => self.rango_p[i] = k, Ref::C(i) => self.rango_c[i] = k } }
+        // la rejilla de búsqueda por zonas (lzRejilla)
+        let (w, h) = (self.sc.w, self.sc.h); let cs = (w.max(h) / 64.0).max(16.0);
+        let (nx, ny) = (((w / cs).ceil() as usize + 2).max(1), ((h / cs).ceil() as usize + 2).max(1));
+        let mut rej = Rejilla { x0: -cs, y0: -cs, cs, nx, ny, c: vec![vec![]; nx * ny] };
+        self.bb_p.iter_mut().for_each(|v| *v = None); self.bb_c.iter_mut().for_each(|v| *v = None);
+        for k in 0..self.orden.len() {
+            let r = self.orden[k]; let b = self.caja_de(r);
+            match r { Ref::P(i) => self.bb_p[i] = b, Ref::C(i) => self.bb_c[i] = b }
+            if let Some(b) = b { let q = rej.celdas(b); for y in q[1]..=q[3] { for x in q[0]..=q[2] { rej.c[y * nx + x].push(r); } } }
+        }
+        self.rej = Some(rej); self.sucio_orden = false;
+        for r in std::mem::take(&mut self.nuevos) { if let Some(b) = self.bb(r) { self.sucio.push(b); } }
+    }
+    fn bb(&self, r: Ref) -> Option<[f64; 4]> { match r { Ref::P(i) => self.bb_p.get(i).copied().flatten(), Ref::C(i) => self.bb_c.get(i).copied().flatten() } }
+    fn rango(&self, r: Ref) -> usize { match r { Ref::P(i) => self.rango_p[i], Ref::C(i) => self.rango_c[i] } }
+
+    /// Un elemento cambió de sitio o de forma (sin cambiar su capa, su z ni si se ve): su zona de antes y la de ahora se repintan
+    /// y su sitio en la rejilla se pone al día (lzSaca/lzMete).
+    fn cambia(&mut self, r: Ref) {
+        if let Ref::P(i) = r { self.tocada_p[i] = true; self.caminos[i] = None; } else if let Ref::C(i) = r { self.tocada_c[i] = true; }
+        if let Some(b) = self.bb(r) { self.sucio.push(b); }
+        if self.sucio_orden { self.nuevos.push(r); return; }
+        let nb = self.caja_de(r); let ob = self.bb(r);
+        if let Some(rej) = &mut self.rej {
+            if let Some(b) = ob { let q = rej.celdas(b); for y in q[1]..=q[3] { for x in q[0]..=q[2] { let c = &mut rej.c[y * rej.nx + x]; if let Some(k) = c.iter().position(|q| *q == r) { c.swap_remove(k); } } } }
+            if let Some(b) = nb { let q = rej.celdas(b); for y in q[1]..=q[3] { for x in q[0]..=q[2] { rej.c[y * rej.nx + x].push(r); } } }
+        }
+        match r { Ref::P(i) => self.bb_p[i] = nb, Ref::C(i) => self.bb_c[i] = nb }
+        if let Some(b) = nb { self.sucio.push(b); }
+    }
+    /// Cambió la capa, la z, si se ve o la lista de elementos: se rehace el orden (y lo de antes y después se repinta).
+    fn cambia_orden(&mut self, r: Ref) {
+        if let Ref::P(i) = r { if i < self.tocada_p.len() { self.tocada_p[i] = true; self.caminos[i] = None; } } else if let Ref::C(i) = r { if i < self.tocada_c.len() { self.tocada_c[i] = true; } }
+        if let Some(b) = self.bb(r) { self.sucio.push(b); }
+        self.nuevos.push(r); self.sucio_orden = true;
+    }
+
+    /// Los elementos que se pintan y tocan una zona, en su orden (lzEn).
+    fn en(&mut self, z: [f64; 4]) -> Vec<Ref> {
+        if self.sucio_orden { self.rehacer_orden(); }
+        let rej = self.rej.as_ref().unwrap(); let q = rej.celdas(z);
+        let mut out: Vec<Ref> = vec![]; let mut visto = std::collections::HashSet::new();
+        for y in q[1]..=q[3] { for x in q[0]..=q[2] { for &r in &rej.c[y * rej.nx + x] { if visto.insert(r) { if let Some(b) = self.bb(r) { if toca(b, z) { out.push(r); } } } } } }
+        out.sort_by_key(|r| self.rango(*r)); out
+    }
+
+    // ------------------------------------------------------------------------------------------------ pintar
+    /// Construye los trazados que faltan de estas piezas (lzPath), antes de pintar.
+    fn preparar(&mut self, refs: &[Ref]) {
+        for &r in refs { if let Ref::P(i) = r { if self.sc.piezas[i].runs.is_none() && self.caminos[i].is_none() { self.caminos[i] = Some(lienzo::camino(&self.sc.piezas[i])); } } }
+    }
+
+    /// Repinta y vuelve a medir solo lo que cambió (en zonas de píxeles enteros). Si lo tocado pasa del 35 % de la imagen, todo.
+    pub fn repintar(&mut self) {
+        if self.sucio_orden { self.rehacer_orden(); }
+        if self.sucio.is_empty() { return; }
+        let (w, h) = (self.lienzo.w as f64, self.lienzo.h as f64);
+        let mut zs: Vec<[f64; 4]> = vec![];
+        for r in std::mem::take(&mut self.sucio) {
+            let mut a = [(r[0].floor() - 1.0).max(0.0), (r[1].floor() - 1.0).max(0.0), (r[2].ceil() + 1.0).min(w), (r[3].ceil() + 1.0).min(h)];
+            if a[2] <= a[0] || a[3] <= a[1] { continue; }
+            let mut i = 0; while i < zs.len() { if toca(zs[i], a) { a = une(Some(zs[i]), a); zs.swap_remove(i); i = 0; } else { i += 1; } }
+            zs.push(a);
+        }
+        let area: f64 = zs.iter().map(|a| (a[2] - a[0]) * (a[3] - a[1])).sum();
+        if area > 0.35 * w * h { return self.repintar_todo(); }
+        for a in zs {
+            let refs = self.en([a[0] - 2.0, a[1] - 2.0, a[2] + 2.0, a[3] + 2.0]);
+            self.preparar(&refs);
+            let (sc, tr, cm, cat) = (&self.sc, &self.tr, &self.caminos, &self.cat);
+            self.lienzo.pintar(Some([a[0] as usize, a[1] as usize, a[2] as usize, a[3] as usize]), |cv| pintar_refs(cv, sc, tr, cm, cat, &refs, Some(a)));
+        }
+    }
+    /// La caja en píxeles enteros con la que Skia decide cómo pintar una pieza (conservative_round_to_int de los límites de su
+    /// trazado, con su movimiento); None para los tramos de píxeles (sin suavizar: el recorte no los cambia).
+    fn ir_skia(&mut self, i: usize) -> Option<[f64; 4]> {
+        let e = &self.sc.piezas[i]; if e.runs.is_some() { return None; }
+        if self.caminos[i].is_none() { self.caminos[i] = Some(lienzo::camino(e)); }
+        let b = *self.caminos[i].as_ref().unwrap().bounds();
+        let t = self.tr.get(&e.id).copied().unwrap_or_default();
+        let piv = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
+        let c = esquinas([b.left as f64, b.top as f64, (b.right - b.left) as f64, (b.bottom - b.top) as f64], piv, &t, 0.0);
+        Some([c[0].floor() - 1.0, c[1].floor() - 1.0, c[2].ceil() + 1.0, c[3].ceil() + 1.0])
+    }
+    /// Depuración: los elementos que tocan un píxel, con su caja de Skia y su caja en la rejilla.
+    pub fn depura_px(&mut self, x: f64, y: f64) -> Vec<String> {
+        let refs = self.en([x - 2.0, y - 2.0, x + 3.0, y + 3.0]);
+        refs.into_iter().map(|r| { let ir = if let Ref::P(i) = r { self.ir_skia(i) } else { None }; format!("{r:?} rango {} ir {:?} bb {:?} t {:?}", self.rango(r), ir, self.bb(r), if let Ref::P(i) = r { self.t_de(i).copied() } else { None }) }).collect()
+    }
+    /// Hace crecer una zona hasta que ninguna pieza pequeña ni caja de texto que toque quede cortada por ella.
+    fn cerrar(&mut self, mut a: [f64; 4], w: f64, h: f64) -> [f64; 4] {
+        let dentro = |r: [f64; 4], a: [f64; 4]| { let r = [r[0].max(0.0), r[1].max(0.0), r[2].min(w), r[3].min(h)]; r[0] >= a[0] && r[1] >= a[1] && r[2] <= a[2] && r[3] <= a[3] };
+        loop {
+            let mut crece = false;
+            for r in self.en([a[0] - 2.0, a[1] - 2.0, a[2] + 2.0, a[3] + 2.0]) {
+                let b = match r {
+                    Ref::P(i) => match self.ir_skia(i) { Some(b) if (b[2] - b[0]) <= 36.0 || (b[2] - b[0]) * (b[3] - b[1]) <= 1300.0 => b, _ => continue },
+                    Ref::C(_) => match self.bb(r) { Some(b) => b, None => continue },
+                };
+                if !toca(b, a) || dentro(b, a) { continue; }
+                a = [a[0].min(b[0].max(0.0)).floor(), a[1].min(b[1].max(0.0)).floor(), a[2].max(b[2].min(w)).ceil(), a[3].max(b[3].min(h)).ceil()]; crece = true;
+            }
+            if !crece { return a; }
+        }
+    }
+
+    /// Pinta y mide todo de nuevo.
+    pub fn repintar_todo(&mut self) {
+        if self.sucio_orden { self.rehacer_orden(); }
+        self.sucio.clear();
+        let refs = self.orden.clone(); self.preparar(&refs);
+        let (sc, tr, cm, cat) = (&self.sc, &self.tr, &self.caminos, &self.cat);
+        self.lienzo.pintar(None, |cv| pintar_refs(cv, sc, tr, cm, cat, &refs, None));
+    }
+    /// La prueba de coherencia: pinta y mide todo en otro lienzo y lo compara con lo pintado por partes. Devuelve
+    /// (píxeles distintos entre los dos, píxeles distintos del Original por partes, lo mismo medido todo de nuevo).
+    pub fn comprobar(&mut self) -> (usize, usize, usize) {
+        self.repintar();
+        if self.sucio_orden { self.rehacer_orden(); }
+        let refs = self.orden.clone(); self.preparar(&refs);
+        let mut l = Lienzo::nuevo(self.lienzo.w, self.lienzo.h, Arc::new(self.lienzo.original().to_vec()));
+        l.pintar(None, |cv| pintar_refs(cv, &self.sc, &self.tr, &self.caminos, &self.cat, &refs, None));
+        let d = l.px.chunks_exact(4).zip(self.lienzo.px.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        if d > 0 && std::env::var("RECREAR_DEPURA_COH").is_ok() {
+            for (k, (a, b)) in l.px.chunks_exact(4).zip(self.lienzo.px.chunks_exact(4)).enumerate() { if a != b { eprintln!("    px ({}, {}): todo {:?} zonas {:?}", k % l.w, k / l.w, a, b); } }
+            eprintln!("    zonas repintadas: {:?}", &self.lienzo.cambios[self.lienzo.cambios.len().saturating_sub(40)..]);
+        }
+        (d, self.lienzo.n_malo, l.n_malo)
+    }
+    /// Lo pintado todo de nuevo (para comparar con editable::pintar o guardar capturas).
+    pub fn pintar_todo(&mut self) -> Vec<u8> {
+        if self.sucio_orden { self.rehacer_orden(); }
+        let refs = self.orden.clone(); self.preparar(&refs);
+        let mut l = Lienzo::nuevo(self.lienzo.w, self.lienzo.h, Arc::new(self.lienzo.original().to_vec()));
+        l.pintar(None, |cv| pintar_refs(cv, &self.sc, &self.tr, &self.caminos, &self.cat, &refs, None));
+        l.px
+    }
+
+    // ------------------------------------------------------------------------------------------------ elegir
+    /// La pieza o caja bajo un punto de la escena, de arriba abajo, sin las bloqueadas (lzPick). `k`: píxeles de pantalla por
+    /// píxel de la escena (la tolerancia).
+    pub fn elegir_en(&mut self, p: (f64, f64)) -> Option<Ref> {
+        let mut cand = self.en([p.0, p.1, p.0, p.1]);
+        cand.retain(|r| self.bb(*r).map_or(false, |b| p.0 >= b[0] && p.0 <= b[2] && p.1 >= b[1] && p.1 <= b[3]));
+        cand.reverse();
+        cand.into_iter().find(|&r| self.visible(r) && !self.bloqueada(r) && self.toque(r, p))
+    }
+    fn toque(&mut self, r: Ref, p: (f64, f64)) -> bool {
+        match r {
+            Ref::C(i) => {
+                let Some(cat) = &self.cat else { return false };
+                let e = &self.sc.cajas[i]; let b = ed::maquetar(e, cat.cat()).caja;
+                let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
+                let q = local(p, e.bb, &t);
+                q.0 >= b[0] && q.0 <= b[0] + b[2] && q.1 >= b[1] && q.1 <= b[1] + b[3]
+            }
+            Ref::P(i) => {
+                let t = self.t_de(i).copied().unwrap_or_default();
+                let e = &self.sc.piezas[i]; let q = local(p, e.bb, &t);
+                if let Some(rr) = &e.runs {
+                    let y = q.1.floor() as i32;
+                    return rr.chunks_exact(3).any(|s| s[1] == y && q.0 >= s[0] as f64 && q.0 < (s[0] + s[2]) as f64);
+                }
+                if self.caminos[i].is_none() { self.caminos[i] = Some(lienzo::camino(&self.sc.piezas[i])); }
+                self.caminos[i].as_ref().unwrap().contains((q.0 as f32, q.1 as f32))
+            }
+        }
+    }
+
+    /// Un clic con la herramienta de elegir (Mayús: añade o quita). Devuelve lo que hay bajo el puntero.
+    pub fn clic(&mut self, p: (f64, f64), mayus: bool) -> Option<Ref> {
+        if self.tx.is_some() { self.terminar_texto(); }
+        let e = self.elegir_en(p);
+        match e {
+            Some(r) => { if mayus { if let Some(k) = self.sel.iter().position(|q| *q == r) { self.sel.remove(k); } else { self.sel.push(r); } } else if !self.sel.contains(&r) { self.sel = vec![r]; } }
+            None => { if !mayus { self.sel.clear(); } }
+        }
+        e
+    }
+
+    // ------------------------------------------------------------------------------------------------ deshacer
+    fn foto(&mut self) -> Copia {
+        self.sincronizar();
+        for i in 0..self.sc.piezas.len() { if self.tocada_p[i] || self.copia_p[i].is_none() { self.copia_p[i] = Some(Arc::new(self.sc.piezas[i].clone())); self.tocada_p[i] = false; } }
+        for i in 0..self.sc.cajas.len() { if self.tocada_c[i] || self.copia_c[i].is_none() { self.copia_c[i] = Some(Arc::new(self.sc.cajas[i].clone())); self.tocada_c[i] = false; } }
+        Copia { piezas: self.copia_p.iter().map(|c| c.clone().unwrap()).collect(), cajas: self.copia_c.iter().map(|c| c.clone().unwrap()).collect(),
+            tr: self.tr.clone(), pend: self.sc.pend.clone(), n_fondo: self.sc.n_fondo, doc: self.sc.doc.clone() }
+    }
+    /// Tras algo que cambió la escena por dentro (set_text, al_dia: esconden letras y añaden piezas del fondo), se compara cada
+    /// elemento con su copia para saber qué cambió y qué zona repintar (lzVerifica).
+    pub fn sincronizar(&mut self) {
+        let (np0, nc0) = (self.copia_p.len(), self.copia_c.len());
+        if self.sc.piezas.len() != np0 || self.sc.cajas.len() != nc0 { self.sucio_orden = true; }
+        self.ajustar_largos();
+        for i in 0..self.sc.piezas.len() {
+            let cambio = match &self.copia_p[i] { None => true, Some(c) => !self.tocada_p[i] && !igual_pieza(c, &self.sc.piezas[i]) };
+            if cambio || (i >= np0) { let (a, b) = (self.copia_p[i].as_ref().map(|c| (c.layer, c.z, c.del)), (self.sc.piezas[i].layer, self.sc.piezas[i].z, self.sc.piezas[i].del));
+                if a != Some(b) { self.cambia_orden(Ref::P(i)); } else { self.cambia(Ref::P(i)); } }
+        }
+        for i in 0..self.sc.cajas.len() {
+            let cambio = match &self.copia_c[i] { None => true, Some(c) => !self.tocada_c[i] && !igual_caja(c, &self.sc.cajas[i]) };
+            if cambio || (i >= nc0) { let (a, b) = (self.copia_c[i].as_ref().map(|c| (c.layer, c.z, c.del, c.doc_clean)), (self.sc.cajas[i].layer, self.sc.cajas[i].z, self.sc.cajas[i].del, self.sc.cajas[i].doc_clean));
+                if a != Some(b) { self.cambia_orden(Ref::C(i)); } else { self.cambia(Ref::C(i)); } }
+        }
+    }
+    fn poner(&mut self, c: &Copia) {
+        self.sincronizar();
+        let (np, nc) = (self.sc.piezas.len(), self.sc.cajas.len());
+        for i in c.piezas.len()..np { self.cambia_orden(Ref::P(i)); }
+        self.sc.piezas.truncate(c.piezas.len()); self.copia_p.truncate(c.piezas.len()); self.tocada_p.truncate(c.piezas.len()); self.caminos.truncate(c.piezas.len());
+        self.bb_p.truncate(c.piezas.len()); self.rango_p.truncate(c.piezas.len());
+        for (i, a) in c.piezas.iter().enumerate() {
+            let igual = i < np && !self.tocada_p[i] && self.copia_p[i].as_ref().map_or(false, |x| Arc::ptr_eq(x, a));
+            let t_igual = self.tr.get(&a.id) == c.tr.get(&a.id);
+            if igual && t_igual { continue; }
+            if i >= self.sc.piezas.len() { self.sc.piezas.push((**a).clone()); self.ajustar_largos(); } else { self.sc.piezas[i] = (**a).clone(); }
+            self.cambia_orden(Ref::P(i));
+            self.copia_p[i] = Some(a.clone());
+        }
+        for i in c.cajas.len()..nc { self.cambia_orden(Ref::C(i)); }
+        self.sc.cajas.truncate(c.cajas.len()); self.copia_c.truncate(c.cajas.len()); self.tocada_c.truncate(c.cajas.len()); self.bb_c.truncate(c.cajas.len()); self.rango_c.truncate(c.cajas.len());
+        for (i, a) in c.cajas.iter().enumerate() {
+            let igual = i < nc && !self.tocada_c[i] && self.copia_c[i].as_ref().map_or(false, |x| Arc::ptr_eq(x, a));
+            if igual { continue; }
+            if i >= self.sc.cajas.len() { self.sc.cajas.push((**a).clone()); self.ajustar_largos(); } else { self.sc.cajas[i] = (**a).clone(); }
+            self.cambia_orden(Ref::C(i));
+            self.copia_c[i] = Some(a.clone());
+        }
+        self.tr = c.tr.clone(); self.sc.pend = c.pend.clone(); self.sc.n_fondo = c.n_fondo; self.sc.doc = c.doc.clone();
+        // las piezas restauradas quedan iguales a su copia
+        for i in 0..self.sc.piezas.len() { self.tocada_p[i] = false; } for i in 0..self.sc.cajas.len() { self.tocada_c[i] = false; }
+        let (np, nc) = (self.sc.piezas.len(), self.sc.cajas.len());
+        self.sel.retain(|r| match *r { Ref::P(i) => i < np && !self.sc.piezas[i].del, Ref::C(i) => i < nc && !self.sc.cajas[i].del });
+    }
+    /// edCommit: guarda la escena antes de un cambio.
+    pub fn guardar(&mut self) { let f = self.foto(); self.hist.push(f); if self.hist.len() > 200 { self.hist.remove(0); } self.fut.clear(); }
+    pub fn deshacer(&mut self) -> bool {
+        if self.tx.is_some() { self.terminar_texto(); }
+        let Some(c) = self.hist.pop() else { return false };
+        let f = self.foto(); self.fut.push(f); self.poner(&c); true
+    }
+    pub fn rehacer(&mut self) -> bool {
+        if self.tx.is_some() { self.terminar_texto(); }
+        let Some(c) = self.fut.pop() else { return false };
+        let f = self.foto(); self.hist.push(f); self.poner(&c); true
+    }
+    /// La última copia guardada (para comprobar que deshacer deja la escena exactamente así).
+    pub fn ultima(&self, de_fut: bool) -> Option<&Copia> { if de_fut { self.fut.last() } else { self.hist.last() } }
+    /// ¿La escena es igual a esta copia, elemento a elemento? Devuelve cuántos difieren.
+    pub fn distintos_de(&self, c: &Copia) -> usize {
+        let mut n = (self.sc.piezas.len() as isize - c.piezas.len() as isize).unsigned_abs() + (self.sc.cajas.len() as isize - c.cajas.len() as isize).unsigned_abs();
+        for (a, b) in self.sc.piezas.iter().zip(&c.piezas) { if !igual_pieza(a, b) || self.tr.get(&a.id) != c.tr.get(&b.id) { n += 1; } }
+        for (a, b) in self.sc.cajas.iter().zip(&c.cajas) { if !igual_caja(a, b) { n += 1; } }
+        n
+    }
+    /// Cancelar: todo como al abrir.
+    pub fn cancelar(&mut self) { self.tx = None; if let Some(c) = self.inicio.clone() { self.poner(&c); } self.hist.clear(); self.fut.clear(); self.sel.clear(); }
+    /// ¿Hay cambios desde que se abrió?
+    pub fn hay_cambios(&self) -> bool { self.inicio.as_ref().map_or(false, |c| self.distintos_de(c) > 0) }
+
+    // ------------------------------------------------------------------------------------------------ mover, flechas, borrar
+    /// Empieza a arrastrar lo elegido: guarda la escena y la posición de partida.
+    pub fn empezar_mover(&mut self) -> Vec<(Ref, f64, f64)> {
+        self.guardar();
+        self.sel.iter().map(|&r| { let (dx, dy) = self.desplazado(r); (r, dx, dy) }).collect()
+    }
+    fn desplazado(&self, r: Ref) -> (f64, f64) {
+        match r { Ref::P(i) => self.t_de(i).map_or((0.0, 0.0), |t| (t.dx, t.dy)), Ref::C(i) => self.sc.cajas[i].t.as_ref().map_or((0.0, 0.0), |t| (t.dx, t.dy)) }
+    }
+    fn poner_desplazado(&mut self, r: Ref, dx: f64, dy: f64) {
+        match r {
+            Ref::P(i) => { let id = self.sc.piezas[i].id.clone(); let t = self.tr.entry(id).or_default(); t.dx = dx; t.dy = dy; }
+            Ref::C(i) => { let e = &mut self.sc.cajas[i]; let t = e.t.get_or_insert(Giro { dx: 0.0, dy: 0.0, rot: 0.0 }); t.dx = dx; t.dy = dy; }
+        }
+        self.cambia(r);
+    }
+    /// Mientras se arrastra: lo elegido, movido (mx, my) desde donde empezó.
+    pub fn mover(&mut self, inicio: &[(Ref, f64, f64)], mx: f64, my: f64) { for &(r, dx, dy) in inicio { self.poner_desplazado(r, dx + mx, dy + my); } }
+    /// Al soltar: si no se movió, la copia guardada sobra; las cajas de texto movidas pasan el movimiento a su x, y (tbBake).
+    pub fn soltar(&mut self, movido: bool) {
+        if !movido { self.hist.pop(); return; }
+        for r in self.sel.clone() { if let Ref::C(i) = r { self.hornear(i); } }
+    }
+    fn hornear(&mut self, i: usize) {
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
+        let e = &mut self.sc.cajas[i];
+        let Some(t) = e.t.as_mut() else { return };
+        if t.dx == 0.0 && t.dy == 0.0 { return; }
+        e.x = tf(e.x + t.dx, 3); e.y = tf(e.y + t.dy, 3); t.dx = 0.0; t.dy = 0.0;
+        if t.rot == 0.0 { e.t = None; }
+        e.bb = ed::maquetar(e, cat).caja;
+        // una línea del documento movida deja de ser las letras de la recreación: sus letras se esconden y lo de detrás se
+        // reconstruye (docTouch)
+        if self.sc.cajas[i].is_doc && self.sc.cajas[i].doc_clean { self.sc.cajas[i].doc_free = true; ed::touch_ya(&mut self.sc, i); recrear_texto::fondo::al_dia(&mut self.sc); }
+        self.cambia(Ref::C(i)); self.sincronizar();
+    }
+    /// Las flechas: lo elegido, 1 px de pantalla (10 con Mayús). `k`: píxeles de pantalla por píxel de la escena.
+    pub fn flecha(&mut self, dx: f64, dy: f64, mayus: bool, k: f64) {
+        if self.sel.is_empty() { return; }
+        let f = if mayus { 10.0 } else { 1.0 } / k.max(1.0);
+        self.guardar();
+        for r in self.sel.clone() { let (x, y) = self.desplazado(r); self.poner_desplazado(r, x + dx * f, y + dy * f); if let Ref::C(i) = r { self.hornear(i); } }
+    }
+    /// Borrar lo elegido (eDel).
+    pub fn borrar(&mut self) {
+        if self.sel.is_empty() { return; }
+        self.guardar();
+        for r in std::mem::take(&mut self.sel) { match r { Ref::P(i) => self.sc.piezas[i].del = true, Ref::C(i) => self.sc.cajas[i].del = true } self.cambia_orden(r); }
+    }
+    /// Cambia el color de lo elegido (inspector).
+    pub fn color(&mut self, hex: &str) {
+        if self.sel.is_empty() { return; }
+        self.guardar();
+        for r in self.sel.clone() { match r { Ref::P(i) => self.sc.piezas[i].fill = hex.to_uppercase(), Ref::C(i) => self.sc.cajas[i].fill = hex.to_uppercase() } self.cambia(r); }
+    }
+    /// Lleva lo elegido a (x, y): la esquina de su caja (inspector, eX/eY).
+    pub fn poner_xy(&mut self, x: Option<f64>, y: Option<f64>) {
+        let Some(c) = self.caja_sel() else { return };
+        self.guardar();
+        let (ddx, ddy) = (x.map_or(0.0, |v| v - c[0]), y.map_or(0.0, |v| v - c[1]));
+        for r in self.sel.clone() { let (a, b) = self.desplazado(r); self.poner_desplazado(r, a + ddx, b + ddy); if let Ref::C(i) = r { self.hornear(i); } }
+    }
+    /// La caja de lo elegido (x, y, ancho, alto), sin márgenes.
+    pub fn caja_sel(&self) -> Option<[f64; 4]> {
+        let mut b: Option<[f64; 4]> = None;
+        for &r in &self.sel {
+            let c = match r {
+                Ref::P(i) => { let e = &self.sc.piezas[i]; esquinas(e.bb, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &self.t_de(i).copied().unwrap_or_default(), 0.0) }
+                Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c.cat()).caja);
+                    let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
+            };
+            b = Some(une(b, c));
+        }
+        b.map(|b| [b[0], b[1], b[2] - b[0], b[3] - b[1]])
+    }
+
+    // ------------------------------------------------------------------------------------------------ texto
+    /// tbCreate: una caja de texto nueva en (x, top), con la fuente y el tamaño de la última usada (o Montserrat al 6 % del lado
+    /// menor), y empieza a escribir en ella. Devuelve su índice.
+    pub fn texto_nuevo(&mut self, x: f64, top: f64) -> Option<usize> {
+        let fu = self.cat.clone()?; let cat = fu.cat();
+        if self.tx.is_some() { self.terminar_texto(); }
+        let fam = if cat.familia("Montserrat").is_some() { "Montserrat".to_string() } else { cat.familias.first()?.nombre.clone() };
+        let size = (self.sc.w.min(self.sc.h) * 0.06).round().max(12.0);
+        let mut e = Caja::nueva(x, top, &fam, 400, size, "#111111", 0.0, "");
+        e.by = "mano"; e.layer = CAPA_TEXTOS;
+        // la línea base, a la altura de las letras por debajo de top (tbM(...).a)
+        let asc = ed::cara_de_it(cat, &fam, 400, false).map(|c| c.lineas().0).unwrap_or(0.8) * size;
+        e.y = tf(top + asc, 2);
+        self.guardar();
+        let i = self.anadir(e, cat);
+        self.sel = vec![Ref::C(i)];
+        self.tx = Some(Escribiendo { i, texto: vec![], cursor: 0, nueva: true, antes: String::new(), fondo_pendiente: false });
+        Some(i)
+    }
+    /// EscenaDoc::add: id y z nuevos (el mayor + 1) y su caja.
+    fn anadir(&mut self, mut e: Caja, cat: &Catalogo) -> usize {
+        let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
+        let mid = self.sc.piezas.iter().map(|x| num(&x.id)).chain(self.sc.cajas.iter().map(|x| num(&x.id))).fold(0.0, f64::max);
+        let mz = self.sc.piezas.iter().map(|x| x.z).chain(self.sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);
+        e.id = format!("e{}", mid as u64 + 1); e.z = mz + 1.0; e.bb = ed::maquetar(&e, cat).caja;
+        self.sc.cajas.push(e); let i = self.sc.cajas.len() - 1;
+        self.ajustar_largos(); self.cambia_orden(Ref::C(i)); i
+    }
+    /// Empezar a escribir en una caja que ya existe (doble clic): guarda la escena una vez (tbEditStart). `cursor`: dónde, en letras.
+    pub fn editar_texto(&mut self, i: usize, cursor: Option<usize>) {
+        if self.tx.as_ref().map_or(false, |t| t.i == i) { return; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        if self.sc.cajas[i].del { return; }
+        self.guardar();
+        let t: Vec<char> = self.sc.cajas[i].plain().chars().collect(); let n = t.len();
+        self.tx = Some(Escribiendo { i, cursor: cursor.unwrap_or(n).min(n), antes: self.sc.cajas[i].plain(), texto: t, nueva: false, fondo_pendiente: false });
+        self.sel = vec![Ref::C(i)];
+    }
+    /// Escribe en la caja en la que se está escribiendo.
+    pub fn escribir(&mut self, s: &str) {
+        let Some(tx) = self.tx.as_mut() else { return };
+        for c in s.chars() { tx.texto.insert(tx.cursor, c); tx.cursor += 1; }
+        self.aplicar_texto();
+    }
+    pub fn borrar_letra(&mut self, atras: bool) {
+        let Some(tx) = self.tx.as_mut() else { return };
+        if atras { if tx.cursor == 0 { return; } tx.cursor -= 1; tx.texto.remove(tx.cursor); } else { if tx.cursor >= tx.texto.len() { return; } tx.texto.remove(tx.cursor); }
+        self.aplicar_texto();
+    }
+    pub fn cursor(&mut self, a: isize, fin: Option<bool>) {
+        let Some(tx) = self.tx.as_mut() else { return };
+        tx.cursor = match fin { Some(true) => tx.texto.len(), Some(false) => 0, None => (tx.cursor as isize + a).clamp(0, tx.texto.len() as isize) as usize };
+    }
+    fn aplicar_texto(&mut self) {
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
+        let (i, s) = { let tx = self.tx.as_ref().unwrap(); (tx.i, tx.texto.iter().collect::<String>()) };
+        if self.sc.cajas[i].is_doc {
+            // una línea del documento: el mismo cambio que hace la edición del texto (cabe en su sitio, sus letras se esconden);
+            // lo de detrás se reconstruye al parar de escribir o al terminar (p19)
+            let uid = self.sc.cajas[i].uid.clone();
+            ed::set_text(&mut self.sc, &uid, &s, cat);
+            if let Some(tx) = self.tx.as_mut() { tx.fondo_pendiente = true; }
+            self.sincronizar();
+        } else {
+            let e = &mut self.sc.cajas[i];
+            e.segs = vec![s]; e.bb = ed::maquetar(e, cat).caja;
+            self.cambia(Ref::C(i));
+        }
+    }
+    /// Reconstruye lo de detrás de los textos cambiados (lo que la web hace al dejar de teclear).
+    pub fn fondo(&mut self) {
+        if let Some(tx) = self.tx.as_mut() { tx.fondo_pendiente = false; }
+        if self.sc.pend.is_empty() { return; }
+        recrear_texto::fondo::al_dia(&mut self.sc);
+        self.sincronizar();
+    }
+    /// tbEditEnd: una caja nueva que se queda vacía se descarta (y su copia sobra); una que no cambió, también su copia.
+    pub fn terminar_texto(&mut self) {
+        let Some(tx) = self.tx.take() else { return };
+        let i = tx.i; let s: String = tx.texto.iter().collect();
+        if s.trim().is_empty() {
+            if tx.nueva {
+                // la caja se quita de la lista (la última que se añadió)
+                self.cambia_orden(Ref::C(i));
+                self.sc.cajas.remove(i); self.copia_c.remove(i); self.tocada_c.remove(i); self.bb_c.remove(i); self.rango_c.remove(i);
+                self.sel.clear(); self.hist.pop(); self.sucio_orden = true;
+            } else { self.sc.cajas[i].del = true; self.cambia_orden(Ref::C(i)); self.sel.retain(|r| *r != Ref::C(i)); }
+        } else if !tx.nueva && s == tx.antes { self.hist.pop(); }
+        self.fondo();
+    }
+}
+
+/// Pinta el papel y estos elementos, en su orden (lzPintaEls), como editable::pintar.
+fn pintar_refs(cv: &skia_safe::Canvas, sc: &EscenaDoc, tr: &HashMap<String, T>, caminos: &[Option<Path>], cat: &Option<Arc<dyn Fuentes>>, refs: &[Ref], zona: Option<[f64; 4]>) {
+    let mut bg = skia_safe::Paint::default(); bg.set_color(lienzo::color(&sc.background));
+    cv.draw_rect(skia_safe::Rect::from_wh(sc.w.round() as f32, sc.h.round() as f32), &bg);
+    for &r in refs {
+        match r {
+            Ref::P(i) => { let e = &sc.piezas[i]; lienzo::pintar_pieza(cv, e, caminos[i].as_ref(), tr.get(&e.id), zona); }
+            Ref::C(i) => { let e = &sc.cajas[i]; if e.doc_clean { continue; } if let Some(cat) = cat { lienzo::pintar_caja(cv, e, cat.cat()); } }
+        }
+    }
+}
+
+/// Las cuatro esquinas de una caja (x, y, ancho, alto) movida, escalada y girada alrededor del pivote, con margen.
+fn esquinas(bb: [f64; 4], piv: (f64, f64), t: &T, m: f64) -> [f64; 4] {
+    let (x, y, w, h) = (bb[0], bb[1], bb[2], bb[3]); let a = t.rot.to_radians(); let (c, s) = (a.cos(), a.sin());
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (xx, yy) in [(x, y), (x + w, y), (x + w, y + h), (x, y + h)] {
+        let (u, v) = ((xx - piv.0) * t.sx, (yy - piv.1) * t.sy); let (qx, qy) = (piv.0 + t.dx + u * c - v * s, piv.1 + t.dy + u * s + v * c);
+        b = [b[0].min(qx), b[1].min(qy), b[2].max(qx), b[3].max(qy)];
+    }
+    [b[0] - m, b[1] - m, b[2] + m, b[3] + m]
+}
+/// De un punto de la escena al sistema de la pieza (sin su movimiento): tbLocal / lzToque.
+fn local(p: (f64, f64), bb: [f64; 4], t: &T) -> (f64, f64) {
+    if t.es_id() { return p; }
+    let (px, py) = (bb[0] + bb[2] / 2.0, bb[1] + bb[3] / 2.0); let a = -t.rot.to_radians(); let (c, s) = (a.cos(), a.sin());
+    let (x, y) = (p.0 - px - t.dx, p.1 - py - t.dy);
+    (px + (x * c - y * s) / if t.sx == 0.0 { 1.0 } else { t.sx }, py + (x * s + y * c) / if t.sy == 0.0 { 1.0 } else { t.sy })
+}
+fn igual_nodos(a: &[Vec<recrear_nucleo::nucleo::Node>], b: &[Vec<recrear_nucleo::nucleo::Node>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.len() == q.len() && p.iter().zip(q).all(|(m, n)| m.x == n.x && m.y == n.y && m.ix == n.ix && m.iy == n.iy && m.ox == n.ox && m.oy == n.oy))
+}
+pub fn igual_pieza(a: &Pieza, b: &Pieza) -> bool {
+    a.id == b.id && a.uid == b.uid && a.z == b.z && a.fill == b.fill && a.bb == b.bb && a.layer == b.layer && a.doc_of == b.doc_of && a.del == b.del && a.runs == b.runs
+        && a.fondo == b.fondo && a.doc_cover == b.doc_cover && a.doc_layer == b.doc_layer && a.by == b.by && a.exacta == b.exacta && igual_nodos(&a.paths, &b.paths)
+}
+pub fn igual_caja(a: &Caja, b: &Caja) -> bool {
+    // Caja no tiene PartialEq: su forma de depuración tiene todos los campos con todos los decimales
+    format!("{a:?}") == format!("{b:?}")
+}
