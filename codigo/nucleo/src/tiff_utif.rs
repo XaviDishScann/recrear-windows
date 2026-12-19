@@ -3,9 +3,11 @@
 //! PackBits y Thunderscan), el predictor, el cambio de orden de bytes y UTIF.toRGBA8, con las reglas de JavaScript donde
 //! importan: un byte fuera del búfer se lee como `undefined` (0 en los desplazamientos, NaN en las sumas), una escritura
 //! fuera de un Uint8Array no hace nada y lo que se guarda en él pasa por ToUint8 (módulo 256, NaN = 0).
-//! El JPEG dentro de TIFF (compresiones 6 y 7) y los RAW de cámara aún no están: se devuelve Err y la app lo dice.
+//! El JPEG dentro de TIFF (compresiones 6 y 7) va con la copia del decodificador de UTIF.js (`jpeg_utif`). El JPEG sin
+//! pérdida de los DNG (fotométrica 32803 o 34892) y los RAW de cámara aún no están: se devuelve Err y la app lo dice.
 //! Diferencia a propósito: donde UTIF.js se quedaría en un bucle sin fin (un LZW cortado sin código de fin), aquí se para
 //! y el archivo no se abre.
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// ToUint8 de JavaScript (lo que guarda un Uint8Array).
@@ -412,15 +414,17 @@ fn g4(data: &[u8], off: Jn, slen: Jn, tgt: &mut U8, toff: f64, w: f64, fo: f64) 
 }
 
 /// UTIF.decode._decompress
-fn decompress(img: &Ifd, data: &[u8], off: Jn, len: Jn, cmpr: f64, tgt: &mut U8, toff: f64, fo: f64, w: f64, is_le: bool) -> R<()> {
+fn decompress(img: &Ifd, data: &[u8], off: Jn, len: Jn, cmpr: f64, tgt: &mut U8, toff: f64, fo: f64, w: f64, is_le: bool) -> R<bool> {
     let tlen = tgt.d.len() as f64;
+    let mut a_rgb = false;
     if cmpr == 1.0 || (len == Some(tlen) && cmpr != 32767.0) {
         if let (Some(off), Some(len)) = (off, len) { let mut j = 0.0; while j < len { tgt.set(toff + j, fnan(gb(data, off + j))); j += 1.0; } }
     }
     else if cmpr == 3.0 { g3(data, off, len, tgt, toff, w, fo)?; }
     else if cmpr == 4.0 { g4(data, off, len, tgt, toff, w, fo)?; }
     else if cmpr == 5.0 { lzw(data, off, tgt, toff)?; }
-    else if cmpr == 6.0 || cmpr == 7.0 { return Err(Error("jpeg")); }
+    else if cmpr == 6.0 { a_rgb = jpeg_viejo(img, data, off, len, tgt, toff)?; }
+    else if cmpr == 7.0 { a_rgb = jpeg_nuevo(img, data, off, len, tgt, toff)?; }
     else if cmpr == 8.0 {
         // new Uint8Array(data.buffer, off, len): sin off desde 0, sin len hasta el final; RangeError si no cabe
         let o = off.unwrap_or(0.0); let l = len.unwrap_or(data.len() as f64 - o);
@@ -455,14 +459,121 @@ fn decompress(img: &Ifd, data: &[u8], off: Jn, len: Jn, cmpr: f64, tgt: &mut U8,
             y += 1.0; if y > 1e8 { break; }
         }
     }
+    Ok(a_rgb)
+}
+
+/// Copia `data[o .. o + n]` a `buff` desde `b`; lo que cae fuera del archivo es undefined (0 en un Uint8Array).
+fn copia_trozo(buff: &mut [u8], mut b: usize, data: &[u8], o: f64, n: f64) {
+    let mut i = 0.0;
+    while i < n && b < buff.len() { buff[b] = gb(data, o + i).unwrap_or(0); b += 1; i += 1.0; }
+}
+
+/// Decodifica con el JPEG de UTIF.js y copia el resultado a `tgt` desde `toff`.
+fn jpeg_a(buff: &[u8], tgt: &mut U8, toff: f64) -> R<()> {
+    let j = crate::jpeg_utif::decodificar(buff).map_err(|_| MAL)?;
+    for (i, &v) in j.datos.iter().enumerate() { tgt.set(toff + i as f64, v as f64); }
     Ok(())
+}
+
+/// UTIF.decode._decodeNewJPEG (compresión 7). Devuelve si t262 pasa de 6 a 2.
+fn jpeg_nuevo(img: &Ifd, data: &[u8], off: Jn, len: Jn, tgt: &mut U8, toff: f64) -> R<bool> {
+    let tablas = img.t.get(&347);
+    let tlen = tablas.map(|t| t.len() as f64).unwrap_or(0.0);
+    let (o, l) = (jn(off), jn(len));
+    let mut buff = nuevo_u8(tlen + l)?;
+    if let Some(t) = tablas {
+        let mut boff = 0usize;
+        let mut i = 0usize;
+        while (i as f64) < tlen - 1.0 {
+            let v = t.at(data, i);
+            if v == Some(255.0) && t.at(data, i + 1) == Some(217.0) { break; }
+            if boff < buff.len() { buff[boff] = tu8(v.unwrap_or(f64::NAN)); }
+            boff += 1; i += 1;
+        }
+        let (b1, b2) = (gb(data, o), gb(data, o + 1.0));
+        if b1 != Some(255) || b2 != Some(216) {
+            if boff < buff.len() { buff[boff] = b1.unwrap_or(0); } boff += 1;
+            if boff < buff.len() { buff[boff] = b2.unwrap_or(0); } boff += 1;
+        }
+        copia_trozo(&mut buff, boff, data, o + 2.0, l - 2.0);
+    } else {
+        copia_trozo(&mut buff, 0, data, o, l);
+    }
+    // img["t262"][0]: sin t262, TypeError
+    let t262 = img.t.get(&262).ok_or(MAL)?.at(data, 0);
+    if t262 == Some(32803.0) || t262 == Some(34892.0) { return Err(Error("raw")); }
+    jpeg_a(&buff, tgt, toff)?;
+    Ok(t262 == Some(6.0))
+}
+
+/// UTIF.decode._decodeOldJPEGInit: solo importa dónde empieza el JPEG y si lanza al preparar unas tablas
+/// que después no se usan (el JPEG siempre se lee desde `jpegOffset`).
+fn jpeg_viejo_ini(img: &Ifd, data: &[u8], off: f64) -> R<f64> {
+    let jif = img.t.get(&513); let jifoff = if jif.is_some() { img.o(data, 513, 0.0) } else { 0.0 };
+    let jifl = img.t.get(&514); let jiflen = if jifl.is_some() { img.o(data, 514, 0.0) } else { 0.0 };
+    let stag = img.t.get(&324).or_else(|| img.t.get(&273)).or(jif);
+    let spp = img.o(data, 277, 1.0);
+    let (mut soff, mut tiled) = (0.0, false);
+    if let Some(st) = stag { soff = jn(st.at(data, 0)); tiled = st.len() > 1; }
+    if !tiled {
+        if gb(data, off) == Some(255) && gb(data, off + 1.0) == Some(216) { return Ok(off); }
+        if jif.is_some() {
+            let mut joff = 0.0;
+            if gb(data, off + jifoff) == Some(255) && gb(data, off + jifoff + 1.0) == Some(216) { joff = off + jifoff; }
+            return Ok(joff);
+        }
+    }
+    let mut tablas: Option<Vec<u8>> = None;
+    if jif.is_some() && jifl.is_some() && jiflen >= 2.0 && jifoff + jiflen <= soff {
+        let n = if gb(data, off + jifoff + jiflen - 2.0) == Some(255) && gb(data, off + jifoff + jiflen - 1.0) == Some(216) { jiflen - 2.0 } else { jiflen };
+        let mut t = nuevo_u8(n)?;
+        let tl = t.len(); copia_trozo(&mut t, 0, data, off + jifoff, tl as f64);
+        tablas = Some(t);
+    }
+    match tablas {
+        None => {
+            // las tablas se arman con t519, t520 y t521; sin alguna, lanza (siempre llevan SOF0)
+            if !img.has(519) || !img.has(520) || !img.has(521) { return Err(MAL); }
+        }
+        Some(t) => {
+            let hay_sof = t.windows(2).any(|w| w[0] == 255 && w[1] == 192);
+            if !hay_sof {
+                let n = nuevo_u8(t.len() as f64 + 10.0 + 3.0 * spp)?;
+                if t.len() > n.len() { return Err(MAL); } // tmptab.set(tables): RangeError
+            }
+        }
+    }
+    if !(gb(data, soff) == Some(255) && gb(data, soff + 1.0) == Some(218)) { nuevo_u8(2.0 + 6.0 + 2.0 * spp)?; }
+    Ok(off)
+}
+
+/// UTIF.decode._decodeOldJPEG (compresión 6). Devuelve si t262 pasa de 6 a 2.
+fn jpeg_viejo(img: &Ifd, data: &[u8], off: Jn, len: Jn, tgt: &mut U8, toff: f64) -> R<bool> {
+    let o = jn(off);
+    let jo = jpeg_viejo_ini(img, data, o)?;
+    let dlen = o + jn(len) - jo;
+    let mut buff = nuevo_u8(dlen)?;
+    let n = buff.len() as f64; copia_trozo(&mut buff, 0, data, jo, n);
+    jpeg_a(&buff, tgt, toff)?;
+    Ok(img.t.get(&262).map(|t| t.at(data, 0) == Some(6.0)).unwrap_or(false))
+}
+
+/// img["t262"][0] = 2. Si la etiqueta es un Uint8Array sobre el archivo, se escribe en el propio archivo.
+fn t262_a_rgb(datos: &mut Cow<[u8]>, img: &mut Ifd) {
+    match img.t.get_mut(&262) {
+        Some(Val::Num(v)) => { if !v.is_empty() { v[0] = 2.0; } }
+        Some(Val::Bytes(o, n)) => { if *n > 0 { let o = *o; datos.to_mut()[o] = 2; } }
+        Some(Val::Ascii(_)) => { img.t.insert(262, Val::Num(vec![2.0])); }
+        None => {}
+    }
 }
 
 /// new Uint8Array(n): ToIndex (negativo o enorme: RangeError). Más de 2 GB se trata como sin memoria.
 fn nuevo_u8(n: f64) -> R<Vec<u8>> { let n = if n.is_nan() { 0.0 } else { n.trunc() }; if n < 0.0 || n > 2e9 { return Err(MAL); } Ok(vec![0u8; n as usize]) }
 
 /// UTIF.decodeImage: los bytes sin comprimir de la página (img.data) y su ancho y alto.
-fn decode_image(data: &[u8], img: &Ifd) -> R<(f64, f64, Vec<u8>)> {
+fn decode_image(datos: &mut Cow<[u8]>, img: &mut Ifd) -> R<(f64, f64, Vec<u8>)> {
+    let data: &[u8] = &datos.clone();
     let is_le = data.len() >= 2 && &data[..2] == b"II";
     let w = jn(img.n(data, 256, 0)); let h = jn(img.n(data, 257, 0));
     let cmpr = img.o(data, 259, 1.0);
@@ -494,7 +605,8 @@ fn decode_image(data: &[u8], img: &Ifd) -> R<(f64, f64, Vec<u8>)> {
             while x < tx {
                 let i = (y * tx + x) as usize;
                 tbuff.iter_mut().for_each(|b| *b = 0);
-                decompress(img, data, soff.at(data, i), bc.at(data, i), cmpr, &mut U8 { d: &mut tbuff }, 0.0, fo, w, is_le)?;
+                let rgb = { let d: &[u8] = datos; decompress(img, d, soff.at(d, i), bc.at(d, i), cmpr, &mut U8 { d: &mut tbuff }, 0.0, fo, w, is_le)? };
+                if rgb { t262_a_rgb(datos, img); }
                 if cmpr == 6.0 { bytes = tbuff.clone(); }
                 else { copy_tile(&tbuff, ti32((tw * bipp / 8.0).ceil()) as f64, th, &mut bytes, ti32((w * bipp / 8.0).ceil()) as f64, h, ti32((x * tw * bipp / 8.0).ceil()) as f64, y * th); }
                 x += 1.0;
@@ -507,7 +619,8 @@ fn decode_image(data: &[u8], img: &Ifd) -> R<(f64, f64, Vec<u8>)> {
         let rps = jmin(if img.has(278) { jn(img.n(data, 278, 0)) } else { h }, h);
         let mut bl: f64 = 0.0;
         for i in 0..soff.len() {
-            decompress(img, data, soff.at(data, i), bc.at(data, i), cmpr, &mut U8 { d: &mut bytes }, ti32((bl / 8.0).ceil()) as f64, fo, w, is_le)?;
+            let rgb = { let d: &[u8] = datos; decompress(img, d, soff.at(d, i), bc.at(d, i), cmpr, &mut U8 { d: &mut bytes }, ti32((bl / 8.0).ceil()) as f64, fo, w, is_le)? };
+            if rgb { t262_a_rgb(datos, img); }
             bl += bipl * rps;
         }
         bilen = jmin(bl, bytes.len() as f64 * 8.0);
@@ -597,14 +710,15 @@ pub fn abrir(buf: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     ALLOW2D.with(|a| a.set(None));
     LZW.with(|c| *c.borrow_mut() = None);
     let mut cuenta = 0;
-    let ifds = decode(buf, &mut cuenta, 0).map_err(|e| e.0.to_string())?;
+    let mut ifds = decode(buf, &mut cuenta, 0).map_err(|e| e.0.to_string())?;
     // dim = t256[0] * t257[0] (0 si falta alguno); gana la mayor (la primera si empatan)
     let dim = |f: &Ifd| -> f64 { if f.has(256) && f.has(257) { jn(f.n(buf, 256, 0)) * jn(f.n(buf, 257, 0)) } else { 0.0 } };
     let mut best: Option<usize> = None;
     for (k, f) in ifds.iter().enumerate() { let d = dim(f); if d != 0.0 && !d.is_nan() && (best.is_none() || d > dim(&ifds[best.unwrap()])) { best = Some(k); } }
-    let best = &ifds[best.ok_or("tiff")?];
-    let (w, h, dat) = decode_image(buf, best).map_err(|e| e.0.to_string())?;
-    let rgba = to_rgba8(buf, best, w, h, &dat).map_err(|e| e.0.to_string())?;
+    let bi = best.ok_or("tiff")?;
+    let mut datos: Cow<[u8]> = Cow::Borrowed(buf);
+    let (w, h, dat) = decode_image(&mut datos, &mut ifds[bi]).map_err(|e| e.0.to_string())?;
+    let rgba = to_rgba8(&datos, &ifds[bi], w, h, &dat).map_err(|e| e.0.to_string())?;
     // mk(w, h): un lienzo de w × h (canvas.width = w: ToUint32 al asignar; createImageData(w, bh) lanza con 0)
     if !(w >= 1.0 && h >= 1.0) || w.fract() != 0.0 || h.fract() != 0.0 || w > 32767.0 || h > 32767.0 || w * h > 268_435_456.0 { return Err("tiff".into()); }
     let (wu, hu) = (w as usize, h as usize);

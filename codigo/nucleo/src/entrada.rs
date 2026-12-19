@@ -49,7 +49,7 @@ pub fn abrir_con_nombre(nombre: &str, bytes: &[u8]) -> Result<Imagen, String> {
         if tipo != Tipo::Tiff { if let Ok(d) = crate::chrome_dec::abrir(bytes) { return Ok(Imagen { w: d.w, h: d.h, rgba: d.rgba, jpeg: false, premul: d.premul, ori: d.ori }); } }
         return match crate::tiff_utif::abrir(bytes) {
             Ok((w, h, rgba)) => Ok(Imagen { w, h, rgba, jpeg: false, premul: None, ori: 1 }),
-            Err(e) if e == "jpeg" => Err(format!("No pude abrir «{nombre}»: es un TIFF con JPEG dentro, que la versión de escritorio todavía no abre. Guárdalo como TIFF sin compresión o LZW, o como PNG.")),
+            Err(e) if e == "raw" => Err(format!("No pude abrir «{nombre}»: es un TIFF de cámara (RAW o DNG), que la versión de escritorio todavía no abre. Guárdalo como TIFF sin compresión o LZW, o como PNG.")),
             Err(_) => Err(format!("No pude abrir «{nombre}». Prueba con PNG, JPG, TIFF, PDF, WebP o SVG.")),
         };
     }
