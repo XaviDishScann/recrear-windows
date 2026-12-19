@@ -132,15 +132,18 @@ fn lay_k(e: &Caja, m: &Medidor, ch: &[Ch], k: f64, ww: f64) -> Maq {
     let lead = if e.lead > 0.0 { e.lead } else { 1.2 };
     let (ma, md) = (m.asc * size, m.desc * size);
     let mut out = vec![]; let mut y = e.y; let mut wmax = 0f64;
-    let _ = last;
+    let _ = last; let nlin = lines.len();
     for (li, (q, nl)) in lines.into_iter().enumerate() {
+        // justificar esta línea: en una caja de una línea, siempre; en un párrafo, las que el ancho partió (no la última
+        // de cada párrafo)
+        let justa = e.justo > 0.0 && (e.max_width <= 0.0 || (nl.is_none() && li + 1 < nlin));
         let rr = runs_of(&q); let (mut sz, mut asc, mut desc) = (0f64, 0f64, 0f64);
         if rr.is_empty() { sz = size; asc = ma; desc = md; }
         for _ in &rr { sz = sz.max(size); asc = asc.max(ma + shift.max(0.0)); desc = desc.max(md - shift.min(0.0)); }
         if li > 0 { y += lead * sz; }
         let mut x = 0.0; let mut runs = vec![];
         // línea justificada: el espacio entre palabras que la deja del ancho de la original (sin espacios al final)
-        let wsl = if e.justo > 0.0 { let txt: String = rr.iter().map(|r| r.1.as_str()).collect::<String>(); let t2 = txt.trim_end(); let ne = n_esp(t2.trim_start());
+        let wsl = if justa { let txt: String = rr.iter().map(|r| r.1.as_str()).collect::<String>(); let t2 = txt.trim_end(); let ne = n_esp(t2.trim_start());
             if ne > 0 { let nat: f64 = m.w(t2, size) + tr * (t2.chars().count().saturating_sub(1)) as f64; ((e.justo * k - nat) / ne as f64).clamp(-0.1 * size, 1.5 * size) } else { wsk } } else { wsk };
         for (seg, t, n) in rr { let w = m.w(&t, size) + tr * n as f64 + wsl * n_esp(&t) as f64; runs.push(Run { t, seg, x, w, tr, n, size, shift, ws: wsl }); x += w; }
         // ancho para alinear: sin los espacios del final ni el espaciado tras la última letra
@@ -336,7 +339,7 @@ fn para_box(ls: &[&Linea], cat: &Catalogo) -> Option<(Caja, Vec<usize>)> {
     let size = med(&mine.iter().map(|l| l.e.size).collect::<Vec<_>>()); let sp = med(&mine.iter().map(|l| l.e.sp).collect::<Vec<_>>());
     let mut text = String::new(); let mut offs = vec![];
     for (i, l) in ls.iter().enumerate() { if i > 0 { if RE_LL_HY.is_match(&ls[i - 1].text) && RE_LL_START.is_match(&l.text) { text.pop(); } else { text.push(' '); } } offs.push(nch(&text)); text += &l.text; }
-    let mut e = ocr_box(&f0, &text, size, sp, "left", cat);
+    let mut e = ocr_box(&f0, &text, size, sp, "left", cat); e.ws = 0.0; e.justo = 0.0;
     let dv: Vec<f64> = (1..ls.len()).map(|i| ls[i].v - ls[i - 1].v).collect(); let lead = med(&dv) / size;
     if !(lead > 0.8 && lead < 3.0) { return None; }
     e.lead = tf(lead, 4);
@@ -350,6 +353,13 @@ fn para_box(ls: &[&Linea], cat: &Catalogo) -> Option<(Caja, Vec<usize>)> {
     if !ok(mw, &mut e) { if !ok(lo + 0.02, &mut e) && !(hi.is_finite() && ok(hi - 0.02, &mut e)) { return None; } }
     let l = maquetar(&e, cat).lines;
     for i in 0..ls.len() { let dvv = (l[i].y - l[0].y) - (ls[i].v - ls[0].v); if dvv.abs() > 0.2 * size + 0.5 { return None; } }
+    // nativo: párrafo justificado (las líneas menos la última con espacio de más entre palabras y el borde derecho
+    // alineado): el párrafo editado se justifica al mismo ancho de columna
+    if ls.len() >= 2 && std::env::var_os("RECREAR_SIN_JUSTO").is_none() {
+        let cab = &ls[..ls.len() - 1]; let u0 = ls.iter().map(|l| l.u0).fold(f64::INFINITY, f64::min);
+        let r: Vec<f64> = cab.iter().map(|l| l.u1).collect(); let rm = med(&r);
+        if cab.iter().all(|l| l.e.ws > 0.03 * l.e.size && (l.u1 - rm).abs() < 0.4 * size) { e.justo = tf(rm - u0, 3); }
+    }
     Some((e, offs))
 }
 
