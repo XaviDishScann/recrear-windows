@@ -24,9 +24,28 @@ pub fn abrir_archivo(ruta: &std::path::Path) -> Result<Imagen, String> {
 }
 
 pub fn abrir_con_nombre(nombre: &str, bytes: &[u8]) -> Result<Imagen, String> {
+    use crate::formatos::{self, Tipo};
     let n = nombre.to_ascii_lowercase();
-    if bytes.starts_with(b"%PDF") || n.ends_with(".pdf") || n.ends_with(".svg") || bytes.trim_ascii_start().starts_with(b"<") {
-        return Err(format!("No pude abrir «{nombre}»: los PDF y SVG todavía no se abren en la versión de escritorio."));
+    let pdf_svg = || format!("No pude abrir «{nombre}»: los PDF y SVG todavía no se abren en la versión de escritorio.");
+    // loadFile de la app: primero lo que el archivo es por sus primeros bytes (fmtSniff), no por su extensión
+    let tipo = formatos::sniff(bytes);
+    match tipo {
+        Tipo::Gzip => return Err(match formatos::svgz(bytes) { Some(_) => pdf_svg(), None => format!("No pude abrir «{nombre}»: es un archivo comprimido (.gz) que no es un SVG. Descomprímelo y sube lo de dentro.") }),
+        Tipo::Psd => return match formatos::psd(bytes) {
+            // la app la convierte en un PNG y lo abre como cualquier PNG: mismos píxeles, opacos
+            Some((w, h, rgba)) => Ok(Imagen { w, h, rgba, jpeg: false, premul: None, ori: 1 }),
+            None => Err(format!("No pude abrir «{nombre}»: {}", Tipo::Psd.guia().unwrap())),
+        },
+        Tipo::Heic | Tipo::Jxl => {}
+        t => if let Some(g) = t.guia() { return Err(format!("No pude abrir «{nombre}»: {g}")); }
+    }
+    if tipo == Tipo::Pdf || tipo == Tipo::Svg || n.ends_with(".pdf") || n.ends_with(".svg") || n.ends_with(".svgz") || bytes.trim_ascii_start().starts_with(b"<") {
+        return Err(pdf_svg());
+    }
+    if tipo == Tipo::Heic || tipo == Tipo::Jxl {
+        // la app prueba si el navegador la abre y, si no, explica qué hacer
+        return crate::chrome_dec::abrir(bytes).map(|d| Imagen { w: d.w, h: d.h, rgba: d.rgba, jpeg: n.ends_with(".jpg") || n.ends_with(".jpeg"), premul: d.premul, ori: d.ori })
+            .map_err(|_| format!("No pude abrir «{nombre}»: {}", tipo.guia().unwrap()));
     }
     match crate::chrome_dec::abrir(bytes) {
         Ok(d) => Ok(Imagen { w: d.w, h: d.h, rgba: d.rgba, jpeg: n.ends_with(".jpg") || n.ends_with(".jpeg"), premul: d.premul, ori: d.ori }),
