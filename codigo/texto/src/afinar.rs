@@ -201,6 +201,15 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         }
     }
     let (wi, hi) = (u1 - u0, v1 - v0);
+    // nativo: la criba solo ordena las caras; con letras grandes basta compararlas a menor resolución (alto de la tinta
+    // ~36 px): mismo orden, una fracción del coste. La colocación sigue en píxeles de la imagen.
+    let q = if hi > 40.0 && std::env::var_os("RECREAR_CRIBA_ENTERA").is_none() { 36.0 / hi } else { 1.0 };
+    let (wq, hq) = if q < 1.0 { ((((w as f64) * q).ceil() as usize).max(1), (((h as f64) * q).ceil() as usize).max(1)) } else { (w, h) };
+    let ink: Vec<f32> = if q < 1.0 {
+        let mut acc = vec![0f32; wq * hq]; let mut cnt = vec![0f32; wq * hq];
+        for yy in 0..h { let yq = ((yy as f64 * q) as usize).min(hq - 1); for xx in 0..w { let xq = ((xx as f64 * q) as usize).min(wq - 1); acc[yq * wq + xq] += ink[yy * w + xx]; cnt[yq * wq + xq] += 1.0; } }
+        acc.iter().zip(cnt.iter()).map(|(a, c)| if *c > 0.0 { a / c } else { 0.0 }).collect()
+    } else { ink };
     let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
     // si la medida de partida encaja mal, su cuerpo vale poco como límite
     let (lo_sz, hi_sz) = if f.sc < 0.4 { (0.3, 2.5) } else { (0.6, 1.6) };
@@ -208,7 +217,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
     for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
     use rayon::prelude::*;
-    let mut res: Vec<Cand> = caras.par_iter().map_init(|| Tinta::nueva(w, h), |tin, (fm, wt, it)| -> Option<Cand> {
+    let mut res: Vec<Cand> = caras.par_iter().map_init(|| Tinta::nueva(wq, hq), |tin, (fm, wt, it)| -> Option<Cand> {
         let cara = fm.cara_estilo(*wt, *it)?;
         if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
         let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
@@ -226,7 +235,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
             let pth = cara.trazo_ws(text, sz, sp, ws, 0.0, 0.0);
             // su esquina sobre la de la tinta en el marco de la línea, y luego el giro de la línea
             let bb = pth.bounds(); let (du, dv) = (u0 - bb.left as f64, v0 - bb.top as f64);
-            let mut m = Matrix::new_identity(); if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); } m.pre_translate((du as f32, dv as f32));
+            let mut m = Matrix::new_identity(); if q < 1.0 { m.pre_scale((q as f32, q as f32), None); } if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); } m.pre_translate((du as f32, dv as f32));
             let (tx, ty) = (c * du - s * dv, s * du + c * dv);
             let a = tin.pintar(&pth.with_transform(&m));
             let (mut e, mut sa) = (0f64, 0f64); for i in 0..ink.len() { let al = a[i] as f64 / 255.0; let d = ink[i] as f64 - al; e += d * d; sa += al; }
