@@ -137,7 +137,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     // la caja leída de la línea (centro, ancho, alto, giro), si se sabe: lo que queda lejos de ella no es de esta línea
     if let Some(q) = caja.filter(|q| q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
         let (uc, vc) = (c * (q[0] - x0 as f64) + s * (q[1] - y0 as f64), -s * (q[0] - x0 as f64) + c * (q[1] - y0 as f64));
-        let (mu, mv) = (q[2] / 2.0 + 0.5 * q[3], q[3] / 2.0 + 0.3 * q[3]);
+        let (mu, mv) = (q[2] / 2.0 + 0.3 * q[3], q[3] / 2.0 + 0.15 * q[3] + 2.0);
         for yy in 0..h { for xx in 0..w { let (uu, vv2) = (c * xx as f64 + s * yy as f64, -s * xx as f64 + c * yy as f64); if (uu - uc).abs() > mu || (vv2 - vc).abs() > mv { ink[yy * w + xx] = 0.0; } } }
     }
     if std::env::var_os("RECREAR_SIN_BANDA").is_none() {
@@ -180,6 +180,18 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
         let (px, py) = (xx as f64 + dx, yy as f64 + dy); let (u, v) = (c * px + s * py, -s * px + c * py);
         u0 = u0.min(u); u1 = u1.max(u); v0 = v0.min(v); v1 = v1.max(v); } } } }
     if u0 == f64::MAX || u1 <= u0 + 2.0 || v1 <= v0 + 2.0 { return vec![]; }
+    // (prueba, solo con RECREAR_PERFIL: recorta rabos y puntos reales y empeora FontAtlas) los bordes de la tinta por perfiles (filas y columnas con algo de masa), no por el píxel más lejano: unas
+    // motas sueltas de una hoja o una foto encima no estiran la caja. Arriba pide más masa que abajo (un rabo de «y» basta).
+    if std::env::var_os("RECREAR_PERFIL").is_some() {
+        let (nu, nv) = ((u1 - u0).ceil() as usize + 1, (v1 - v0).ceil() as usize + 1); let (mut pu, mut pv) = (vec![0f64; nu], vec![0f64; nv]);
+        for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { let (u, v) = (c * (xx as f64 + 0.5) + s * (yy as f64 + 0.5), -s * (xx as f64 + 0.5) + c * (yy as f64 + 0.5));
+            pu[((u - u0) as usize).min(nu - 1)] += 1.0; pv[((v - v0) as usize).min(nv - 1)] += 1.0; } } }
+        let (mu, mv) = (pu.iter().cloned().fold(0.0, f64::max), pv.iter().cloned().fold(0.0, f64::max));
+        let primero = |p: &[f64], t: f64| p.iter().position(|&x| x >= t); let ultimo = |p: &[f64], t: f64| p.iter().rposition(|&x| x >= t);
+        if let (Some(a), Some(b), Some(cc), Some(d)) = (primero(&pu, 0.015 * mu), ultimo(&pu, 0.015 * mu), primero(&pv, 0.025 * mv), ultimo(&pv, 0.01 * mv)) {
+            if b > a + 2 && d > cc + 2 { let (nu0, nv0) = (u0 + a as f64, v0 + cc as f64); u1 = u0 + b as f64 + 1.0; v1 = v0 + d as f64 + 1.0; u0 = nu0; v0 = nv0; }
+        }
+    }
     let (wi, hi) = (u1 - u0, v1 - v0);
     let suma_ink: f64 = ink.iter().map(|&a| a as f64).sum();
     // si la medida de partida encaja mal, su cuerpo vale poco como límite
