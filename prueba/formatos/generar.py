@@ -12,6 +12,7 @@ src.save(os.path.join(AQUI, "castillo_q80.webp"), quality=80, method=6)
 src.convert("RGB").resize((240, 240), Image.LANCZOS).save(os.path.join(AQUI, "castillo.bmp"))  # pequeña: el BMP no comprime
 src.save(os.path.join(AQUI, "castillo.gif"))  # paleta con transparencia
 src.save(os.path.join(AQUI, "castillo.ico"), sizes=[(16, 16), (48, 48), (256, 256)])
+src.convert("RGB").resize((240, 240), Image.LANCZOS).save(os.path.join(AQUI, "castillo.tif"), compression="tiff_lzw")
 
 open(os.path.join(AQUI, "dibujo.svg"), "w", encoding="utf-8", newline="\n").write(
     '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">\n'

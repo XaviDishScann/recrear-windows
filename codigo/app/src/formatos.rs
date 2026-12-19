@@ -191,6 +191,40 @@ mod pruebas {
         }
     }
 
+    /// Variantes dañadas (cortadas, bytes cambiados, cabecera alterada) de cada archivo de prueba/formatos: Ok o un error
+    /// para el usuario, nunca un pánico. Semilla fija. RECREAR_ROTOS_N cambia cuántas por archivo (por defecto 150).
+    #[test]
+    fn formatos_danados_no_cierran_la_app() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/formatos");
+        let n: usize = std::env::var("RECREAR_ROTOS_N").ok().and_then(|v| v.parse().ok()).unwrap_or(150);
+        let mut x: u64 = 0x5EED_2026_1219_0002;
+        let mut az = |m: usize| -> usize { x ^= x >> 12; x ^= x << 25; x ^= x >> 27; (x.wrapping_mul(0x2545_F491_4F6C_DD1D) % m.max(1) as u64) as usize };
+        let (mut ok, mut err, mut malos) = (0, 0, Vec::new());
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "py") { continue; }
+            let nombre = p.file_name().unwrap().to_string_lossy().into_owned();
+            let orig = std::fs::read(&p).unwrap();
+            for k in 0..n {
+                let mut b = orig.clone();
+                match az(4) {
+                    0 => { let l = az(b.len()); b.truncate(l); }
+                    1 => { for _ in 0..1 + az(8) { let i = az(b.len()); b[i] = az(256) as u8; } }
+                    2 => { let lim = b.len().min(400); for _ in 0..1 + az(12) { let i = az(lim); b[i] = az(256) as u8; } }
+                    _ => { let i = az(b.len()); let l = az(48).min(b.len() - i); b.drain(i..i + l); }
+                }
+                match recrear_nucleo::entrada::atrapar(|| abrir(&nombre, &b, 0, Path::new("."))) {
+                    Err(e) => malos.push(format!("{nombre} variante {k}: {}", recrear_nucleo::entrada::texto_panico(&*e))),
+                    Ok(Some(Ok(a))) => { ok += 1; assert_eq!(a.im.rgba.len(), a.im.w * a.im.h * 4, "{nombre} variante {k}"); }
+                    Ok(_) => err += 1,
+                }
+            }
+        }
+        println!("formatos dañados: {ok} se abren, {err} dan error o no se reconocen, {} pánicos", malos.len());
+        for m in malos.iter().take(10) { println!("  {m}"); }
+        assert!(malos.is_empty());
+    }
+
     #[test]
     fn svg_pequeno_se_amplia() {
         let b = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="12" height="12" fill="#ff0000"/></svg>"##;
