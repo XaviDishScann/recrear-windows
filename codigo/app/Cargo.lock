@@ -3659,10 +3659,20 @@ dependencies = [
  "image",
  "png",
  "rayon",
+ "recrear-estudio",
  "recrear-nucleo",
  "recrear-texto",
  "resvg",
  "rfd",
+]
+
+[[package]]
+name = "recrear-estudio"
+version = "0.1.0"
+dependencies = [
+ "recrear-nucleo",
+ "recrear-texto",
+ "skia-safe",
 ]
 
 [[package]]

@@ -58,13 +58,18 @@ pub struct App {
     escrito: Vec<String>,
     pintado_texto: Option<Vec<u8>>,
     cambios: usize,
+    /// el Estudio (fase 7): la escena editable (se guarda al salir con «Listo», para volver a entrar) y su vista
+    estudio: Option<recrear_estudio::Estudio>,
+    vista_estudio: crate::estudio::Vista,
+    en_estudio: bool,
 }
 
 impl Default for App {
     fn default() -> Self {
         App { doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
-            recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0 }
+            recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
+            estudio: None, vista_estudio: Default::default(), en_estudio: false }
     }
 }
 
@@ -155,6 +160,7 @@ impl App {
                 self.tex_orig = Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba));
                 self.tex_rec = None; self.tex_dif = None; self.aviso.clear();
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
+                self.estudio = None; self.en_estudio = false;
                 self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
             }
             Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
@@ -165,6 +171,7 @@ impl App {
                 self.tex_dif = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
                 self.distintos = n; self.aviso = r.aviso.clone().unwrap_or_default(); self.corte = 0.5;
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
+                self.estudio = None; self.en_estudio = false;
                 self.rec = Some(r);
             }
             Msg::Leido(Err(e)) => self.aviso = e,
@@ -217,6 +224,37 @@ impl App {
         });
     }
 
+    /// «Estudio»: abre la escena editable (la de antes si ya se entró). Con el texto leído («Editar texto»), sus líneas se editan
+    /// dentro con doble clic; si no, las piezas y textos nuevos (con las fuentes libres que trae la app, si están).
+    pub fn abrir_estudio(&mut self) {
+        if self.ocupado.is_some() { return; }
+        if self.estudio.is_none() {
+            let (Some(d), Some(r)) = (self.doc.clone(), self.rec.as_ref()) else { return };
+            let orig = std::sync::Arc::new(d.im.rgba.clone());
+            let est = if let (Some(ses), Some(rs)) = (self.texto.take(), self.recursos.clone()) {
+                self.lineas.clear(); self.escrito.clear();
+                recrear_estudio::Estudio::nuevo(ses.sc, orig, Some(rs as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>))
+            } else {
+                let Some(trabajo::Escena::Fiel(e)) = &r.escena else { self.aviso = "El Estudio necesita la recreación del motor fiel.".into(); return };
+                let mut sc = recrear_texto::editable::EscenaDoc::de(e);
+                if let Some(pe) = &r.exacta { sc.poner_exacta(pe); }
+                let (f, _) = trabajo::carpetas_texto();
+                let cat = if f.is_dir() { let c = recrear_texto::fuentes::Catalogo::cargar(&f); if c.familias.is_empty() { None } else { Some(std::sync::Arc::new(c) as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>) } } else { None };
+                recrear_estudio::Estudio::nuevo(sc, orig, cat)
+            };
+            self.estudio = Some(est);
+            self.vista_estudio = Default::default();
+        }
+        self.en_estudio = true;
+    }
+    pub fn estudio(&self) -> Option<&recrear_estudio::Estudio> { self.estudio.as_ref() }
+    pub fn estudio_mut(&mut self) -> Option<&mut recrear_estudio::Estudio> { self.estudio.as_mut() }
+    pub fn vista_estudio(&self) -> &crate::estudio::Vista { &self.vista_estudio }
+    pub fn vista_estudio_mut(&mut self) -> &mut crate::estudio::Vista { &mut self.vista_estudio }
+    pub fn en_estudio(&self) -> bool { self.en_estudio }
+    /// ¿Hay cambios del Estudio guardados con «Listo»? Entonces lo que se exporta sale de su escena.
+    fn con_estudio(&self) -> bool { !self.en_estudio && self.estudio.as_ref().map_or(false, |e| e.hay_cambios()) }
+
     pub fn lineas_texto(&self) -> &[trabajo::LineaTexto] { &self.lineas }
     pub fn cambios_texto(&self) -> usize { self.cambios }
     pub fn sesion_texto(&self) -> Option<(&trabajo::Sesion, &trabajo::Recursos)> { Some((self.texto.as_ref()?, self.recursos.as_deref()?)) }
@@ -235,7 +273,9 @@ impl App {
     /// Lo que hace «Exportar» tras elegir el archivo en el diálogo.
     pub fn exportar_en(&mut self, f: Formato, p: &std::path::Path) -> Result<(), String> {
         let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return Err("Aún no hay recreación.".into()) };
+        let estudio = if self.con_estudio() { self.estudio.as_ref().map(recrear_estudio::svg::svg) } else { None };
         let datos = match f {
+            Formato::Svg | Formato::SvgTexto if estudio.is_some() => estudio.unwrap().into_bytes(),
             Formato::Svg => r.svg.clone(),
             Formato::SvgTexto => {
                 let (Some(t), Some(rs)) = (self.texto.as_mut(), self.recursos.clone()) else { return Err("Primero pulsa «Editar texto».".into()) };
@@ -398,6 +438,23 @@ impl eframe::App for App {
         let acento = if ui.visuals().dark_mode { ACENTO_OSCURO } else { ACENTO };
         let flojo = ui.visuals().weak_text_color();
 
+        if self.en_estudio {
+            if let Some(mut est) = self.estudio.take() {
+                let acc = self.vista_estudio.ui(ui, &mut est);
+                match acc {
+                    crate::estudio::Accion::Nada => {}
+                    crate::estudio::Accion::Listo => {
+                        est.terminar_texto(); est.repintar(); self.en_estudio = false;
+                        let px = est.lienzo.px.clone(); self.poner_pintado(&ctx, px);
+                        self.aviso = if est.hay_cambios() { "Cambios del Estudio guardados: «Exportar» ya los lleva.".into() } else { String::new() };
+                    }
+                    crate::estudio::Accion::Cancelar => { est.cancelar(); est.repintar(); self.en_estudio = false; }
+                }
+                self.estudio = Some(est);
+            }
+            return;
+        }
+
         egui::Panel::top("cabecera").frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(16, 10))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 // el nombre de la app, pintado (no es un botón ni se confunde con «Recrear»)
@@ -466,7 +523,7 @@ impl eframe::App for App {
                                 if r.corregidos > 0 { s.push_str(&format!("  ·  corrección exacta: {} px", miles(r.corregidos))); }
                                 s.push_str(&format!("  ·  {}", segundos(r.ms))); s
                             });
-                        let mut exportar = None; let mut editar = false;
+                        let mut exportar = None; let mut editar = false; let mut estudio = false;
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(fuerte(&linea, 15.5).color(if identica { BIEN } else { ui.visuals().text_color() }));
@@ -475,7 +532,9 @@ impl eframe::App for App {
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let b = ui.add_enabled(libre, egui::Button::new(fuerte("Exportar", 15.0).color(Color32::WHITE)).fill(acento).min_size(egui::vec2(132.0, 40.0)).corner_radius(20));
-                                let hay_texto = self.texto.is_some();
+                                let hay_texto = self.texto.is_some() || self.con_estudio();
+                                if ui.add_enabled(libre && matches!(r.escena, Some(trabajo::Escena::Fiel(_))), egui::Button::new(fuerte("Estudio", 15.0)).min_size(egui::vec2(112.0, 40.0)).corner_radius(20))
+                                    .on_hover_text("Mover, borrar o cambiar de color las piezas y escribir textos, con deshacer.").clicked() { estudio = true; }
                                 if self.texto.is_none() && ui.add_enabled(libre && matches!(r.escena, Some(trabajo::Escena::Fiel(_))), egui::Button::new(fuerte("Editar texto", 15.0)).min_size(egui::vec2(132.0, 40.0)).corner_radius(20))
                                     .on_hover_text("Lee el texto de la imagen para cambiarlo en su misma fuente.").clicked() { editar = true; }
                                 egui::Popup::menu(&b).show(|ui| {
@@ -489,6 +548,7 @@ impl eframe::App for App {
                         });
                         if let Some(f) = exportar { self.exportar(f); }
                         if editar { self.editar_texto(&ctx); }
+                        if estudio { self.abrir_estudio(); }
                     }
                 }
             });
