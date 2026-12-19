@@ -3,7 +3,9 @@
 //! muestra.json en el formato de FontAtlas, para que prueba_fontatlas (con RECREAR_SISTEMA=1) diga qué fuente es.
 //! Para cada línea anota también sus «gemelas»: las caras de otras familias del sistema que dibujan esa misma línea
 //! idéntica, píxel a píxel (Cambria Math y Cambria, Segoe UI y las letras latinas de Leelawadee UI…). Elegir una gemela
-//! da una recreación idéntica, aunque la imagen no permite saber cuál de ellas se usó.
+//! da una recreación idéntica, aunque la imagen no permite saber cuál de ellas se usó. Y sus «parecidas»: las que
+//! dibujan la línea del mismo tamaño con casi todos los píxeles iguales (hasta un 2 % distintos en más de 16 niveles),
+//! con la fracción distinta, para saber si un fallo se ve o no.
 use recrear_texto::fuentes::Catalogo;
 use serde_json::json;
 use skia_safe::{surfaces, Color, Paint};
@@ -47,7 +49,7 @@ fn main() {
             s.canvas().write_pixels(&info, &px, (w * 4) as usize, (0, 0));
             let img = s.image_snapshot(); std::fs::write(dir.join(format!("{id}.png")), img.encode(None, skia_safe::EncodedImageFormat::PNG, None).unwrap().as_bytes()).unwrap();
             // Las gemelas: otra cara del sistema que da exactamente los mismos píxeles.
-            let mut gemelas = vec![];
+            let mut gemelas = vec![]; let mut parecidas = vec![];
             for g in fams.iter() {
                 let caras_g: Vec<(u16, bool)> = g.pesos.iter().map(|&w| (w, false)).chain(g.pesos_it.iter().map(|&w| (w, true))).collect();
                 for (wg, ig) in caras_g {
@@ -56,10 +58,15 @@ fn main() {
                     if !texto.chars().all(|ch| ch == ' ' || cg.tiene(ch as u32)) { continue; }
                     let pt = cg.trazo(texto, 44.0, 0.0, 0.0, 0.0); let b = *pt.bounds();
                     if (b.width() + 32.0).ceil() as i32 != w || (b.height() + 32.0).ceil() as i32 != h { continue; }
-                    if let Some((_, _, pg)) = dibujar(&cg, texto) { if pg == px { gemelas.push(json!([g.nombre, wg, ig])); } }
+                    if let Some((_, _, pg)) = dibujar(&cg, texto) {
+                        if pg == px { gemelas.push(json!([g.nombre, wg, ig])); continue; }
+                        let dist = pg.chunks(4).zip(px.chunks(4)).filter(|(a, b)| (0..3).any(|k| (a[k] as i32 - b[k] as i32).abs() > 16)).count();
+                        let fr = dist as f64 / (w * h) as f64;
+                        if fr <= 0.02 { parecidas.push(json!([g.nombre, wg, ig, (fr * 1e5).round() / 1e5])); }
+                    }
                 }
             }
-            m.push(json!({"image_id": id, "text": texto, "font_family": f.nombre, "font_weight": wt.to_string(), "italic": if it { "true" } else { "false" }, "font_size_px": "44", "parte": "holdout", "incrustable": f.incrustable, "gemelas": gemelas}));
+            m.push(json!({"image_id": id, "text": texto, "font_family": f.nombre, "font_weight": wt.to_string(), "italic": if it { "true" } else { "false" }, "font_size_px": "44", "parte": "holdout", "incrustable": f.incrustable, "gemelas": gemelas, "parecidas": parecidas}));
         }
     }
     std::fs::write(dir.join("muestra.json"), serde_json::to_string_pretty(&m).unwrap()).unwrap();
