@@ -13,6 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 recrear-nucleo = { path = "../nucleo" }
+# el texto editable: lector de textos (Tesseract 5.5 compilado dentro), fuentes, capa editable y fondo reconstruido
+recrear-texto = { path = "../texto" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "wayland", "x11"] }
 egui = "0.38"
 rfd = "0.18"

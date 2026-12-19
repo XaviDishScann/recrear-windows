@@ -4,15 +4,25 @@
 //! 2. Con imagen: la imagen y un botón grande «Recrear».
 //! 3. Con la recreación: Original y Recreación en la misma vista con una barra para comparar, el resultado en una línea
 //!    y un solo botón, «Exportar». Lo demás (abrir otra, afinar contornos, motores, diferencias, tema) va en el menú «•••».
+//! 4. «Editar texto» (junto a «Exportar»): la app lee el texto y enseña cada caja en un panel a la derecha; al cambiar una
+//!    (Intro) la recreación se vuelve a pintar con el texto nuevo en su fuente y lo de detrás reconstruido. «Exportar» da
+//!    entonces también el SVG con el texto editable.
 use crate::trabajo::{self, Modo, Motor};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use std::sync::mpsc;
 
-enum Msg { Abierto(Result<trabajo::Documento, String>), Recreado(Result<trabajo::Recreacion, String>) }
+enum Msg {
+    Abierto(Result<trabajo::Documento, String>),
+    Recreado(Result<trabajo::Recreacion, String>),
+    /// el texto leído: los recursos (se cargan una vez), la sesión y la capa editable pintada
+    Leido(Result<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion, Vec<u8>), String>),
+    /// un cambio de texto hecho (o por qué no), con la sesión de vuelta y lo pintado
+    Cambiado(trabajo::Sesion, Result<&'static str, String>, Vec<u8>),
+}
 
 /// Qué exportar con «Exportar».
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Formato { Svg, Png, Zip }
+pub enum Formato { Svg, Png, Zip, SvgTexto }
 
 pub struct App {
     doc: Option<std::sync::Arc<trabajo::Documento>>,
@@ -39,12 +49,22 @@ pub struct App {
     pub guardado: Option<std::path::PathBuf>,
     /// dónde se pintó la imagen la última vez (para la prueba)
     rect_img: Rect,
+    /// el texto editable: recursos cargados, la sesión, sus cajas, lo que se escribe en cada una y lo pintado con los cambios
+    recursos: Option<std::sync::Arc<trabajo::Recursos>>,
+    /// para volver a subir la imagen pintada al exportar (fuera de un fotograma)
+    ctx: Option<egui::Context>,
+    texto: Option<trabajo::Sesion>,
+    lineas: Vec<trabajo::LineaTexto>,
+    escrito: Vec<String>,
+    pintado_texto: Option<Vec<u8>>,
+    cambios: usize,
 }
 
 impl Default for App {
     fn default() -> Self {
         App { doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
-            distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING }
+            distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
+            recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0 }
     }
 }
 
@@ -134,6 +154,7 @@ impl App {
             Msg::Abierto(Ok(d)) => {
                 self.tex_orig = Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba));
                 self.tex_rec = None; self.tex_dif = None; self.aviso.clear();
+                self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
                 self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
             }
             Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
@@ -143,10 +164,63 @@ impl App {
                 self.tex_rec = Some(textura(ctx, "recreacion", d.im.w, d.im.h, &r.pintado));
                 self.tex_dif = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
                 self.distintos = n; self.aviso = r.aviso.clone().unwrap_or_default(); self.corte = 0.5;
+                self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
                 self.rec = Some(r);
+            }
+            Msg::Leido(Err(e)) => self.aviso = e,
+            Msg::Leido(Ok((rs, ses, px))) => {
+                self.lineas = ses.lineas(&rs); self.escrito = self.lineas.iter().map(|l| l.texto.clone()).collect();
+                self.aviso = if self.lineas.is_empty() { "No encontré texto en esta imagen.".into() } else { format!("{} cajas de texto. Cambia la que quieras y pulsa Intro.", self.lineas.len()) };
+                self.recursos = Some(rs); self.texto = Some(ses); self.poner_pintado(ctx, px);
+            }
+            Msg::Cambiado(ses, res, px) => {
+                if let Some(rs) = &self.recursos { self.lineas = ses.lineas(rs); self.escrito = self.lineas.iter().map(|l| l.texto.clone()).collect(); }
+                match res { Ok(como) => { self.cambios += 1; self.aviso = format!("Texto cambiado ({como})."); } Err(e) => self.aviso = e }
+                self.texto = Some(ses); self.poner_pintado(ctx, px);
             }
         }
     }
+
+    /// La capa editable pintada pasa a ser lo que se ve como «Recreación» (y sus diferencias con el Original).
+    fn poner_pintado(&mut self, ctx: &egui::Context, px: Vec<u8>) {
+        let Some(d) = self.doc.as_ref() else { return };
+        if px.len() != d.im.w * d.im.h * 4 { return; }
+        let (dif, n) = trabajo::diferencias(&d.im.rgba, &px);
+        self.tex_rec = Some(textura(ctx, "recreacion", d.im.w, d.im.h, &px));
+        self.tex_dif = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
+        self.distintos = n; self.pintado_texto = Some(px);
+    }
+
+    /// «Editar texto»: carga las fuentes y el lector (la primera vez), lee el texto y monta la capa editable.
+    pub fn editar_texto(&mut self, ctx: &egui::Context) {
+        let (Some(d), Some(r)) = (self.doc.clone(), self.rec.as_ref()) else { return };
+        if self.ocupado.is_some() || self.texto.is_some() { return; }
+        let rs0 = self.recursos.clone();
+        let (escena, exacta) = (match &r.escena { Some(trabajo::Escena::Fiel(e)) => Some(e.clone()), _ => None }, r.exacta.clone());
+        self.en_segundo_plano(ctx, "Leyendo el texto…", move || Msg::Leido((|| {
+            let rs = match rs0 { Some(rs) => rs, None => std::sync::Arc::new(trabajo::recursos_texto()?) };
+            let e = escena.ok_or("La edición de texto necesita la recreación del motor fiel (no la del motor anterior).")?;
+            let ses = trabajo::Sesion::abrir(&e, exacta.as_deref(), &d.im.rgba, d.im.w, d.im.h, &rs)?;
+            let (_, _, px) = ses.pintar(&rs);
+            Ok((rs, ses, px))
+        })()));
+    }
+
+    /// Cambia el texto de la caja `i` (lo que hace Intro en su campo).
+    pub fn cambiar_texto(&mut self, ctx: &egui::Context, i: usize, nuevo: String) {
+        if self.ocupado.is_some() { return; }
+        let (Some(mut ses), Some(rs), Some(l)) = (self.texto.take(), self.recursos.clone(), self.lineas.get(i).cloned()) else { return };
+        self.en_segundo_plano(ctx, "Cambiando el texto…", move || {
+            let res = ses.cambiar(&l.uid, &nuevo, &rs);
+            let (_, _, px) = ses.pintar(&rs);
+            Msg::Cambiado(ses, res, px)
+        });
+    }
+
+    pub fn lineas_texto(&self) -> &[trabajo::LineaTexto] { &self.lineas }
+    pub fn cambios_texto(&self) -> usize { self.cambios }
+    pub fn sesion_texto(&self) -> Option<(&trabajo::Sesion, &trabajo::Recursos)> { Some((self.texto.as_ref()?, self.recursos.as_deref()?)) }
+    pub fn pintado_actual(&self) -> Option<&[u8]> { self.pintado_texto.as_deref().or(self.rec.as_ref().map(|r| r.pintado.as_slice())) }
 
     // ---- para la prueba real (lo mismo que hacen los botones y la barra)
     pub fn aviso(&self) -> &str { &self.aviso }
@@ -163,7 +237,16 @@ impl App {
         let (Some(d), Some(r)) = (&self.doc, &self.rec) else { return Err("Aún no hay recreación.".into()) };
         let datos = match f {
             Formato::Svg => r.svg.clone(),
-            Formato::Png => trabajo::png(d, r)?,
+            Formato::SvgTexto => {
+                let (Some(t), Some(rs)) = (self.texto.as_mut(), self.recursos.clone()) else { return Err("Primero pulsa «Editar texto».".into()) };
+                // todo el texto pasa a editable (no solo lo cambiado); la vista pasa a enseñar eso mismo
+                if t.todo_a_texto() > 0 || self.pintado_texto.is_none() {
+                    let (_, _, px) = t.pintar(&rs); let s = t.svg(&rs).into_bytes();
+                    let ctx = self.ctx.clone(); if let Some(c) = ctx { self.poner_pintado(&c, px); } else { self.pintado_texto = Some(px); }
+                    s
+                } else { t.svg(&rs).into_bytes() }
+            }
+            Formato::Png => match &self.pintado_texto { Some(px) => trabajo::png_rgba(d.im.w, d.im.h, px)?, None => trabajo::png(d, r)? },
             Formato::Zip => trabajo::zip(d, r).ok_or("Esta recreación no tiene escena editable.")?.1,
         };
         let res = trabajo::guardar(p, &datos);
@@ -178,6 +261,7 @@ impl App {
             Formato::Svg => (format!("{base}-recreacion.svg"), "SVG", "svg"),
             Formato::Png => (format!("{base}-recreacion.png"), "PNG", "png"),
             Formato::Zip => (recrear_nucleo::exportar::nombre_zip(&d.nombre), "ZIP", "zip"),
+            Formato::SvgTexto => (format!("{base}-texto-editable.svg"), "SVG", "svg"),
         };
         if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter(filtro, &[ext]).save_file() { let _ = self.exportar_en(f, &p); }
     }
@@ -270,10 +354,37 @@ impl App {
     }
 }
 
+impl App {
+    /// El panel del texto: una fila por caja, con su texto para cambiarlo y la fuente con la que se recrea.
+    fn panel_texto(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, libre: bool) {
+        let flojo = ui.visuals().weak_text_color();
+        let mut cambiar = None;
+        egui::Panel::right("texto").resizable(true).default_size(340.0).frame(egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 12))).show(ui, |ui| {
+            ui.label(fuerte("Texto", 16.0));
+            ui.label(RichText::new("Cambia una caja y pulsa Intro. El texto nuevo sale en su misma fuente.").color(flojo).size(12.5));
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                for (i, l) in self.lineas.iter().enumerate() {
+                    let Some(buf) = self.escrito.get_mut(i) else { continue };
+                    let multi = l.texto.contains('\n') || l.texto.chars().count() > 60;
+                    let campo = if multi { egui::TextEdit::multiline(buf).desired_rows(2) } else { egui::TextEdit::singleline(buf) };
+                    let r = ui.add_enabled(libre, campo.desired_width(f32::INFINITY).id_salt(("caja", i)));
+                    let intro = r.lost_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter));
+                    if intro && *buf != l.texto { cambiar = Some((i, buf.clone())); }
+                    let mut f = format!("{} {}", l.fuente, l.grosor); if l.cursiva { f.push_str(" cursiva"); } if l.instalada { f.push_str("  ·  instalada"); }
+                    ui.label(RichText::new(f).color(flojo).size(11.5));
+                    ui.add_space(4.0);
+                }
+            });
+        });
+        if let Some((i, t)) = cambiar { self.cambiar_texto(ctx, i, t); }
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if !self.preparado { fuentes(&ctx); estilo(&ctx); self.preparado = true; }
+        if !self.preparado { fuentes(&ctx); estilo(&ctx); self.preparado = true; self.ctx = Some(ctx.clone()); }
         self.recibir(&ctx);
         if let Some(p) = self.inicial.take() { self.abrir_ruta(&ctx, p); }
         // soltar un archivo en cualquier sitio de la ventana
@@ -298,6 +409,8 @@ impl eframe::App for App {
                 });
             });
         });
+
+        if self.texto.is_some() { self.panel_texto(ui, &ctx, libre); }
 
         egui::CentralPanel::default().frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 24, right: 24, top: 8, bottom: 20 })).show(ui, |ui| {
             let total = ui.available_rect_before_wrap();
@@ -353,7 +466,7 @@ impl eframe::App for App {
                                 if r.corregidos > 0 { s.push_str(&format!("  ·  corrección exacta: {} px", miles(r.corregidos))); }
                                 s.push_str(&format!("  ·  {}", segundos(r.ms))); s
                             });
-                        let mut exportar = None;
+                        let mut exportar = None; let mut editar = false;
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(fuerte(&linea, 15.5).color(if identica { BIEN } else { ui.visuals().text_color() }));
@@ -362,8 +475,12 @@ impl eframe::App for App {
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let b = ui.add_enabled(libre, egui::Button::new(fuerte("Exportar", 15.0).color(Color32::WHITE)).fill(acento).min_size(egui::vec2(132.0, 40.0)).corner_radius(20));
+                                let hay_texto = self.texto.is_some();
+                                if self.texto.is_none() && ui.add_enabled(libre && matches!(r.escena, Some(trabajo::Escena::Fiel(_))), egui::Button::new(fuerte("Editar texto", 15.0)).min_size(egui::vec2(132.0, 40.0)).corner_radius(20))
+                                    .on_hover_text("Lee el texto de la imagen para cambiarlo en su misma fuente.").clicked() { editar = true; }
                                 egui::Popup::menu(&b).show(|ui| {
                                     ui.set_min_width(230.0);
+                                    if hay_texto && ui.button("SVG con texto editable (.svg)").clicked() { exportar = Some(Formato::SvgTexto); }
                                     if ui.button("SVG idéntico (.svg)").clicked() { exportar = Some(Formato::Svg); }
                                     if ui.button("Imagen (.png)").clicked() { exportar = Some(Formato::Png); }
                                     if ui.add_enabled(r.escena.is_some(), egui::Button::new("Paquete editable (.zip)")).clicked() { exportar = Some(Formato::Zip); }
@@ -371,6 +488,7 @@ impl eframe::App for App {
                             });
                         });
                         if let Some(f) = exportar { self.exportar(f); }
+                        if editar { self.editar_texto(&ctx); }
                     }
                 }
             });

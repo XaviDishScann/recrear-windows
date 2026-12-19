@@ -49,6 +49,8 @@ pub struct Recreacion {
     /// si el motor fiel no pudo y se usó el anterior, por qué
     pub aviso: Option<String>,
     pub escena: Option<Escena>,
+    /// la escena con la capa «Corrección exacta» (para que la capa de texto editable sin cambios sea idéntica al Original)
+    pub exacta: Option<Arc<precision::Escena>>,
 }
 
 pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> {
@@ -94,7 +96,7 @@ fn solo_correccion(d: &Documento, t0: std::time::Instant, por_que: String) -> Re
     let q = distintos(&pintado, orig);
     Recreacion { svg: precision::svg_con_exacta(&base, &ex).into_bytes(), nota: pintor::nota(&pintado, orig, 0.0, true), pintado, nota_formas, tintas: 1, piezas: 0, corregidos,
         ms: t0.elapsed().as_millis(), modo: Modo::Exacta, motor: Motor::Ninguno, quedan: q, quedan_svg: q,
-        aviso: Some(if cuenta.len() <= 1 || w * h <= 4 {
+        exacta: None, aviso: Some(if cuenta.len() <= 1 || w * h <= 4 {
             "La imagen es tan pequeña o de un solo color que no tiene formas que separar: la recreé como un fondo de color más la capa de corrección exacta.".to_string()
         } else {
             format!("Ningún motor encontró formas en esta imagen, así que va entera en la capa de corrección exacta. ({})", por_que.trim())
@@ -108,7 +110,7 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
         let mut s = Vec::new(); let _ = svg::scene_svg_en(&r, &mut s);
         let pintado = pintor::pintar(&r); let nota = pintor::nota(&pintado, orig, 0.0, true);
         let q = distintos(&pintado, orig);
-        return Recreacion { svg: s, pintado, nota, nota_formas: nota, tintas, piezas: n, corregidos: 0, ms: t0.elapsed().as_millis(), modo, motor, quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) };
+        return Recreacion { svg: s, pintado, nota, nota_formas: nota, tintas, piezas: n, corregidos: 0, ms: t0.elapsed().as_millis(), modo, motor, exacta: None, quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) };
     }
     let mut sc = precision::Escena::de(&r);
     let base0 = precision::pintar(&sc, false);
@@ -121,7 +123,7 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
     let nota = pintor::nota(&pintado, orig, 0.0, true);
     let (quedan, quedan_svg) = (distintos(&pintado, orig), distintos(&como_svg, orig));
     Recreacion { svg: sc.svg().into_bytes(), pintado, nota, nota_formas, tintas, piezas: sc.piezas.len(), corregidos, ms: t0.elapsed().as_millis(), modo, motor,
-        quedan, quedan_svg, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) }
+        quedan, quedan_svg, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))), exacta: Some(Arc::new(sc)) }
 }
 
 fn anterior(d: &Documento, modo: Modo, t0: std::time::Instant) -> Result<Recreacion, String> {
@@ -142,7 +144,7 @@ fn anterior(d: &Documento, modo: Modo, t0: std::time::Instant) -> Result<Recreac
     let q = distintos(&pintado, orig);
     let piezas = escena_ant::live_els(&ra.sc).len(); let tintas = ra.sc.palette.len();
     Ok(Recreacion { svg: s.into_bytes(), pintado, nota, nota_formas, tintas, piezas, corregidos, ms: t0.elapsed().as_millis(), modo, motor: Motor::Anterior,
-        quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Anterior(Arc::new(ra.sc))) })
+        quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Anterior(Arc::new(ra.sc))), exacta: None })
 }
 
 /// Vista «Diferencias», con los mismos colores y la misma regla que el editor de la app (edMeasure, tolerancia 0):
@@ -175,6 +177,14 @@ pub fn zip(d: &Documento, r: &Recreacion) -> Option<(String, Vec<u8>)> {
     Some((exportar::nombre_zip(&d.nombre), z))
 }
 
+/// Un RGBA cualquiera como PNG.
+pub fn png_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    let mut o = Vec::new();
+    { let mut e = png::Encoder::new(&mut o, w as u32, h as u32); e.set_color(png::ColorType::Rgba); e.set_depth(png::BitDepth::Eight);
+      let mut wr = e.write_header().map_err(|e| e.to_string())?; wr.write_image_data(rgba).map_err(|e| e.to_string())?; }
+    Ok(o)
+}
+
 /// La recreación pintada como PNG del tamaño del Original.
 pub fn png(d: &Documento, r: &Recreacion) -> Result<Vec<u8>, String> {
     let mut o = Vec::new();
@@ -187,4 +197,25 @@ pub fn png(d: &Documento, r: &Recreacion) -> Result<Vec<u8>, String> {
 pub fn guardar(ruta: &std::path::Path, datos: &[u8]) -> Result<(), String> {
     let tmp = ruta.with_extension("recrear-tmp");
     std::fs::write(&tmp, datos).and_then(|_| std::fs::rename(&tmp, ruta)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("No pude guardar «{}»: {e}", ruta.display()) })
+}
+
+// ---------------------------------------------------------------- el texto editable
+
+pub use recrear_texto::sesion::{LineaTexto, Recursos, Sesion};
+
+/// Dónde están las fuentes libres y los idiomas del lector: junto al .exe (carpetas «fuentes» y «tessdata»), o donde
+/// digan RECREAR_FUENTES y RECREAR_TESSDATA (para desarrollar y para las pruebas).
+pub fn carpetas_texto() -> (std::path::PathBuf, std::path::PathBuf) {
+    let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())).unwrap_or_default();
+    let f = std::env::var_os("RECREAR_FUENTES").map(std::path::PathBuf::from).unwrap_or_else(|| junto.join("fuentes"));
+    let t = std::env::var_os("RECREAR_TESSDATA").map(std::path::PathBuf::from).unwrap_or_else(|| junto.join("tessdata"));
+    (f, t)
+}
+
+pub fn recursos_texto() -> Result<Recursos, String> { let (f, t) = carpetas_texto(); Recursos::cargar(&f, &t) }
+
+/// «Editar texto»: lee el texto del Original y monta la capa editable sobre la recreación. Solo con el motor fiel.
+pub fn leer_texto(d: &Documento, r: &Recreacion, rs: &Recursos) -> Result<Sesion, String> {
+    let Some(Escena::Fiel(e)) = &r.escena else { return Err("La edición de texto necesita la recreación del motor fiel (no la del motor anterior).".into()) };
+    Sesion::abrir(e, r.exacta.as_deref(), &d.im.rgba, d.im.w, d.im.h, rs)
 }

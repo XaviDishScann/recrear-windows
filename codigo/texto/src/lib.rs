@@ -16,3 +16,4 @@ pub mod medida;
 pub mod motor;
 pub mod afinar;
 pub mod svg_editable;
+pub mod sesion;
