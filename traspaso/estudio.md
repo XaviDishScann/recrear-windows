@@ -61,8 +61,16 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
   Prueba de coherencia pasando en las 14 imágenes y en un documento: ver `pruebas/fase-7/coherencia/README.md`.
 - Hallazgo importante: las zonas se pintan SIN recorte (con recorte Skia cambia un nivel el borde suavizado de las piezas
   cortadas). No volver a poner `clip_rect` en `Lienzo::pintar`.
+- 19-dic 15:25: `svg.rs` hecho (piezas movidas como elSVG; prueba `tests/svg.rs`). Interfaz en la app: `codigo/app/src/estudio.rs`
+  (Vista: barra Cancelar · Elegir · Texto · Deshacer · Rehacer · − % + · coincide · Listo; lienzo con rueda, botón central o espacio,
+  teclas 0/1/+/−, clic/doble clic en el %; inspector x, y, color, Borrar) y en `app.rs` el botón «Estudio» (abrir_estudio), el
+  modo Estudio en `ui()` y la exportación con los cambios (`con_estudio`). Compila; falta su prueba (tests/estudio.rs con egui_kittest).
 
 ## Qué falta
 
-- SVG con cambios (svg.rs), interfaz en la app (estudio.rs), prueba de interfaz, medida de rendimiento.
-- Pedir a la tarea principal: cifras de rendimiento.js de la web, y comprobar con Chrome que el SVG con cambios es el de la web.
+- Prueba de interfaz de la app (como interfaz.js) en `codigo/app/tests/estudio.rs`.
+- Medida de rendimiento nativa (tiempos de cada tecla, arrastre y zoom; `Vista::tiempos` los guarda) y las cifras de la web
+  (pedirlas a la tarea principal, que tiene Chrome 153).
+- Comprobar con Chrome que el SVG con piezas movidas es el de la web (pedirlo a la tarea principal).
+- CI de Windows para el crate estudio y la app (GitHub Actions estaba bloqueado por pagos el 19-dic).
+- Unir a main con todo pasando.
