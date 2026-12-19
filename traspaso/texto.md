@@ -97,6 +97,8 @@ Rama de trabajo: `texto-trabajo` (cambios en prueba; pasan a `main` cuando la me
    - varias apariciones del mismo texto: se cambia otra (48669);
    - la medida tiene techo: el lector ya falla en la imagen objetivo en 16 de 119 (87 %), y recorta con la caja
      del objetivo (si nuestro texto es más pequeño o se coloca distinto, se corta: 48344).
+   - títulos grandes con fuente muy distinta: 48422 «Review» (serif negra) sale Noto Sans Mono 200; investigando la
+     tinta que mide la criba (`RECREAR_DEPURA_TINTA=/tmp/x/t` guarda la tinta de cada línea en PGM).
    Medición en curso (entrenamiento): VDE `vde_res7` con `bench/vde/img_train` (189), 25 documentos `pdoc9`,
    FontAtlas 300 `fa_sub40_0.jsonl`.
 2. Arreglar las causas más frecuentes; medir siempre entrenamiento y reserva.
