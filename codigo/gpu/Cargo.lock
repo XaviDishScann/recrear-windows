@@ -907,6 +907,8 @@ dependencies = [
  "pollster",
  "rayon",
  "recrear-nucleo",
+ "serde_json",
+ "sha2",
  "wgpu",
 ]
 
@@ -915,10 +917,12 @@ name = "recrear-nucleo"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "flate2",
  "metallic",
  "num-bigint",
  "png",
  "rayon",
+ "regex",
  "ryu",
  "serde_json",
  "sha2",

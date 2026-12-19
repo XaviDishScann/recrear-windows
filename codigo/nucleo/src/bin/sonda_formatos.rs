@@ -9,6 +9,9 @@ fn main() {
         if k == recrear_nucleo::formatos::Tipo::Psd {
             match recrear_nucleo::formatos::psd(&b) { Some((w, h, d)) => s += &format!(",\"psd\":{{\"w\":{w},\"h\":{h},\"sha\":\"{:x}\"}}", Sha256::digest(&d)), None => s += ",\"psd\":null" }
         }
+        if k == recrear_nucleo::formatos::Tipo::Tiff || std::env::var_os("SONDA_TIFF").is_some() {
+            match recrear_nucleo::tiff_utif::abrir(&b) { Ok((w, h, d)) => s += &format!(",\"tiff\":{{\"w\":{w},\"h\":{h},\"sha\":\"{:x}\"}}", Sha256::digest(&d)), Err(e) => s += &format!(",\"tiff\":{}", serde_json::to_string(&format!("fallo:{e}")).unwrap()) }
+        }
         if k == recrear_nucleo::formatos::Tipo::Gzip { s += &format!(",\"svgz\":{}", recrear_nucleo::formatos::svgz(&b).is_some()); }
         println!("{s}}}");
     }

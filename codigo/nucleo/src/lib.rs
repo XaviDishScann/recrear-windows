@@ -21,3 +21,4 @@ pub mod escena_ant;
 pub mod color_fma;
 pub mod comparar;
 pub mod formatos;
+pub mod tiff_utif;
