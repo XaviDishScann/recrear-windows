@@ -175,3 +175,33 @@ pub fn encode(text: &str, ecc: Ecc, v: Option<usize>) -> Result<Qr, String> {
     let modules = build(v, ecc, &data, best, false, &pd);
     Ok(Qr { version: v, n: v * 4 + 17, mask: best, mode: s.mode, modules })
 }
+
+/// capacity(v, ecc, kind): cuántos caracteres caben en una versión (kind: "num", "alnum" o bytes).
+pub fn capacity(v: usize, ecc: Ecc, kind: &str) -> usize {
+    let tot: usize = blocks(v, ecc).iter().map(|b| b.data).sum::<usize>() * 8;
+    let (lb, bits): ([usize; 3], &[usize]) = match kind { "num" => ([10, 12, 14], &[4, 3, 3]), "alnum" => ([9, 11, 13], &[6, 5]), _ => ([8, 16, 16], &[8]) };
+    let need = |n: usize| 4 + lenbits(&lb, v) + bitlen(bits, n);
+    let (mut lo, mut hi) = (0usize, 8000usize);
+    while lo < hi { let m = (lo + hi + 1) >> 1; if need(m) <= tot { lo = m; } else { hi = m - 1; } }
+    lo
+}
+/// versionFor(len, ecc): la primera versión donde cabe (39 si no cabe en ninguna, como la web).
+pub fn version_for(len: f64, ecc: Ecc, kind: &str) -> usize { for v in 1..40 { if capacity(v, ecc, kind) as f64 >= len { return v; } } 39 }
+/// n4: un número con 4 decimales como lo escribe la web.
+pub fn n4(v: f64) -> String { recrear_nucleo::jsm::num_str(recrear_nucleo::jsm::round(v * 1e4) / 1e4) }
+/// pathD(M, x, y, m, N): un solo trazado con los módulos oscuros, tramos horizontales unidos.
+pub fn path_d(m: &[Vec<bool>], x: f64, y: f64, md: f64, f: &dyn Fn(f64) -> String) -> String {
+    let n = m.len(); let mut d = String::new();
+    for r in 0..n {
+        let mut c = 0;
+        while c < n {
+            if !m[r][c] { c += 1; continue; }
+            let mut e = c; while e < n && m[r][e] { e += 1; }
+            d.push_str(&format!("M{} {}H{}V{}H{}Z", f(x + c as f64 * md), f(y + r as f64 * md), f(x + e as f64 * md), f(y + (r + 1) as f64 * md), f(x + c as f64 * md)));
+            c = e;
+        }
+    }
+    d
+}
+/// El formateador por defecto de pathD: String(+v.toFixed(4)).
+pub fn fijo4(v: f64) -> String { let s = recrear_nucleo::jsm::to_fixed(v, 4); recrear_nucleo::jsm::num_str(s.parse::<f64>().unwrap_or(f64::NAN)) }

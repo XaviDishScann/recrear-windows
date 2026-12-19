@@ -7,7 +7,8 @@ con el mismo mensaje.
 | Parte | Funciones de la web | Casos | Resultado |
 |---|---|---|---|
 | QR | `QRX` (qrx_node.js) | 1104 de `tests/qr_paridad` | iguales (módulos, versión y máscara) |
-| Leer CSV y JSON | `lotText`, `lotCSVRows`, `lotSep`, `lotJSONRows`, `lotTable`, `lotRead` | 161 | iguales, incluidos 83 errores con el mensaje de V8 |
+| QR: capacidad, versión fija, trazado y texto | `capacity`, `versionFor`, `pathD`, `n4`, `qrText` | 703 vectores | iguales |
+| Leer CSV y JSON | `lotText`, `lotCSVRows`, `lotSep`, `lotJSONRows`, `lotTable`, `lotRead` | 161 + los 4 de `tests/corpus/lotes` | iguales, incluidos 83 errores con el mensaje de V8 |
 | Leer Excel | `lotUnzip`, `lotXLSX` | 31 libros + 96 alterados | iguales con XML bien formado; los 25 con XML roto quedan para comprobar en Chrome |
 | Conectar y nombrar | `lotNorm`, `lotAuto`, `lotTxtOk`, `lotCol`, `lotTf`, `lotVal`, `lotData`, `lotName`, `lotParseRange`, `lotRangeText` | 1980 vectores | iguales |
 

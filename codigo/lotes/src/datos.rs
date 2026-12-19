@@ -603,3 +603,24 @@ pub fn sep_de(s: &str, texto: &str) -> char { match s { "auto" => sep(texto), "t
 pub fn _sin_huecos(g: &[Vec<Option<String>>]) -> Vec<Vec<String>> { g.iter().map(|r| r.iter().map(|c| c.clone().unwrap_or_default()).collect()).collect() }
 
 pub use js::numero;
+
+/// TB_VAR: las variables {{así}} de un texto (letras, números, `_`, `.` y `-`), en orden y sin repetir.
+pub fn tb_vars(t: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for m in re_tb_var().captures_iter(t) { let v = m[1].to_string(); if !out.contains(&v) { out.push(v); } }
+    out
+}
+fn re_tb_var() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"\{\{[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*([\p{L}\p{N}_.\-]+)[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*\}\}").unwrap())
+}
+/// qrText: lo que lleva un QR ahora (texto, variables sin dato, si usa los datos).
+pub fn qr_text(plantilla: &str, d: Option<&Obj<Dato>>, preview: bool) -> (String, Vec<String>, bool) {
+    let vs = tb_vars(plantilla);
+    if vs.is_empty() { return (plantilla.to_string(), Vec::new(), false); }
+    let vacio = Obj::nuevo(); let dd = d.unwrap_or(&vacio);
+    let falta: Vec<String> = vs.iter().filter(|v| d.is_none() || tb_val(dd, v).is_none()).cloned().collect();
+    let usa = preview || falta.is_empty();
+    let t = if usa { re_tb_var().replace_all(plantilla, |c: &regex::Captures| match d.and_then(|d| tb_val(d, &c[1])) { Some(v) => v, None => c[0].to_string() }).into_owned() } else { plantilla.to_string() };
+    (t, falta, usa)
+}
