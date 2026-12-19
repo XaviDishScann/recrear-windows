@@ -43,7 +43,8 @@ fn main() {
         let im = match recrear_nucleo::entrada::abrir_archivo(&dir.join(archivo)) { Ok(i) => i, Err(e) => { std::fs::write(&hecho, json!({"id": id, "error": e.to_string()}).to_string()).unwrap(); continue; } };
         let r = match recrear_nucleo::entrada::recrear(archivo, &im, &recrear_nucleo::nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false }) { Ok(r) => r, Err(e) => { std::fs::write(&hecho, json!({"id": id, "error": e}).to_string()).unwrap(); continue; } };
         let src = recrear_texto::lienzo::Img { w: im.w, h: im.h, rgba: im.rgba.clone() };
-        let p = recrear_texto::doc::detect_doc(&src, &mut lector, &fams);
+        let t_rec = t0.elapsed().as_millis();
+        let p = recrear_texto::doc::detect_doc(&src, &mut lector, &fams); let t_det = t0.elapsed().as_millis();
         // solo se miden (fuente, afinado, criba) las líneas que pueden ser la editada: las que contienen el texto viejo o
         // se le parecen; las demás se quedan como la recreación (no se tocan)
         let nv0 = norm(viejo);
@@ -61,7 +62,7 @@ fn main() {
         let mut rows: Vec<recrear_texto::doc::Fila> = p.into_iter().enumerate().map(|(i, q)| recrear_texto::doc::Fila { text: q.text.clone(), p: q, i, f: None, fs: None, read_text: None, variant: None, kept_read: None }).collect();
         let mut d = recrear_texto::doc::DocLog::default();
         unsafe { std::env::set_var("RECREAR_SIN_AFINAR", "1"); }
-        recrear_texto::doc::doc_fit(&src, &mut rows, &fams, &mut d);
+        recrear_texto::doc::doc_fit(&src, &mut rows, &fams, &mut d); let t_fit = t0.elapsed().as_millis();
         unsafe { std::env::remove_var("RECREAR_SIN_AFINAR"); }
         { use rayon::prelude::*; rows.par_iter_mut().zip(keep.par_iter()).filter(|(_, k)| **k).for_each(|(r, _)| recrear_texto::doc::afinar_fila(&src, r, &fams)); }
         let ent: Vec<recrear_texto::analisis::Entrada> = rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
@@ -70,8 +71,10 @@ fn main() {
                 p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws }
         })).collect();
         let an = recrear_texto::analisis::analizar(&ent, r.w as f64, r.h as f64);
+        let t_af = t0.elapsed().as_millis();
         let pe = { let mut pe = recrear_nucleo::precision::Escena::de(&r); recrear_nucleo::precision::solo_exacta(&mut pe, &im.rgba); pe };
-        let mut sc = EscenaDoc::de(&r); sc.poner_exacta(&pe); ed::materializar(&mut sc, &an, &cat);
+        let t_ex = t0.elapsed().as_millis();
+        let mut sc = EscenaDoc::de(&r); sc.poner_exacta(&pe); ed::materializar(&mut sc, &an, &cat); let t_mat = t0.elapsed().as_millis();
         sc.orig = Some(std::sync::Arc::new(recrear_texto::fondo::Orig::de_rgba(im.w, im.h, &im.rgba)));
         // la caja: la que contiene el texto viejo (con su forma normalizada); si ninguna, la más parecida
         let nv = norm(viejo);
@@ -129,7 +132,7 @@ fn main() {
             }
         }
         let (w, h, png) = ed::pintar(&sc, &cat, 1.0); guardar_png(&out.join(format!("{id}_app.png")), w, h, &png);
-        info["ms"] = json!(t0.elapsed().as_millis());
+        info["ms"] = json!(t0.elapsed().as_millis()); info["tiempos"] = json!({"recrear": t_rec, "leer": t_det - t_rec, "medir_web": t_fit - t_det, "nativo": t_af - t_fit, "exacta": t_ex - t_af, "materializar": t_mat - t_ex, "editar_y_fondo": t0.elapsed().as_millis() - t_mat});
         std::fs::write(&hecho, info.to_string()).unwrap();
         eprintln!("{id}: {} ms", t0.elapsed().as_millis());
     }

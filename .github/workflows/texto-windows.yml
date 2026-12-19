@@ -1,0 +1,49 @@
+name: Texto en Windows (fuentes instaladas)
+# Solo a mano: compila la parte del texto (con Tesseract 5.5 compilado de su código) y prueba que la app reconoce las
+# fuentes instaladas en Windows (Calibri, Cambria, Arial…) en líneas dibujadas con ellas.
+on:
+  workflow_dispatch:
+jobs:
+  texto:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CXX_x86_64_pc_windows_msvc: clang-cl
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.97
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+      - uses: ilammy/setup-nasm@v1
+      - name: LLVM en el PATH
+        shell: pwsh
+        run: |
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: codigo/texto -> target
+      - name: Compilar el texto
+        working-directory: codigo/texto
+        run: cargo build --release --locked --bin genera_sistema --bin prueba_fontatlas
+      - name: Datos de Tesseract (inglés y español, tessdata_fast)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force td | Out-Null
+          foreach ($l in "eng", "spa") { Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata" -OutFile "td/$l.traineddata" }
+      - name: Prueba real (fuentes instaladas en Windows)
+        shell: pwsh
+        env:
+          RECREAR_SISTEMA: "1"
+        run: |
+          New-Item -ItemType Directory -Force cat0, salida | Out-Null
+          codigo/texto/target/release/genera_sistema.exe salida/sistema 80
+          codigo/texto/target/release/prueba_fontatlas.exe cat0 td salida/sistema salida/sistema/resultados.jsonl
+          python prueba/fuentes_sistema.py salida/sistema salida/sistema/resultados.jsonl 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: texto-windows
+          path: salida
