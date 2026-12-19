@@ -1,0 +1,31 @@
+name: Compilar como en tu equipo (compilar.ps1)
+# Comprueba en un Windows recién creado que compilar.ps1 (lo que Xavi ejecuta en su PC) compila todo, prepara entrega\ y
+# pasa las pruebas, incluidos el instalador y la GPU (aquí, WARP). Corre cuando cambian el script o este flujo, o a mano.
+on:
+  push:
+    paths: [compilar.ps1, COMPILAR.md, .github/workflows/local.yml]
+  workflow_dispatch:
+jobs:
+  compilar-ps1:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lo que en tu equipo instalarías una vez (Rust 1.97, NASM, NSIS; LLVM, CMake, Python y Visual Studio ya vienen)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+          choco install nsis -y --no-progress | Out-Null
+      - uses: ilammy/setup-nasm@v1
+      - name: .\compilar.ps1 -Pruebas -Gpu -PruebaInstalador
+        shell: pwsh
+        run: ./compilar.ps1 -Pruebas -Gpu -PruebaInstalador
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compilar-ps1
+          path: |
+            entrega/Recrear-instalador.exe
+            entrega/Recrear-portable.zip
+            salida

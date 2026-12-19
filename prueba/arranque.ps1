@@ -1,4 +1,4 @@
-# Prueba real de la fase 3 en Windows: el .exe portable y el instalador arrancan la ventana de verdad, recrean,
+﻿# Prueba real de la fase 3 en Windows: el .exe portable y el instalador arrancan la ventana de verdad, recrean,
 # exportan SVG, PNG y .zip con 0 píxeles distintos y se cierran solos; el instalador instala sin administrador,
 # crea el acceso del menú Inicio y la entrada de «Aplicaciones instaladas», y el desinstalador lo quita todo.
 param([string]$Entrega, [string]$Salida)

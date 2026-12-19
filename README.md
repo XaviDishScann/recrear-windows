@@ -1,6 +1,7 @@
 # Recrear para Windows
 
-Recrear como programa nativo de Windows, escrito en Rust (sin Chromium, Electron ni WebView). Ya no se compara con la app
+Recrear como programa nativo de Windows, escrito en Rust (sin Chromium, Electron ni WebView).
+**Para usarlo, compilarlo y probarlo en tu equipo: [COMPILAR.md](COMPILAR.md)** (`.\compilar.ps1 -Pruebas`). Ya no se compara con la app
 web: la referencia es su propia calidad, que cada cambio tiene que igualar o mejorar (`prueba/linea-base.json`).
 
 - `codigo/nucleo`: el motor que recrea (vectoriza la imagen en formas) y «Precisión máxima»; lectores de PNG, JPG, TIFF
