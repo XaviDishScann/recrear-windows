@@ -1,12 +1,12 @@
 ; Instalador de Recrear para Windows (NSIS 3). Se instala para el usuario actual, sin permisos de administrador.
-; makensis /DORIGEN=carpeta_con_los_exe /DVERSION=0.3.0 /DSALIDA=Recrear-instalador.exe recrear.nsi
+; makensis /DORIGEN=carpeta_con_los_exe /DVERSION=0.4.0 /DSALIDA=Recrear-instalador.exe recrear.nsi
 Unicode true
 SetCompressor /SOLID lzma
 RequestExecutionLevel user
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.3.0"
+  !define VERSION "0.4.0"
 !endif
 !ifndef SALIDA
   !define SALIDA "Recrear-instalador.exe"
@@ -34,6 +34,13 @@ Section "Recrear"
   File "${ORIGEN}\Recrear.exe"
   File /nonfatal "${ORIGEN}\Recrear-avx2.exe"
   File "${ORIGEN}\LICENCIA-Inter.txt"
+  ; la edición de texto: las fuentes libres (cada una con su licencia) y los idiomas del lector (inglés y español)
+  SetOutPath "$INSTDIR\fuentes"
+  File /r "${ORIGEN}\fuentes\*.*"
+  SetOutPath "$INSTDIR\tessdata"
+  File "${ORIGEN}\tessdata\eng.traineddata"
+  File "${ORIGEN}\tessdata\spa.traineddata"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Desinstalar Recrear.exe"
   CreateShortcut "$SMPROGRAMS\Recrear.lnk" "$INSTDIR\Recrear.exe"
   WriteRegStr HKCU "Software\Recrear" "Carpeta" "$INSTDIR"
@@ -54,6 +61,8 @@ Section "Uninstall"
   Delete "$INSTDIR\Recrear.exe"
   Delete "$INSTDIR\Recrear-avx2.exe"
   Delete "$INSTDIR\LICENCIA-Inter.txt"
+  RMDir /r "$INSTDIR\fuentes"
+  RMDir /r "$INSTDIR\tessdata"
   Delete "$INSTDIR\Desinstalar Recrear.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Recrear.lnk"

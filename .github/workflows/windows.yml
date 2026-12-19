@@ -14,7 +14,6 @@ jobs:
     env:
       # El código C (lector JPEG y libjpeg-turbo) se compila con clang-cl, el mismo compilador en todas las máquinas
       CC_x86_64_pc_windows_msvc: clang-cl
-      CXX_x86_64_pc_windows_msvc: clang-cl
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.97
@@ -86,18 +85,32 @@ jobs:
           Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
           Copy-Item codigo/app/fuentes/LICENCIA-Inter.txt entrega/
+          # la edición de texto: fuentes libres y los idiomas del lector, junto al .exe
+          python prueba/preparar_texto.py entrega
+          if ($LASTEXITCODE) { exit 1 }
           # las herramientas de línea de órdenes van aparte: en Windows «recrear.exe» y «Recrear.exe» son el mismo archivo
           New-Item -ItemType Directory -Force entrega/herramientas | Out-Null
           foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {
             Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/herramientas/ -ErrorAction SilentlyContinue
           }
           if (Test-Path entrega/Recrear.exe) {
-            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt -DestinationPath entrega/Recrear-portable.zip
+            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/fuentes, entrega/tessdata -DestinationPath entrega/Recrear-portable.zip
             $m = "C:\Program Files (x86)\NSIS\makensis.exe"
             if (-not (Test-Path $m)) { choco install nsis -y --no-progress | Out-Null }
             & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
             if ($LASTEXITCODE) { exit 1 }
           }
+      - name: Prueba de la edición de texto en la ventana (factura, «2025» → «2026», SVG con texto editable)
+        if: (success() || failure()) && !inputs.solo_arranque
+        shell: pwsh
+        working-directory: codigo/app
+        env:
+          WGPU_BACKEND: dx12
+          RECREAR_PRUEBA_TEXTO_IMG: ${{ github.workspace }}/prueba/fase4/factura_0_003.png
+          RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/texto
+          RECREAR_FUENTES: ${{ github.workspace }}/entrega/fuentes
+          RECREAR_TESSDATA: ${{ github.workspace }}/entrega/tessdata
+        run: cargo test --release --locked --test texto -- --nocapture
       - name: Prueba real del instalador y del .exe portable (ventana de verdad)
         if: success() || failure()
         shell: pwsh

@@ -40,7 +40,9 @@ $dest = Join-Path $env:LOCALAPPDATA "Programs\RecrearPrueba"
 $p = Start-Process -FilePath (Join-Path $Entrega "Recrear-instalador.exe") -ArgumentList "/S /D=$dest" -Wait -PassThru
 $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Recrear.lnk"
 $reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Recrear"
-$inst = ($p.ExitCode -eq 0) -and (Test-Path "$dest\Recrear.exe") -and (Test-Path $lnk) -and (Test-Path $reg)
+$texto = (Test-Path "$dest\tessdata\eng.traineddata") -and (Test-Path "$dest\tessdata\spa.traineddata") -and ((Get-ChildItem "$dest\fuentes" -Directory -ErrorAction SilentlyContinue).Count -ge 200)
+Write-Host ("{0} instalador: fuentes e idiomas del lector junto al programa {1}" -f ($(if ($texto) {"OK   "} else {"FALLO"})), $texto)
+$inst = ($p.ExitCode -eq 0) -and (Test-Path "$dest\Recrear.exe") -and (Test-Path $lnk) -and (Test-Path $reg) -and $texto
 Write-Host ("{0} instalador: salida {1}, programa {2}, acceso en Inicio {3}, en Aplicaciones instaladas {4}" -f ($(if ($inst) {"OK   "} else {"FALLO"})), $p.ExitCode, (Test-Path "$dest\Recrear.exe"), (Test-Path $lnk), (Test-Path $reg))
 if (-not $inst) { $mal++ }
 foreach ($img in $imagenes[0..1]) {
@@ -48,7 +50,7 @@ foreach ($img in $imagenes[0..1]) {
 }
 # 3. El desinstalador lo quita todo
 $p = Start-Process -FilePath "$dest\Desinstalar Recrear.exe" -ArgumentList "/S _?=$dest" -Wait -PassThru
-$fuera = ($p.ExitCode -eq 0) -and -not (Test-Path "$dest\Recrear.exe") -and -not (Test-Path $lnk) -and -not (Test-Path $reg)
+$fuera = ($p.ExitCode -eq 0) -and -not (Test-Path "$dest\Recrear.exe") -and -not (Test-Path $lnk) -and -not (Test-Path $reg) -and -not (Test-Path "$dest\fuentes") -and -not (Test-Path "$dest\tessdata")
 Write-Host ("{0} desinstalador: salida {1}, quedan programa {2}, acceso {3}, registro {4}" -f ($(if ($fuera) {"OK   "} else {"FALLO"})), $p.ExitCode, (Test-Path "$dest\Recrear.exe"), (Test-Path $lnk), (Test-Path $reg))
 if (-not $fuera) { $mal++ }
 Write-Host "Fallos: $mal"
