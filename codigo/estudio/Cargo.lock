@@ -1761,6 +1761,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "recrear-estudio"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "recrear-nucleo",
+ "recrear-texto",
+ "skia-safe",
+]
+
+[[package]]
 name = "recrear-nucleo"
 version = "0.1.0"
 dependencies = [
