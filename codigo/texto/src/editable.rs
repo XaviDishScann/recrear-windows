@@ -142,9 +142,10 @@ fn lay_k(e: &Caja, m: &Medidor, ch: &[Ch], k: f64, ww: f64) -> Maq {
         for _ in &rr { sz = sz.max(size); asc = asc.max(ma + shift.max(0.0)); desc = desc.max(md - shift.min(0.0)); }
         if li > 0 { y += lead * sz; }
         let mut x = 0.0; let mut runs = vec![];
-        // línea justificada: el espacio entre palabras que la deja del ancho de la original (sin espacios al final)
+        // línea justificada: el espacio entre palabras que la deja del ancho de la original (sin espacios al final). Un
+        // texto más largo no se mete a la fuerza: el espacio se encoge como mucho un cuarto (como en un párrafo justificado)
         let wsl = if justa { let txt: String = rr.iter().map(|r| r.1.as_str()).collect::<String>(); let t2 = txt.trim_end(); let ne = n_esp(t2.trim_start());
-            if ne > 0 { let nat: f64 = m.w(t2, size) + tr * (t2.chars().count().saturating_sub(1)) as f64; ((e.justo * k - nat) / ne as f64).clamp(-0.1 * size, 1.5 * size) } else { wsk } } else { wsk };
+            if ne > 0 { let nat: f64 = m.w(t2, size) + tr * (t2.chars().count().saturating_sub(1)) as f64; ((e.justo * k - nat) / ne as f64).clamp(if std::env::var_os("RECREAR_JUSTO_VIEJO").is_some() { -0.1 * size } else { -0.25 * m.w(" ", size) }, 1.5 * size) } else { wsk } } else { wsk };
         for (seg, t, n) in rr { let w = m.w(&t, size) + tr * n as f64 + wsl * n_esp(&t) as f64; runs.push(Run { t, seg, x, w, tr, n, size, shift, ws: wsl }); x += w; }
         // ancho para alinear: sin los espacios del final ni el espaciado tras la última letra
         let mut aw = 0.0;
