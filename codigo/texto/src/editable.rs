@@ -459,6 +459,15 @@ pub fn materializar(sc: &mut EscenaDoc, an: &Analisis, cat: &Catalogo) -> bool {
         v1: cs.iter().map(|p| -s * p[0] + c * p[1]).fold(f64::NEG_INFINITY, f64::max), ml: 0.0 };
     ww.ml = (an.l.iter().map(|l| l.u0).fold(f64::INFINITY, f64::min) - ww.u0).min(ww.u1 - an.l.iter().map(|l| l.u1).fold(f64::NEG_INFINITY, f64::max));
     let mut anc = ocr_anchors(&an.l); doc_anchors(&an.l, &mut anc);
+    // nativo: una línea suelta centrada en la página (un título de diapositiva) se ancla al centro, para que al cambiar su
+    // texto siga centrada (la web la ancla a la izquierda y el texto nuevo, más largo, se sale por la derecha)
+    if std::env::var_os("RECREAR_SIN_CENTRO").is_none() {
+        let mc = (ww.u0 + ww.u1) / 2.0; let pw = ww.u1 - ww.u0;
+        for k in 0..an.l.len() { if anc[k] != "left" { continue; } let x = &an.l[k]; let m = (x.u0 + x.u1) / 2.0;
+            if (m - mc).abs() > (0.012 * pw).max(0.5 * x.size) || x.u0 - ww.u0 < 0.08 * pw { continue; }
+            let tol = 1.5f64.max(0.12 * x.size);
+            if an.l.iter().enumerate().any(|(j, q)| j != k && (q.u0 - x.u0).abs() <= tol && (q.v - x.v).abs() <= 6.0 * q.size.max(x.size)) { continue; }
+            anc[k] = "center"; } }
     let mut taken: HashSet<usize> = HashSet::new();
     struct Unidad { e: Caja, lines: Vec<usize>, offs: Vec<usize>, block: usize, para: bool }
     let mut units = vec![];

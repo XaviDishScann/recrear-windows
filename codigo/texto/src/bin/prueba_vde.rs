@@ -13,6 +13,12 @@ fn guardar_png(p: &Path, w: usize, h: usize, rgba: &[u8]) {
     std::fs::write(p, img.encode(None, skia_safe::EncodedImageFormat::PNG, None).unwrap().as_bytes()).unwrap();
 }
 fn norm(s: &str) -> String { recrear_texto::texto_norm::norm(s) }
+/// El trozo común más largo (en letras) de dos textos.
+fn lcs(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect()); let mut prev = vec![0usize; b.len() + 1]; let mut best = 0;
+    for i in 1..=a.len() { let mut cur = vec![0usize; b.len() + 1]; for j in 1..=b.len() { if a[i - 1] == b[j - 1] { cur[j] = prev[j - 1] + 1; best = best.max(cur[j]); } } prev = cur; }
+    best
+}
 /// Parecido entre dos textos (1 = iguales), por la distancia de edición.
 fn strsim(a: &str, b: &str) -> f64 {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect()); let mut prev: Vec<usize> = (0..=b.len()).collect();
@@ -44,10 +50,20 @@ fn main() {
         let mut p: Vec<_> = p.into_iter().filter(|q| q.usar).collect();
         let mejor = p.iter().enumerate().map(|(i, q)| (i, strsim(&norm(&q.text), &nv0))).max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|m| m.0);
         let keep: Vec<bool> = p.iter().enumerate().map(|(i, q)| { let t = norm(&q.text); Some(i) == mejor || t.contains(&nv0) || (t.chars().count() >= 4 && nv0.contains(&t)) }).collect();
-        let mut kk = keep.into_iter(); p.retain(|_| kk.next().unwrap());
+        // también las líneas que comparten un trozo largo con el texto viejo (una frase repartida en varias líneas)
+        let keep: Vec<bool> = keep.iter().zip(p.iter()).map(|(&k, q)| k || { let t = norm(&q.text); let l = lcs(&t, &nv0); l >= 12.min(t.chars().count() / 2).max(4) }).collect();
+        // todas las líneas se miden como la web (rápido: dan el contexto, alineación y bloques, como en la app); las
+        // candidatas, además, con todo lo nativo (criba, afinado, color, letras)
+        // de contexto, solo las líneas cerca de las candidatas (hasta 8 altos de línea arriba o abajo): las que deciden su
+        // alineación y su bloque; las lejanas no cambian nada de la caja editada y en una página densa cuestan mucho
+        let cerca: Vec<bool> = p.iter().map(|q| p.iter().zip(keep.iter()).any(|(c, &k)| k && (c.cy - q.cy).abs() <= 8.0 * c.h.max(q.h))).collect();
+        let (p, keep): (Vec<_>, Vec<bool>) = p.into_iter().zip(keep.into_iter()).zip(cerca.into_iter()).filter(|(_, c)| *c).map(|(x, _)| x).unzip();
         let mut rows: Vec<recrear_texto::doc::Fila> = p.into_iter().enumerate().map(|(i, q)| recrear_texto::doc::Fila { text: q.text.clone(), p: q, i, f: None, fs: None, read_text: None, variant: None, kept_read: None }).collect();
         let mut d = recrear_texto::doc::DocLog::default();
+        unsafe { std::env::set_var("RECREAR_SIN_AFINAR", "1"); }
         recrear_texto::doc::doc_fit(&src, &mut rows, &fams, &mut d);
+        unsafe { std::env::remove_var("RECREAR_SIN_AFINAR"); }
+        { use rayon::prelude::*; rows.par_iter_mut().zip(keep.par_iter()).filter(|(_, k)| **k).for_each(|(r, _)| recrear_texto::doc::afinar_fila(&src, r, &fams)); }
         let ent: Vec<recrear_texto::analisis::Entrada> = rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
             let w = f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
             recrear_texto::analisis::Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w,
@@ -87,6 +103,30 @@ fn main() {
             else { ed::set_text(&mut sc, &uid, &t1, &cat); }
             let fo = recrear_texto::fondo::al_dia(&mut sc);
             info["antes"] = json!(t0b); info["despues"] = json!(t1); info["fondo_lineas"] = json!(fo.lineas);
+        } else {
+            // el texto viejo repartido en varias líneas seguidas (una frase de un párrafo): se quita su trozo de cada una y
+            // el texto nuevo va en la primera (lo que haría quien edita el párrafo)
+            let mut hecho_multi = None;
+            'busca: for n in 2..=5usize { for w0 in 0..cajas.len().saturating_sub(n - 1) {
+                let tr = &cajas[w0..w0 + n]; let mut j = String::new(); let mut rangos = vec![];
+                for (_, t) in tr { if !j.is_empty() { j.push(' '); } let s0 = j.len(); j.push_str(t.trim()); rangos.push((s0, j.len())); }
+                let jl = j.to_lowercase(); let k = match j.find(viejo) { Some(k) => k, None => match jl.find(&viejo.to_lowercase()) { Some(k) if jl.len() == j.len() => k, _ => continue } };
+                let fin = k + viejo.len(); let mut cambios = vec![]; let mut primero = true;
+                for ((ci, t), (s0, e0)) in tr.iter().zip(rangos.iter()) { let t = t.trim(); if *e0 <= k || *s0 >= fin { continue; }
+                    let a0 = k.saturating_sub(*s0).min(t.len()); let b0 = (fin - s0).min(t.len());
+                    if !t.is_char_boundary(a0) || !t.is_char_boundary(b0) { continue 'busca; }
+                    let nt = format!("{}{}{}", &t[..a0], if primero { nuevo } else { "" }, &t[b0..]); primero = false;
+                    cambios.push((*ci, t.to_string(), nt.split_whitespace().collect::<Vec<_>>().join(" "))); }
+                if cambios.len() >= 2 { hecho_multi = Some(cambios); break 'busca; }
+            } }
+            if let Some(cambios) = hecho_multi {
+                let uids: Vec<String> = cambios.iter().map(|c| sc.cajas[c.0].uid.clone()).collect();
+                for ((_, _, nt), uid) in cambios.iter().zip(uids.iter()) { let Some(ci) = sc.cajas.iter().position(|e| &e.uid == uid) else { continue }; let ci = &ci;
+                    if nt.is_empty() { sc.cajas[*ci].segs = vec![String::new()]; sc.cajas[*ci].doc_free = true; ed::touch(&mut sc, *ci); sc.cajas[*ci].del = true; } else { ed::set_text(&mut sc, uid, nt, &cat); } }
+                let fo = recrear_texto::fondo::al_dia(&mut sc);
+                info["hallada"] = json!(true); info["multi"] = json!(cambios.len());
+                info["antes"] = json!(cambios.iter().map(|c| c.1.clone()).collect::<Vec<_>>().join(" / ")); info["despues"] = json!(cambios.iter().map(|c| c.2.clone()).collect::<Vec<_>>().join(" / ")); info["fondo_lineas"] = json!(fo.lineas);
+            }
         }
         let (w, h, png) = ed::pintar(&sc, &cat, 1.0); guardar_png(&out.join(format!("{id}_app.png")), w, h, &png);
         info["ms"] = json!(t0.elapsed().as_millis());
