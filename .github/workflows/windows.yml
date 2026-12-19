@@ -98,7 +98,7 @@ jobs:
             Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/herramientas/ -ErrorAction SilentlyContinue
           }
           if (Test-Path entrega/Recrear.exe) {
-            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/fuentes, entrega/tessdata -DestinationPath entrega/Recrear-portable.zip
+            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/fuentes, entrega/tessdata, entrega/modelos -DestinationPath entrega/Recrear-portable.zip
             $m = "C:\Program Files (x86)\NSIS\makensis.exe"
             if (-not (Test-Path $m)) { choco install nsis -y --no-progress | Out-Null }
             & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
@@ -116,9 +116,10 @@ jobs:
           # las fuentes y los idiomas, en una carpeta con «ñ» y tildes (como C:\Users\José\…, donde se instala la app)
           $d = "${{ github.workspace }}/salida/datos-ñandú-José"
           New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item -Recurse -Force "${{ github.workspace }}/entrega/fuentes", "${{ github.workspace }}/entrega/tessdata" $d
+          Copy-Item -Recurse -Force "${{ github.workspace }}/entrega/fuentes", "${{ github.workspace }}/entrega/tessdata", "${{ github.workspace }}/entrega/modelos" $d
           $env:RECREAR_FUENTES = "$d/fuentes"
           $env:RECREAR_TESSDATA = "$d/tessdata"
+          $env:RECREAR_MODELOS = "$d/modelos"
           cargo test --release --locked --test texto -- --nocapture
       - name: Prueba real del instalador y del .exe portable (ventana de verdad)
         if: success() || failure()

@@ -2,12 +2,19 @@
 #   DESTINO/fuentes/<familia>/  metadata.json, LICENSE y files/*-latin-*.woff2 (y latin-ext), de cada paquete de
 #                               codigo/texto/fuentes_app.txt (npm @fontsource: OFL, Apache o UFL, que permiten llevarlas)
 #   DESTINO/tessdata/           eng.traineddata y spa.traineddata (tessdata_fast de Tesseract, Apache 2.0)
+#   DESTINO/modelos/            el segundo lector: PP-OCRv5 latín de PaddleOCR en ONNX (Apache 2.0), con revisión fija y
+#                               su SHA-256 comprobado (latin_rec.onnx, latin_dict.txt y el README del modelo)
 # Uso: python prueba/preparar_texto.py DESTINO
 # Los paquetes y los datos son solo datos: se descomprimen y se copian, no se ejecuta nada de ellos.
-import io, json, os, sys, tarfile, urllib.request
+import hashlib, io, json, os, sys, tarfile, urllib.request
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESS = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/{}.traineddata"
+# el segundo lector de texto (lector_nn.rs): una revisión fija del repositorio y la huella de cada archivo
+MODELO = "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/{}"
+MODELO_ARCHIVOS = [("languages/latin/rec.onnx", "latin_rec.onnx", "614ffc2d6d3902d360fad7f1b0dd455ee45e877069d14c4e51a99dc4ef144409"),
+                   ("languages/latin/dict.txt", "latin_dict.txt", "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff"),
+                   ("README.md", "README-PP-OCRv5.md", "783815b2d4127bbdf2847fac50d4dfa3b4ec58508324e43a7b41de66994f6611")]
 
 
 def bajar(url, intentos=4):
@@ -63,7 +70,13 @@ def main():
         if len(b) < 1_000_000:
             raise RuntimeError(f"{idioma}.traineddata demasiado pequeño ({len(b)} bytes)")
         open(os.path.join(dt, f"{idioma}.traineddata"), "wb").write(b)
-    print(f"{len(lista)} familias ({total} archivos .woff2) en {df}; eng y spa en {dt}")
+    dm = os.path.join(destino, "modelos"); os.makedirs(dm, exist_ok=True)
+    for ruta, nombre, huella in MODELO_ARCHIVOS:
+        b = bajar(MODELO.format(ruta))
+        if hashlib.sha256(b).hexdigest() != huella:
+            raise RuntimeError(f"{ruta}: la huella SHA-256 no coincide (archivo cambiado o dañado)")
+        open(os.path.join(dm, nombre), "wb").write(b)
+    print(f"{len(lista)} familias ({total} archivos .woff2) en {df}; eng y spa en {dt}; segundo lector en {dm}")
 
 
 if __name__ == "__main__":

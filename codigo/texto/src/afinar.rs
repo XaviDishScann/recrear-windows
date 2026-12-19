@@ -485,6 +485,24 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     if cambio && cur.text != f.text { Some(cur.text) } else { None }
 }
 
+/// Segunda lectura (nativo; lector_nn): PP-OCRv5 lee la línea de su caja; si dice otra cosa que Tesseract, se elige la
+/// fuente para esa lectura (elegir_en, con la criba de todo el catálogo) y se queda la lectura cuyo dibujo cae mejor sobre
+/// la tinta. Así el texto lo decide la imagen, no uno de los dos lectores. Devuelve la diferencia de la línea nueva si
+/// cambió el texto (y con él, quizá, la fuente y su colocación). RECREAR_SIN_LECTOR_NN lo apaga.
+pub fn otra_lectura(src: &Img, f: &mut crate::ocr::Fuente, todas: &[crate::tipografia::Fam], caja: [f64; 5]) -> Option<f64> {
+    let nn = crate::lector_nn::global()?;
+    let (alt, conf) = nn.leer_caja(&src.rgba, src.w, src.h, caja)?;
+    if alt == f.text || alt.trim().is_empty() { return None; }
+    let mut g = f.clone(); g.text = alt;
+    let (fam, wt, it, a) = elegir_en(src, &g, todas, Some(caja))?;
+    g.fam = fam; g.wt = wt; g.it = it; g.x = a.x; g.y = a.y; g.size = a.size; g.sp = a.sp; g.ang = a.ang; g.ws = a.ws;
+    let (eg, ef) = errores(src, &g, f)?;
+    if std::env::var_os("RECREAR_DEPURA_LECTOR").is_some() { eprintln!("  lector: «{}» ({:.2}) dibuja {:.1}; Tesseract «{}» {:.1}", g.text, conf, eg, f.text, ef); }
+    if !mejora(eg, ef) { return None; }
+    *f = g;
+    Some(a.err)
+}
+
 /// Una lectura dibuja mejor la tinta si baja la diferencia de verdad: lo que cambia es una letra, así que basta con que
 /// baje más de 1,5 (un píxel y medio entero) y un 0,5 % de la línea.
 fn mejora(ea: f64, eb: f64) -> bool { ea + 1.5 < eb && ea < 0.995 * eb }

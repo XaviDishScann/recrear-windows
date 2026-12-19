@@ -1,6 +1,6 @@
 [package]
 name = "recrear-app"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "Recrear: app de escritorio nativa (Rust, Skia, egui sobre wgpu), sin navegador ni WebView"
 

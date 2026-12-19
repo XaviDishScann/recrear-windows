@@ -50,11 +50,9 @@ fn main() {
         let base: Vec<Value> = rows.iter().filter_map(|r| r.f.as_ref().map(|f| json!({"text": f.text, "fam": f.nombre(), "wt": f.wt, "it": f.it, "size": f.size, "sp": f.sp, "ws": f.ws, "fill": f.fill, "x": f.x, "y": f.y, "ang": f.ang, "sc": f.sc, "w": ancho(f)}))).collect();
         // afinada: la familia y el grosor que mejor dibujan la línea entre los vecinos (afinar::elegir)
         let mut af: Vec<Value> = vec![];
-        for r in rows.iter_mut() { let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; if let Some(fu) = r.f.as_mut() {
-            if let Some((fam, wt, it, ad)) = recrear_texto::afinar::elegir_en(&src, fu, &fams, Some(caja)) { fu.fam = fam; fu.wt = wt; fu.it = it; fu.x = ad.x; fu.y = ad.y; fu.size = ad.size; fu.sp = ad.sp; fu.ws = ad.ws; fu.ang = ad.ang; }
-            if let Some(c) = fu.fam.cara_cerca(fu.wt, fu.it) { if let Some(col) = recrear_texto::afinar::color_texto(&src, &c, fu) { fu.fill = col; } }
-            if let Some(t) = recrear_texto::afinar::primera_letra(&src, fu) { fu.text = t; }
-            if let Some(t) = recrear_texto::afinar::confusiones(&src, fu) { fu.text = t; }
+        // lo mismo que hace la app con cada línea (doc::afinar_fila_err): elegir y afinar la fuente, segunda lectura,
+        // color, primera letra y letras confundidas
+        for r in rows.iter_mut() { let _ = recrear_texto::doc::afinar_fila_err(&src, r, &fams); if let Some(fu) = r.f.as_ref() {
             af.push(json!({"text": fu.text, "fam": fu.nombre(), "wt": fu.wt, "it": fu.it, "size": fu.size, "sp": fu.sp, "ws": fu.ws, "fill": fu.fill, "x": fu.x, "y": fu.y, "ang": fu.ang, "w": ancho(fu)}));
         } }
         writeln!(f, "{}", json!({"id": id, "base": base, "af": af, "ms": t0.elapsed().as_millis()})).unwrap();

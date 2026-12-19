@@ -355,6 +355,14 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     if std::env::var_os("RECREAR_SIN_COLORES").is_none() { out = out.into_iter().flat_map(|q| partir_color(src, q)).collect(); }
     for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }
+    // nativo: si no quedó ninguna línea, la imagen puede ser una sola línea que el análisis de página no ve (una palabra
+    // suelta, letra muy gruesa, condensada o caligráfica): se lee como una línea (PSM 7). Si su texto no es el bueno, la
+    // segunda lectura (lector_nn) lo corrige al afinar. RECREAR_SIN_LINEA_SOLA lo quita.
+    if !out.iter().any(|q| q.usar) && std::env::var_os("RECREAR_SIN_LINEA_SOLA").is_none() {
+        let c = canvas(src, k, ang);
+        let ps: Vec<Prop> = leer(lec, &c, 7).iter().map(propose).filter(|q| q.text.chars().any(|ch| ch.is_alphanumeric()) && q.conf >= 20.0).collect();
+        for mut q in ps { q.ang = angle(src, &q); q.usar = true; q.found = Some("linea_sola"); out.push(q); }
+    }
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
     ordenar(&mut out); out
 })
@@ -634,6 +642,8 @@ pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
     let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; let mut err = None;
     if let Some(f) = r.f.as_mut() {
         if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
+        // la segunda lectura (lector neuronal): si lee otra cosa, decide el dibujo
+        if let Some(e) = crate::afinar::otra_lectura(src, f, todas, caja) { err = Some(e); r.text = f.text.clone(); }
         if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
         if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; }
         if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = crate::afinar::confusiones(src, f) { f.text = t.clone(); r.text = t; } }

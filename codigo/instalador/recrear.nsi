@@ -6,7 +6,7 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.4.0"
+  !define VERSION "0.5.0"
 !endif
 !ifndef SALIDA
   !define SALIDA "Recrear-instalador.exe"
@@ -40,6 +40,9 @@ Section "Recrear"
   SetOutPath "$INSTDIR\tessdata"
   File "${ORIGEN}\tessdata\eng.traineddata"
   File "${ORIGEN}\tessdata\spa.traineddata"
+  ; el segundo lector de texto (PP-OCRv5 latín en ONNX, Apache 2.0)
+  SetOutPath "$INSTDIR\modelos"
+  File /r "${ORIGEN}\modelos\*.*"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Desinstalar Recrear.exe"
   CreateShortcut "$SMPROGRAMS\Recrear.lnk" "$INSTDIR\Recrear.exe"
@@ -63,6 +66,7 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENCIA-Inter.txt"
   RMDir /r "$INSTDIR\fuentes"
   RMDir /r "$INSTDIR\tessdata"
+  RMDir /r "$INSTDIR\modelos"
   Delete "$INSTDIR\Desinstalar Recrear.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Recrear.lnk"
