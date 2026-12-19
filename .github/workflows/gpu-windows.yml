@@ -1,0 +1,43 @@
+name: GPU en Windows (fase 5)
+# Compila el núcleo con las comparaciones en la GPU y prueba que dan lo mismo que la CPU, byte a byte, en Windows.
+# En GitHub no hay gráfica de verdad: wgpu usa WARP (Direct3D 12 emulado). La prueba en una AMD o Nvidia real queda para
+# el equipo de Xavi (fase 9).
+on:
+  push:
+    branches: [gpu-fase5]
+  workflow_dispatch:
+jobs:
+  gpu:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      WGPU_BACKEND: dx12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.97
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+      - uses: ilammy/setup-nasm@v1
+      - name: LLVM en el PATH
+        shell: pwsh
+        run: |
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: codigo/gpu -> target
+      - name: Compilar
+        working-directory: codigo/gpu
+        run: cargo build --release --locked --bin gpu_info --bin recrear_pm_gpu --bin comprobar_exacta
+      - name: GPU = CPU con datos al azar (trozos pequeños)
+        working-directory: codigo/gpu
+        run: cargo test --release --locked -- --nocapture
+      - name: Prueba real de la fase 5
+        run: python prueba/gpu.py codigo/gpu/target/release salida/gpu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-windows
+          path: salida/gpu
