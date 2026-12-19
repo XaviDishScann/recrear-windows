@@ -114,6 +114,21 @@ Cómo volver a bajar cada benchmark: `pruebas/benchmarks-texto/descargar.sh` (Fo
 La app web y su corpus de pruebas son el repo de Xavi `recrear-prueba` (aquí copiado en `/tmp/src/Recrear`).
 Chrome for Testing 153.0.8010.12 (headless shell) es la referencia aprobada por Xavi: ver `traspaso/texto.md`.
 
+## Dónde estamos: 135 de 200 (19-12-2026, escala acordada con Xavi; 200 = todo por encima del 96 % y muy por encima de la web)
+
+| Área | Estado | Puntos |
+|---|---|---|
+| Recreación 1:1 (0 píxeles distintos) | 100 % en todo lo probado (2 motores, 10 formatos) | 25 / 25 |
+| Robustez | 2.800 de 2.800 archivos dañados sin cierre | 20 / 20 |
+| Instalador completo y app gráfica | hecho y probado en Windows real; falta firma de código | 22 / 25 |
+| Funciones (Estudio, Lotes, GPU, PDF…) | integradas; faltan prueba de interfaz del Estudio, QR/PDF en lotes, AVIF/HEIC/RAW | 20 / 30 |
+| Lectura de texto | 97,3 % FontAtlas 3000 | 18 / 20 |
+| Fuente exacta | 93,9 % FontAtlas, 88 % batería | 15 / 30 |
+| Geometría tipográfica y fondo (batería) | 69–89 % tipografía; 20–28 % fondo con PSNR ≥ 40 dB | 10 / 40 |
+| Superar a la web | muy por encima en lo tipográfico | 5 / 10 |
+
+Xavi pidió (19-12) una investigación de los benchmarks que lleven a 190–200: `pruebas/benchmarks-texto/INVESTIGACION.md`.
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;
