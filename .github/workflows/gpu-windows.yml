@@ -4,7 +4,6 @@ name: GPU en Windows (fase 5)
 # el equipo de Xavi (fase 9).
 on:
   push:
-    branches: [gpu-fase5]
   workflow_dispatch:
 jobs:
   gpu:

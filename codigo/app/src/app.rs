@@ -18,6 +18,9 @@ enum Msg {
     Leido(Result<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion, Vec<u8>), String>),
     /// un cambio de texto hecho (o por qué no), con la sesión de vuelta y lo pintado
     Cambiado(trabajo::Sesion, Result<&'static str, String>, Vec<u8>),
+    /// un trabajo en segundo plano que se rompió por dentro (pánico): el mensaje para el usuario. Sin esto el hilo moría
+    /// sin avisar y la ventana se quedaba «ocupada» para siempre.
+    Fallo(String),
 }
 
 /// Qué exportar con «Exportar».
@@ -130,8 +133,20 @@ fn fuerte(t: &str, tam: f32) -> RichText { RichText::new(t).family(egui::FontFam
 impl App {
     fn en_segundo_plano(&mut self, ctx: &egui::Context, que: &str, f: impl FnOnce() -> Msg + Send + 'static) {
         let (tx, rx) = mpsc::channel(); let c = ctx.clone();
-        std::thread::spawn(move || { let _ = tx.send(f()); c.request_repaint(); });
+        let paso = que.trim_end_matches('…').to_lowercase();
+        std::thread::spawn(move || {
+            let m = recrear_nucleo::entrada::atrapar(f).unwrap_or_else(|e| Msg::Fallo(format!(
+                "Falló un paso interno ({paso}): {}. La app sigue abierta; si se repite, dime este mensaje.", recrear_nucleo::entrada::texto_panico(&*e))));
+            let _ = tx.send(m); c.request_repaint();
+        });
         self.rx = Some(rx); self.ocupado = Some((que.into(), std::time::Instant::now()));
+    }
+
+    /// Vuelve a enseñar la recreación sin la capa de texto (cuando la sesión de texto se pierde por un fallo interno).
+    fn volver_a_recreacion(&mut self, ctx: &egui::Context) {
+        self.texto = None; self.lineas.clear(); self.escrito.clear(); self.cambios = 0;
+        if let Some(px) = self.rec.as_ref().map(|r| r.pintado.clone()) { self.poner_pintado(ctx, px); }
+        self.pintado_texto = None;
     }
 
     pub fn abrir_ruta(&mut self, ctx: &egui::Context, ruta: std::path::PathBuf) {
@@ -139,9 +154,18 @@ impl App {
         self.en_segundo_plano(ctx, "Abriendo…", move || Msg::Abierto(trabajo::abrir(&ruta)));
     }
 
+    /// Otra página del PDF abierto (desde 0).
+    pub fn abrir_pagina(&mut self, ctx: &egui::Context, pagina: usize) {
+        if self.ocupado.is_some() { return; }
+        let Some(d) = self.doc.as_ref() else { return };
+        if pagina >= d.paginas || pagina == d.pagina { return; }
+        let ruta = d.ruta.clone();
+        self.en_segundo_plano(ctx, "Abriendo la página…", move || Msg::Abierto(trabajo::abrir_pagina(&ruta, pagina)));
+    }
+
     fn elegir(&mut self, ctx: &egui::Context) {
         if self.ocupado.is_some() { return; }
-        if let Some(p) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg"]).pick_file() { self.abrir_ruta(ctx, p); }
+        if let Some(p) = rfd::FileDialog::new().add_filter("Imágenes", trabajo::EXTENSIONES).add_filter("Todos los archivos", &["*"]).pick_file() { self.abrir_ruta(ctx, p); }
     }
 
     pub fn recrear(&mut self, ctx: &egui::Context) {
@@ -184,6 +208,12 @@ impl App {
                 if let Some(rs) = &self.recursos { self.lineas = ses.lineas(rs); self.escrito = self.lineas.iter().map(|l| l.texto.clone()).collect(); }
                 match res { Ok(como) => { self.cambios += 1; self.aviso = format!("Texto cambiado ({como})."); } Err(e) => self.aviso = e }
                 self.texto = Some(ses); self.poner_pintado(ctx, px);
+            }
+            Msg::Fallo(e) => {
+                trabajo::anotar_fallo(&e);
+                // si falló un cambio de texto, la sesión se fue con el hilo: se vuelve a la recreación (se puede leer otra vez)
+                if self.texto.is_none() && !self.lineas.is_empty() { self.volver_a_recreacion(ctx); }
+                self.aviso = e;
             }
         }
     }
@@ -303,7 +333,12 @@ impl App {
             Formato::Zip => (recrear_nucleo::exportar::nombre_zip(&d.nombre), "ZIP", "zip"),
             Formato::SvgTexto => (format!("{base}-texto-editable.svg"), "SVG", "svg"),
         };
-        if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter(filtro, &[ext]).save_file() { let _ = self.exportar_en(f, &p); }
+        if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter(filtro, &[ext]).save_file() {
+            // exportar corre en este hilo: un fallo interno se avisa en vez de cerrar la ventana (y perder lo hecho)
+            if let Err(e) = recrear_nucleo::entrada::atrapar(|| self.exportar_en(f, &p)) {
+                self.aviso = format!("No pude exportar por un fallo interno ({}). Lo demás sigue como estaba.", recrear_nucleo::entrada::texto_panico(&*e));
+            }
+        }
     }
 
     /// El menú «•••»: lo que no hace falta a cada rato.
@@ -333,6 +368,11 @@ impl App {
             ui.selectable_value(&mut t, egui::ThemePreference::Dark, "Oscuro");
             if t != a { ctx.set_theme(t); }
         });
+        ui.separator();
+        // qué hace las comparaciones de píxeles (el resultado es el mismo en las dos) y la versión
+        let g = recrear_nucleo::comparar::instalado().map(|n| format!("Comparaciones en la gráfica: {n}")).unwrap_or_else(|| "Comparaciones en el procesador".into());
+        ui.label(RichText::new(g).size(11.5).color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new(format!("Recrear {}", env!("CARGO_PKG_VERSION"))).size(11.5).color(ui.visuals().weak_text_color()));
     }
 
     /// La vista de la imagen. Con recreación: la barra de comparar (izquierda Original, derecha Recreación).
@@ -461,6 +501,15 @@ impl eframe::App for App {
                 let g = ui.painter().layout_no_wrap("Recrear".into(), egui::FontId::new(16.0, egui::FontFamily::Name("fuerte".into())), ui.visuals().text_color());
                 let (rr, _) = ui.allocate_exact_size(g.size(), Sense::hover()); ui.painter().galley(rr.min, g, Color32::WHITE);
                 if let Some(d) = &self.doc { ui.label(RichText::new(format!("  {}  ·  {} × {} px", d.nombre, miles(d.im.w), miles(d.im.h))).color(flojo).size(13.0)); }
+                // PDF de varias páginas: cuál se ve y pasar a otra
+                let mut ir = None;
+                if let Some(d) = self.doc.as_ref().filter(|d| d.paginas > 1) {
+                    let libre = self.ocupado.is_none();
+                    if ui.add_enabled(libre && d.pagina > 0, egui::Button::new("‹").small()).on_hover_text("Página anterior").clicked() { ir = Some(d.pagina - 1); }
+                    ui.label(RichText::new(format!("página {} de {}", d.pagina + 1, d.paginas)).color(flojo).size(13.0));
+                    if ui.add_enabled(libre && d.pagina + 1 < d.paginas, egui::Button::new("›").small()).on_hover_text("Página siguiente").clicked() { ir = Some(d.pagina + 1); }
+                }
+                if let Some(i) = ir { self.abrir_pagina(&ctx, i); }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.menu_button(RichText::new("•••").size(15.0), |ui| { ui.set_min_width(250.0); self.menu(ui, &ctx); }).response.on_hover_text("Más opciones");
                 });
@@ -487,7 +536,7 @@ impl eframe::App for App {
                 p.line_segment([c - egui::vec2(0.0, 58.0), c - egui::vec2(-9.0, 49.0)], Stroke::new(2.5, acento));
                 let tc = ui.visuals().text_color();
                 p.text(c + egui::vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, if self.ocupado.is_some() { "Abriendo…" } else { "Suelta aquí tu imagen" }, egui::FontId::new(22.0, egui::FontFamily::Name("fuerte".into())), tc);
-                p.text(c + egui::vec2(0.0, 38.0), egui::Align2::CENTER_CENTER, "o haz clic para elegirla  ·  PNG o JPG", egui::FontId::proportional(14.0), flojo);
+                p.text(c + egui::vec2(0.0, 38.0), egui::Align2::CENTER_CENTER, format!("o haz clic para elegirla  ·  {}", trabajo::FORMATOS), egui::FontId::proportional(14.0), flojo);
                 if !self.aviso.is_empty() { p.text(c + egui::vec2(0.0, 78.0), egui::Align2::CENTER_CENTER, &self.aviso, egui::FontId::proportional(13.0), ui.visuals().error_fg_color); }
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Elegir imagen"));
                 if resp.clicked() { self.elegir(&ctx); }

@@ -4,7 +4,8 @@
 param([string]$Entrega, [string]$Salida)
 $ErrorActionPreference = "Stop"
 $raiz = Split-Path -Parent $PSScriptRoot
-$imagenes = @("$raiz\prueba\imagenes\openmoji_castillo.png", "$raiz\prueba\fase3\punto_1x1.png", "$raiz\prueba\fase3\castillo_foto.jpg", "$raiz\prueba\imagenes\skimage_texto_escaneado.png")
+$imagenes = @("$raiz\prueba\imagenes\openmoji_castillo.png", "$raiz\prueba\fase3\punto_1x1.png", "$raiz\prueba\fase3\castillo_foto.jpg", "$raiz\prueba\imagenes\skimage_texto_escaneado.png",
+  "$raiz\prueba\formatos\documento.pdf", "$raiz\prueba\formatos\castillo.webp", "$raiz\prueba\formatos\dibujo.svg")
 $mal = 0
 New-Item -ItemType Directory -Force $Salida | Out-Null
 
@@ -22,6 +23,16 @@ function Autoprueba([string]$exe, [string]$img, [string]$dir, [string]$que) {
   $ok = $j.ok -and $p.ExitCode -eq 0 -and (Test-Path (Join-Path $dir "ventana.png"))
   Write-Host ("{0} {1} {2}: salida {3}, motor {4}, distintos {5}/{6}/{7}, {8} s, GPU {9} {10}" -f ($(if ($ok) {"OK   "} else {"FALLO"})), $que, (Split-Path -Leaf $img), $p.ExitCode, $j.motor, $j.distintos, $j.quedan, $j.quedan_svg, $s, $j.gpu, $j.error)
   return $ok
+}
+
+# 0. El manifiesto de Windows va dentro de los dos .exe (página de códigos UTF-8: rutas con «ñ» o tildes; sin elevación)
+foreach ($n in "Recrear.exe", "Recrear-avx2.exe") {
+  $b = [System.IO.File]::ReadAllBytes((Join-Path $Entrega $n))
+  $t = [System.Text.Encoding]::ASCII.GetString($b)
+  # el enlazador puede reescribir el XML (prefijos, espacios): se buscan las piezas, no la línea exacta
+  $ok = ($t -match 'activeCodePage[^>]*>\s*UTF-8\s*<') -and $t.Contains("asInvoker")
+  Write-Host ("{0} manifiesto de {1}: UTF-8 y asInvoker {2}" -f ($(if ($ok) {"OK   "} else {"FALLO"})), $n, $ok)
+  if (-not $ok) { $mal++ }
 }
 
 # 1. El .exe portable: se descomprime en una carpeta cualquiera y se abre tal cual

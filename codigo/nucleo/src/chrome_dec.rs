@@ -98,7 +98,8 @@ fn skcms_leer(icc: &[u8]) -> Option<Box<skcms_ICCProfile>> {
 }
 fn perfil_de(cs: &ColorSpace) -> Box<skcms_ICCProfile> {
     let mut p: Box<skcms_ICCProfile> = Box::new(unsafe { std::mem::zeroed() });
-    unsafe { skia_bindings::SkColorSpace_toProfile(*(cs as *const ColorSpace as *const *const skia_bindings::SkColorSpace), &mut *p) };
+    use skia_safe::wrapper::PointerWrapper;
+    unsafe { skia_bindings::SkColorSpace_toProfile(cs.inner(), &mut *p) };
     p
 }
 /// skcms_Transform de RGBA8 in situ. alfas: 0 opaco, 1 sin premultiplicar, 2 premultiplicado.
@@ -208,9 +209,11 @@ unsafe extern "C" { fn skcms_PrimariesToXYZD50(rx: f32, ry: f32, gx: f32, gy: f3
 fn perfil_png(info: &png::Info, es_gris: bool) -> Option<Result<ColorSpace, ()>> {
     if let Some(c) = info.coding_independent_code_points.as_ref() {
         if c.matrix_coefficients == 0 && c.is_video_full_range_image {
-            let p: skia_safe::named_primaries::CicpId = unsafe { std::mem::transmute(c.color_primaries) };
-            let t: skia_safe::named_transfer_fn::CicpId = unsafe { std::mem::transmute(c.transfer_function) };
-            if let Some(cs) = cicp(c.color_primaries, c.transfer_function).then(|| ColorSpace::new_cicp(p, t)).flatten() { return Some(Ok(cs)); }
+            // Los dos valores vienen del archivo: se convierten sin `transmute` (un valor que no es variante del enum sería
+            // comportamiento indefinido aunque luego no se usara). Mismos casos válidos que SkNamedPrimaries/TransferFn.
+            if let (Some(p), Some(t)) = (cicp_primarias(c.color_primaries), cicp_transferencia(c.transfer_function)) {
+                if let Some(cs) = ColorSpace::new_cicp(p, t) { return Some(Ok(cs)); }
+            }
         }
     }
     if let Some(icc) = info.icc_profile.as_ref() {
@@ -243,7 +246,26 @@ fn perfil_png(info: &png::Info, es_gris: bool) -> Option<Result<ColorSpace, ()>>
     match ColorSpace::new_rgb(&tf, &skia_safe::ColorSpaceXYZ { vals: m }) { Some(cs) => Some(Ok(cs)), None => Some(Err(())) }
 }
 
-fn cicp(p: u8, t: u8) -> bool { matches!(p, 1 | 4..=12 | 22) && matches!(t, 1 | 4..=8 | 11 | 13..=18) }
+/// Primarias cICP que Skia conoce (SkNamedPrimaries::CicpId); None para cualquier otro valor del archivo.
+fn cicp_primarias(v: u8) -> Option<skia_safe::named_primaries::CicpId> {
+    use skia_safe::named_primaries::CicpId as P;
+    Some(match v {
+        1 => P::Rec709, 4 => P::Rec470SystemM, 5 => P::Rec470SystemBG, 6 => P::Rec601, 7 => P::SMPTE_ST_240, 8 => P::GenericFilm,
+        9 => P::Rec2020, 10 => P::SMPTE_ST_428_1, 11 => P::SMPTE_RP_431_2, 12 => P::SMPTE_EG_432_1, 22 => P::ITU_T_H273_Value22,
+        _ => return None,
+    })
+}
+
+/// Funciones de transferencia cICP que Skia conoce (SkNamedTransferFn::CicpId); None para cualquier otro valor del archivo.
+fn cicp_transferencia(v: u8) -> Option<skia_safe::named_transfer_fn::CicpId> {
+    use skia_safe::named_transfer_fn::CicpId as T;
+    Some(match v {
+        1 => T::Rec709, 4 => T::Rec470SystemM, 5 => T::Rec470SystemBG, 6 => T::Rec601, 7 => T::SMPTE_ST_240, 8 => T::Linear,
+        11 => T::IEC61966_2_4, 13 => T::IEC61966_2_1, 14 => T::Rec2020_10bit, 15 => T::Rec2020_12bit, 16 => T::PQ,
+        17 => T::SMPTE_ST_428_1, 18 => T::HLG,
+        _ => return None,
+    })
+}
 
 /// Pasadas Adam7 en el orden del crate png (se saltan las vacías): ancho de cada fila.
 fn anchos_adam7(w: usize, h: usize) -> Vec<usize> {
@@ -255,9 +277,8 @@ fn anchos_adam7(w: usize, h: usize) -> Vec<usize> {
 
 /// ¿skcms entiende el ICC? Ok(cs) si SkColorSpace lo representa exacto, Err(()) si sólo aproximado.
 fn icc_valido(icc: &[u8]) -> Option<Result<ColorSpace, ()>> {
-    unsafe extern "C" { fn skcms_ParseWithA2BPriority(buf: *const u8, len: usize, prio: *const i32, n: i32, out: *mut u8) -> bool; }
-    let mut prof = vec![0u8; 1 << 16]; let prio = [0i32, 1];
-    if !unsafe { skcms_ParseWithA2BPriority(icc.as_ptr(), icc.len(), prio.as_ptr(), 2, prof.as_mut_ptr()) } { return None; }
+    // misma lectura que skcms_Parse, en un skcms_ICCProfile bien alineado (antes: un Vec<u8> y otra firma de la función)
+    skcms_leer(icc)?;
     Some(ColorSpace::new_icc(icc).ok_or(()))
 }
 
@@ -413,7 +434,7 @@ pub fn abrir(b: &[u8]) -> Result<Decod, String> {
     match sniff(b) {
         Some("jpeg") => jpeg(b),
         Some("png") => png_chrome(b),
-        _ => Err("no es una imagen PNG ni JPG que Chrome reconozca".into()),
+        _ => Err("no reconozco el formato de este archivo".into()),
     }
 }
 

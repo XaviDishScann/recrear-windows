@@ -8,8 +8,14 @@
 use recrear_nucleo::{entrada, escena_ant, exportar, nucleo, pintor, precision, svg};
 use std::sync::Arc;
 
-/// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app
-pub struct Documento { pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32 }
+/// Las extensiones que ofrece el diálogo «Abrir». Soltar un archivo abre cualquiera: se reconoce por su contenido.
+pub const EXTENSIONES: &[&str] = &["png", "jpg", "jpeg", "pdf", "svg", "svgz", "webp", "gif", "bmp", "ico", "tif", "tiff", "psd"];
+/// Los formatos, para el texto de la zona de soltar.
+pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
+
+/// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
+/// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).
+pub struct Documento { pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize }
 
 /// La escena editable de la recreación, para el paquete .zip y para editar.
 pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>) }
@@ -43,7 +49,10 @@ pub struct Recreacion {
     pub ms: u128,
     pub modo: Modo,
     pub motor: Motor,
-    /// píxeles distintos del Original al volver a pintar la recreación entera (lienzo y SVG): 0 en una recreación 1:1
+    /// píxeles distintos del Original al volver a pintar la recreación entera (lienzo y SVG): 0 en una recreación 1:1.
+    /// Motor fiel: el SVG se vuelve a pintar de verdad (2 decimales, tramos rectos). Motor anterior y «solo corrección»:
+    /// es la cuenta del lienzo; la capa de corrección cubre cada píxel por el que pasa un borde con un rectángulo entero,
+    /// así que cualquier programa pinta esos píxeles igual. Lo comprueba con resvg `prueba_1a1` (fase3.py, los dos motores).
     pub quedan: usize,
     pub quedan_svg: usize,
     /// si el motor fiel no pudo y se usó el anterior, por qué
@@ -53,11 +62,21 @@ pub struct Recreacion {
     pub exacta: Option<Arc<precision::Escena>>,
 }
 
-pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> {
-    let im = entrada::abrir_archivo(ruta)?;
+pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> { abrir_pagina(ruta, 0) }
+
+/// Abre el archivo (la página `pagina` si es un PDF). PNG, JPG, TIFF y PSD los abre el núcleo como Chrome 153; PDF, SVG,
+/// WebP, GIF, BMP e ICO, `formatos`. El archivo se lee una sola vez.
+pub fn abrir_pagina(ruta: &std::path::Path, pagina: usize) -> Result<Documento, String> {
     let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let dpi = std::fs::File::open(ruta).ok().map(|f| { use std::io::Read; let mut b = Vec::new(); let _ = f.take(262144).read_to_end(&mut b); exportar::dpi_de(&b) }).unwrap_or(0);
-    Ok(Documento { nombre, ruta: ruta.to_path_buf(), im, dpi })
+    let bytes = std::fs::read(ruta).map_err(|e| format!("No pude leer «{nombre}»: {e}"))?;
+    if let Some(r) = crate::formatos::abrir(&nombre, &bytes, pagina, &carpetas_texto().0) {
+        let a = r?;
+        let pagina = pagina.min(a.paginas.saturating_sub(1));
+        return Ok(Documento { nombre, ruta: ruta.to_path_buf(), im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1) });
+    }
+    let im = entrada::abrir_con_nombre(&nombre, &bytes)?;
+    let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
+    Ok(Documento { nombre, ruta: ruta.to_path_buf(), im, dpi, pagina: 0, paginas: 1 })
 }
 
 fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
@@ -147,22 +166,28 @@ fn anterior(d: &Documento, modo: Modo, t0: std::time::Instant) -> Result<Recreac
         quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Anterior(Arc::new(ra.sc))), exacta: None })
 }
 
-/// Vista «Diferencias», con los mismos colores y la misma regla que el editor de la app (edMeasure, tolerancia 0):
-/// un píxel cuenta si algún canal difiere; rojo (229,36,59) si el Original es más oscuro (falta tinta en la recreación),
-/// azul (0,170,205) si es más claro (sobra), con opacidad 215, sobre la recreación. Devuelve la imagen y cuántos difieren.
+/// Vista «Diferencias» (regla de edMeasure de la app, tolerancia 0): un píxel cuenta si algún canal difiere. Se pinta
+/// opaco en rojo (229,36,59) si el Original es más oscuro (falta tinta en la recreación) o en azul (0,150,205) si es más
+/// claro (sobra); lo que coincide se aclara al 30 % para que lo distinto salte a la vista. Devuelve la imagen y cuántos
+/// difieren. En paralelo por filas: el resultado no depende del número de hilos.
 pub fn diferencias(original: &[u8], rec: &[u8]) -> (Vec<u8>, usize) {
-    let mut o = rec.to_vec(); let mut n = 0;
+    use rayon::prelude::*;
+    let mut o = rec.to_vec();
     let y = |p: &[u8]| (p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8;
-    for ((a, b), q) in original.chunks_exact(4).zip(rec.chunks_exact(4)).zip(o.chunks_exact_mut(4)) {
-        if a[..3] == b[..3] {
-            // lo que coincide se aclara, para que lo distinto salte a la vista
-            for k in 0..3 { q[k] = 255 - ((255 - q[k] as u32) * 3 / 10) as u8; }
-            continue;
+    const TROZO: usize = 4 * 16384;
+    let n = o.par_chunks_mut(TROZO).zip(original.par_chunks(TROZO)).map(|(qo, ao)| {
+        let mut n = 0usize;
+        for (q, a) in qo.chunks_exact_mut(4).zip(ao.chunks_exact(4)) {
+            if a[..3] == q[..3] {
+                for k in 0..3 { q[k] = 255 - ((255 - q[k] as u32) * 3 / 10) as u8; }
+                continue;
+            }
+            n += 1;
+            let c: [u8; 3] = if y(a) < y(q) { [229, 36, 59] } else { [0, 150, 205] };
+            q[..3].copy_from_slice(&c);
         }
-        n += 1;
-        let c: [u8; 3] = if y(a) < y(b) { [229, 36, 59] } else { [0, 150, 205] };
-        q[..3].copy_from_slice(&c);
-    }
+        n
+    }).sum();
     (o, n)
 }
 
@@ -197,6 +222,33 @@ pub fn png(d: &Documento, r: &Recreacion) -> Result<Vec<u8>, String> {
 pub fn guardar(ruta: &std::path::Path, datos: &[u8]) -> Result<(), String> {
     let tmp = ruta.with_extension("recrear-tmp");
     std::fs::write(&tmp, datos).and_then(|_| std::fs::rename(&tmp, ruta)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("No pude guardar «{}»: {e}", ruta.display()) })
+}
+
+// ---------------------------------------------------------------- registro de fallos
+
+/// Dónde quedan anotados los fallos internos, para poder diagnosticarlos: %LOCALAPPDATA%\Recrear\fallos.txt en
+/// Windows y ~/.local/state/recrear/fallos.txt en los demás (RECREAR_REGISTRO lo cambia). Nunca sale del equipo.
+pub fn registro_fallos() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    if let Some(p) = std::env::var_os("RECREAR_REGISTRO") { return Some(p.into()); }
+    #[cfg(windows)]
+    { std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Recrear").join("fallos.txt")) }
+    #[cfg(not(windows))]
+    {
+        let base = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("state")))?;
+        Some(base.join("recrear").join("fallos.txt"))
+    }
+}
+
+/// Anota un fallo (fecha, versión y mensaje en una línea). El registro no pasa de ~1 MB: al llenarse, empieza de nuevo.
+pub fn anotar_fallo(texto: &str) {
+    use std::io::Write;
+    let Some(p) = registro_fallos() else { return };
+    if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
+    if std::fs::metadata(&p).map(|m| m.len() > 1 << 20).unwrap_or(false) { let _ = std::fs::remove_file(&p); }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = writeln!(f, "{}  Recrear {}  {}", exportar::ahora_iso(), env!("CARGO_PKG_VERSION"), texto.replace(['\r', '\n'], " | "));
+    }
 }
 
 // ---------------------------------------------------------------- el texto editable

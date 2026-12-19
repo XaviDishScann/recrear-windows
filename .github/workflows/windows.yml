@@ -40,6 +40,10 @@ jobs:
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
+      - name: Pruebas unitarias de la app (formatos de escritorio, archivos rotos)
+        if: ${{ !inputs.solo_arranque }}
+        working-directory: codigo/app
+        run: cargo test --release --locked --lib
       - name: Compilar la versión AVX2 (núcleo y app)
         shell: pwsh
         env:
@@ -108,9 +112,14 @@ jobs:
           WGPU_BACKEND: dx12
           RECREAR_PRUEBA_TEXTO_IMG: ${{ github.workspace }}/prueba/fase4/factura_0_003.png
           RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/texto
-          RECREAR_FUENTES: ${{ github.workspace }}/entrega/fuentes
-          RECREAR_TESSDATA: ${{ github.workspace }}/entrega/tessdata
-        run: cargo test --release --locked --test texto -- --nocapture
+        run: |
+          # las fuentes y los idiomas, en una carpeta con «ñ» y tildes (como C:\Users\José\…, donde se instala la app)
+          $d = "${{ github.workspace }}/salida/datos-ñandú-José"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item -Recurse -Force "${{ github.workspace }}/entrega/fuentes", "${{ github.workspace }}/entrega/tessdata" $d
+          $env:RECREAR_FUENTES = "$d/fuentes"
+          $env:RECREAR_TESSDATA = "$d/tessdata"
+          cargo test --release --locked --test texto -- --nocapture
       - name: Prueba real del instalador y del .exe portable (ventana de verdad)
         if: success() || failure()
         shell: pwsh
@@ -122,3 +131,43 @@ jobs:
           path: |
             entrega
             salida
+
+  estudio:
+    # en paralelo con el anterior: la prueba de coherencia del Estudio (fase 7) en las 14 imágenes y su SVG
+    runs-on: windows-latest
+    timeout-minutes: 120
+    if: ${{ !inputs.solo_arranque }}
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.97
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal
+          rustup default 1.97.0
+      - uses: ilammy/setup-nasm@v1
+      - name: LLVM en el PATH
+        shell: pwsh
+        run: |
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: codigo/estudio -> target
+      - name: Fuentes libres (para el texto nuevo del Estudio)
+        run: python prueba/preparar_texto.py datos
+      - name: Coherencia del Estudio (14 imágenes) y SVG con piezas movidas
+        working-directory: codigo/estudio
+        shell: pwsh
+        env:
+          RECREAR_FUENTES: ${{ github.workspace }}/datos/fuentes
+          RECREAR_TESSDATA: ${{ github.workspace }}/datos/tessdata
+          RECREAR_COH_SALIDA: ${{ github.workspace }}/salida-estudio/coherencia.json
+        run: |
+          New-Item -ItemType Directory -Force "${{ github.workspace }}/salida-estudio" | Out-Null
+          cargo test --release --locked -- --nocapture --test-threads 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: estudio-windows
+          path: salida-estudio

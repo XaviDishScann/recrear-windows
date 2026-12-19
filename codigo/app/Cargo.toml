@@ -23,6 +23,14 @@ rfd = "0.18"
 rayon = "1"
 png = "0.18"
 resvg = { version = "0.51", default-features = false }
+# la GPU (fase 5): comparaciones de píxeles idénticas a la CPU, comprobadas al arrancar
+recrear-gpu = { path = "../gpu" }
+# WebP, GIF, BMP e ICO (Rust puro); PNG para los ICO que lo llevan dentro
+image = { version = "0.25", default-features = false, features = ["webp", "gif", "bmp", "ico", "png"] }
+
+[build-dependencies]
+# el manifiesto de Windows del .exe (página de códigos UTF-8, PPP por monitor, rutas largas), sin rc.exe
+embed-manifest = "1.4"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

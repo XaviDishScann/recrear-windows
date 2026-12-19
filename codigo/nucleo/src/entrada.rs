@@ -96,14 +96,35 @@ fn jpg_rgba(bytes: &[u8]) -> Result<Imagen, String> {
     Ok(Imagen { w: img.width, h: img.height, rgba: img.pixels, jpeg: true, premul: None, ori: 1 })
 }
 
+thread_local! { static CALLADO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// Ejecuta `f` atrapando un pánico sin que su aviso salga por la consola, solo en este hilo.
+/// El gancho se instala una vez para todo el programa y deja pasar los pánicos de los demás hilos. (Antes cada llamada
+/// cambiaba el gancho global y lo restauraba: dos recreaciones a la vez, o un pánico de otro hilo, se pisaban.)
+pub fn atrapar<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
+    static GANCHO: std::sync::Once = std::sync::Once::new();
+    GANCHO.call_once(|| {
+        let previo = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |i| if !CALLADO.with(|c| c.get()) { previo(i) }));
+    });
+    let antes = CALLADO.with(|c| c.replace(true));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    CALLADO.with(|c| c.set(antes));
+    r
+}
+
+/// El texto de un pánico, si lo trae.
+pub fn texto_panico(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+}
+
 /// Recrea sin que un fallo interno cierre el programa: cualquier error sale como un mensaje para el usuario.
 /// La app web también falla cuando la imagen no deja ninguna tinta (p. ej. 1×1 px); aquí se explica.
 pub fn recrear(nombre: &str, im: &Imagen, opts: &crate::nucleo::Opts) -> Result<crate::nucleo::Result_, String> {
-    let previo = std::panic::take_hook(); std::panic::set_hook(Box::new(|_| {}));
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::nucleo::analyze(&im.rgba, im.w, im.h, opts)));
-    std::panic::set_hook(previo);
+    if im.w == 0 || im.h == 0 || im.rgba.len() < im.w * im.h * 4 { return Err(format!("No pude recrear «{nombre}»: la imagen no tiene tamaño.")); }
+    let r = atrapar(|| crate::nucleo::analyze(&im.rgba, im.w, im.h, opts));
     r.map_err(|e| {
-        let det = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        let det = texto_panico(&*e);
         if e.is::<crate::nucleo::SinTintas>() { format!("No pude recrear «{nombre}»: la imagen mide {}×{} px y es demasiado pequeña o uniforme para separar sus colores.", im.w, im.h) }
         else { format!("No pude recrear «{nombre}» por un fallo interno ({det}). Si se repite, dime este mensaje.") }
     })
@@ -112,18 +133,17 @@ pub fn recrear(nombre: &str, im: &Imagen, opts: &crate::nucleo::Opts) -> Result<
 /// El motor anterior de la app web (recreateOld → recreateExact), sin que un fallo interno cierre el programa.
 /// `bytes` = el archivo tal cual (los JPG los vuelve a leer como Chrome).
 pub fn recrear_anterior(nombre: &str, im: &Imagen, bytes: Option<Vec<u8>>) -> Result<crate::escena_ant::RecAnt, String> {
-    let previo = std::panic::take_hook(); std::panic::set_hook(Box::new(|_| {}));
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    if im.w == 0 || im.h == 0 || im.rgba.len() < im.w * im.h * 4 { return Err(format!("No pude recrear «{nombre}»: la imagen no tiene tamaño.")); }
+    let r = atrapar(|| {
         let img = crate::teselas::Px { w: im.w, h: im.h, d: im.premul.clone().unwrap_or_else(|| im.rgba.clone()) };
         let mut c = crate::teselas::CacheCc::nueva(img, if im.jpeg { bytes } else { None }, im.ori);
         c.setup(false, false);
         let nj = { let l = nombre.to_lowercase(); l.ends_with(".jpg") || l.ends_with(".jpeg") };
         let mut an = crate::anterior::Anterior::nuevo(c, nj, crate::anterior::Ajustes::default());
         crate::escena_ant::recrear(&mut an)
-    }));
-    std::panic::set_hook(previo);
+    });
     r.map_err(|e| {
-        let det = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        let det = texto_panico(&*e);
         format!("No pude recrear «{nombre}» ni con el motor anterior ({det}). Si se repite, dime este mensaje.")
     })
 }

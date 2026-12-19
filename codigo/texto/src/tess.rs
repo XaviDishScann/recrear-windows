@@ -54,6 +54,20 @@ pub struct Lector { h: *mut c_void }
 unsafe impl Send for Lector {}
 
 static AVISOS: Once = Once::new();
+
+/// Tesseract abre los idiomas con rutas de C (fopen). En Windows el CRT las lee en la página de códigos antigua (1252),
+/// así que una carpeta con «ñ», tildes u otro alfabeto (C:\Users\José\…, donde se instala la app) no se encontraba.
+/// Con LC_CTYPE en UTF-8 el CRT (UCRT, Windows 10 1803 o posterior) las lee como UTF-8, que es lo que le pasamos. Solo se
+/// toca LC_CTYPE: los números (LC_NUMERIC) siguen en «C», como necesita Tesseract. El .exe además lleva un manifiesto con
+/// la página de códigos UTF-8 (codigo/app/build.rs).
+fn rutas_utf8() {
+    #[cfg(windows)]
+    {
+        unsafe extern "C" { fn setlocale(category: c_int, locale: *const c_char) -> *mut c_char; }
+        const LC_CTYPE: c_int = 2; // MSVC: LC_ALL 0, LC_COLLATE 1, LC_CTYPE 2
+        unsafe { setlocale(LC_CTYPE, c".UTF8".as_ptr()); }
+    }
+}
 // el Tesseract del sistema en Linux viene con OpenMP (libgomp), que lee OMP_THREAD_LIMIT al cargarse: las pruebas en Linux
 // se lanzan con OMP_THREAD_LIMIT=1 (con varios hilos y la máquina ocupada tarda minutos). El de Windows se compila sin OpenMP.
 
@@ -61,10 +75,10 @@ impl Lector {
     pub fn nuevo(tessdata: &str, langs: &str) -> Result<Lector, String> {
         // un hilo de OpenMP por lector: con varios, Tesseract tarda minutos en vez de un segundo (los hilos se pelean); la app
         // ya reparte el trabajo entre lectores
-        AVISOS.call_once(|| {});
+        AVISOS.call_once(rutas_utf8);
         let h = unsafe { TessBaseAPICreate() };
         if h.is_null() { return Err("Tesseract no arrancó".into()); }
-        let dp = CString::new(tessdata).unwrap(); let lg = CString::new(langs).unwrap();
+        let (Ok(dp), Ok(lg)) = (CString::new(tessdata), CString::new(langs)) else { unsafe { TessBaseAPIDelete(h) }; return Err("La carpeta de los idiomas tiene un carácter nulo en el nombre.".into()) };
         let r = unsafe { TessBaseAPIInit2(h, dp.as_ptr(), lg.as_ptr(), 1) };
         if r != 0 { unsafe { TessBaseAPIDelete(h) }; return Err(format!("Tesseract no arrancó ({r}): faltan los idiomas en {tessdata}")); }
         // sin avisos por la consola (lo de la resolución estimada)

@@ -81,7 +81,7 @@ impl Etapa {
 /// Pasos de SkColorSpaceXformSteps hacia sRGB.
 pub struct Pasos { unpremul: bool, lin: Option<Etapa>, mat: Option<[f32; 9]>, cod: Option<Etapa>, premul: bool }
 
-fn sk(cs: &ColorSpace) -> &skia_bindings::SkColorSpace { unsafe { &**(cs as *const ColorSpace as *const *const skia_bindings::SkColorSpace) } }
+fn sk(cs: &ColorSpace) -> &skia_bindings::SkColorSpace { use skia_safe::wrapper::PointerWrapper; cs.inner() }
 fn tf_de(t: &skia_bindings::skcms_TransferFunction) -> Tf { Tf { g: t.g, a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f } }
 fn es_lineal(t: &Tf) -> bool { t.g == 1.0 && t.a == 1.0 && t.b == 0.0 && t.c == 0.0 && t.d == 0.0 && t.e == 0.0 && t.f == 0.0 }
 

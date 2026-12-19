@@ -136,13 +136,13 @@ impl Vista {
         if x != x0 || y != y0 { est.poner_xy(if x != x0 { Some(x) } else { None }, if y != y0 { Some(y) } else { None }); }
         ui.label(format!("{} × {} px", (c[2] * 100.0).round() / 100.0, (c[3] * 100.0).round() / 100.0));
         let fill = match est.sel[0] { Ref::P(i) => est.sc.piezas[i].fill.clone(), Ref::C(i) => est.sc.cajas[i].fill.clone() };
-        if self.color_txt.is_empty() || !self.color_txt.eq_ignore_ascii_case(&fill) && !ui.memory(|m| m.has_focus(egui::Id::new("color_hex"))) { self.color_txt = fill.clone(); }
+        if self.color_txt.is_empty() || !self.color_txt.eq_ignore_ascii_case(&fill) && !ui.memory(|m| m.has_focus(egui::Id::unique("color_hex"))) { self.color_txt = fill.clone(); }
         ui.horizontal(|ui| {
             ui.label("Color");
             let v = u32::from_str_radix(fill.get(1..7).unwrap_or("000000"), 16).unwrap_or(0);
             let mut c32 = Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
             if ui.color_edit_button_srgba(&mut c32).changed() { est.color(&format!("#{:02X}{:02X}{:02X}", c32.r(), c32.g(), c32.b())); }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.color_txt).desired_width(70.0).id(egui::Id::new("color_hex")));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.color_txt).desired_width(70.0).id(egui::Id::unique("color_hex")));
             if r.lost_focus() { let t = self.color_txt.trim().to_uppercase(); if t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit()) && t != fill.to_uppercase() { est.color(&t); } }
         });
         if let Ref::C(i) = est.sel[0] { let e = &est.sc.cajas[i]; ui.label(RichText::new(format!("{} {} · {} px", e.font, e.wt, (e.size * 10.0).round() / 10.0)).weak()); }

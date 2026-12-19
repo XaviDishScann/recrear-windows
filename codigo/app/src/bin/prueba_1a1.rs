@@ -2,7 +2,7 @@
 //! y la capa «Corrección exacta») y tres comprobaciones independientes contra el Original, píxel a píxel y canal a canal:
 //!   lienzo: la recreación pintada por la app;  svg_app: el SVG pintado como lo pinta la app (2 decimales);
 //!   resvg: el SVG exportado, leído y pintado por resvg, otro programa que no comparte código con la app.
-//! Uso: prueba_1a1 LISTA.txt SALIDA.tsv [modo: exacta|afinada]
+//! Uso: prueba_1a1 LISTA.txt SALIDA.tsv [modo: exacta|afinada] [motor: fiel|anterior]
 use recrear_app::trabajo::{self, Modo, Motor};
 use std::io::Write;
 
@@ -21,13 +21,14 @@ fn por_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let modo = if a.get(3).map(|s| s.as_str()) == Some("afinada") { Modo::Afinada } else { Modo::Exacta };
+    let motor = if a.get(4).map(|s| s.as_str()) == Some("anterior") { Motor::Anterior } else { Motor::Fiel };
     let mut out = std::fs::File::create(&a[2]).unwrap();
     writeln!(out, "archivo\tw\th\tmotor\tnota_formas\tcorregidos\tlienzo\tsvg_app\tresvg\tms\tsvg_bytes\taviso").unwrap();
     for ruta in std::fs::read_to_string(&a[1]).unwrap().lines().filter(|l| !l.is_empty()) {
         let p = std::path::Path::new(ruta); let nombre = p.file_name().unwrap().to_string_lossy().to_string();
         let linea = match trabajo::abrir(p) {
             Err(e) => format!("-\t-\tno_abre\t-\t-\t-\t-\t-\t-\t-\t{e}"),
-            Ok(d) => match trabajo::recrear(&d, Motor::Fiel, modo) {
+            Ok(d) => match trabajo::recrear(&d, motor, modo) {
                 Err(e) => format!("{}\t{}\terror\t-\t-\t-\t-\t-\t-\t-\t{e}", d.im.w, d.im.h),
                 Ok(r) => {
                     let lienzo = distintos(&r.pintado, &d.im.rgba);

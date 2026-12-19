@@ -6,7 +6,6 @@
 //! imagen, pulsa «Recrear», exporta SVG, PNG y .zip, hace una captura de la ventana, escribe `informe.json` y se cierra.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use eframe::egui;
-use eframe::App as _;
 use recrear_app::app::{App, Formato};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -55,6 +54,7 @@ impl Autoprueba {
             campos.push(format!("\"motor\":{},\"quedan\":{},\"quedan_svg\":{},\"ms\":{},\"corregidos\":{}", json(&format!("{:?}", r.motor)), r.quedan, r.quedan_svg, r.ms, r.corregidos));
         }
         campos.push(format!("\"distintos\":{}", self.app.distintos()));
+        campos.push(format!("\"comparador\":{}", json(&recrear_nucleo::comparar::instalado().unwrap_or_else(|| "CPU".into()))));
         campos.push(format!("\"aviso\":{}", json(self.app.aviso())));
         let ok = error.is_none() && self.app.recreacion().map(|r| r.quedan == 0 && r.quedan_svg == 0).unwrap_or(false) && self.app.distintos() == 0;
         campos.push(format!("\"ok\":{ok}"));
@@ -102,7 +102,7 @@ impl eframe::App for Autoprueba {
                 let tomada = self.captura.lock().unwrap().take();
                 if let Some(im) = tomada {
                     let rgba: Vec<u8> = im.pixels().iter().flat_map(|p| p.to_array()).collect();
-                    let _ = png(&self.salida.join("ventana.png"), im.size()[0], im.size()[1], &rgba);
+                    let _ = png(&self.salida.join("ventana.png"), im.resolution()[0], im.resolution()[1], &rgba);
                     return self.terminar(&ctx, None);
                 }
             }
@@ -110,6 +110,12 @@ impl eframe::App for Autoprueba {
         }
         ctx.request_repaint();
     }
+}
+
+/// La GPU (fase 5) se busca y se comprueba contra la CPU en segundo plano: hasta que pasa la autoprueba (y si no pasa),
+/// todo va en la CPU, con el mismo resultado bit a bit. Con RECREAR_SIN_GPU=1 no se busca.
+fn arrancar_gpu() {
+    std::thread::spawn(|| { let _ = recrear_nucleo::entrada::atrapar(recrear_gpu::enchufe::instalar); });
 }
 
 fn main() -> eframe::Result {
@@ -123,6 +129,7 @@ fn main() -> eframe::Result {
         let _ = std::fs::write(salida.join("arranque.txt"), format!("arrancó {:?}\n", args));
         let s3 = salida.clone();
         std::panic::set_hook(Box::new(move |i| { let _ = std::fs::write(s3.join("informe.json"), format!("{{\"ok\":false,\"error\":{}}}\n", json(&format!("pánico: {i}")))); }));
+        arrancar_gpu();
         let mut app = App::default();
         app.inicial = Some(PathBuf::from(&args[2]));
         let s2 = salida.clone();
@@ -131,6 +138,10 @@ fn main() -> eframe::Result {
         if let Err(e) = &r { let _ = std::fs::write(s2.join("informe.json"), format!("{{\"ok\":false,\"error\":{}}}\n", json(&e.to_string()))); }
         return r;
     }
+    // un pánico que llegue hasta aquí cierra la app: queda anotado (fecha, mensaje y sitio) para poder diagnosticarlo
+    let previo = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |i| { recrear_app::trabajo::anotar_fallo(&format!("pánico: {i}")); previo(i); }));
+    arrancar_gpu();
     eframe::run_native("Recrear", opciones, Box::new(move |_cc| {
         let mut app = App::default();
         if let Some(p) = args.get(1) { app.inicial = Some(p.into()); }
