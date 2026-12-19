@@ -88,9 +88,17 @@ un fondo cuenta como limpio), `RECREAR_SIN_ARMONIA` (sin «una familia por docum
 
 ## En curso y siguiente
 
-1. VDE: análisis caso a caso (`herramientas/vde_medir2.py` → casos.json en /mnt/project-files) para clasificar por qué
-   fallan los cambios: línea no hallada, fuente distinta, lectura del resultado, y techo de la medida (si el lector ya
-   falla en la imagen objetivo).
+Rama de trabajo: `texto-trabajo` (cambios en prueba; pasan a `main` cuando la medida no empeora nada).
+
+1. VDE, causas de los cambios fallidos en entrenamiento (46 de 119, `herramientas/vde_medir2.py`):
+   - líneas de dos columnas juntadas en una por Tesseract (48350) → `doc::partir_columnas` (en texto-trabajo);
+   - texto más largo metido a la fuerza: los espacios desaparecían (48311) → límite de un cuarto (en texto-trabajo);
+   - grosor o familia equivocados en títulos (48350: negrita estrecha sale fina);
+   - varias apariciones del mismo texto: se cambia otra (48669);
+   - la medida tiene techo: el lector ya falla en la imagen objetivo en 16 de 119 (87 %), y recorta con la caja
+     del objetivo (si nuestro texto es más pequeño o se coloca distinto, se corta: 48344).
+   Medición en curso (entrenamiento): VDE `vde_res7` con `bench/vde/img_train` (189), 25 documentos `pdoc9`,
+   FontAtlas 300 `fa_sub40_0.jsonl`.
 2. Arreglar las causas más frecuentes; medir siempre entrenamiento y reserva.
 3. Fuente exacta hacia 98 %: FontAtlas, batería y 25 documentos (las fotos con brillos de color, carta_4_021 y
    cv_4_022, pierden con a95fccc).
@@ -100,3 +108,4 @@ un fondo cuenta como limpio), `RECREAR_SIN_ARMONIA` (sin «una familia por docum
    en `/tmp/work/cft/hs`, arrancado con `/tmp/work/cft/chq.sh`
    (`qemu-x86_64 -cpu Haswell-noTSX ... --single-process --no-zygote --no-sandbox`). Uso:
    `cd /mnt/project-files/recrear-windows/gpu/fase6 && NODE_PATH=/opt/node-tools/node_modules node <script> /tmp/src/Recrear --chrome /tmp/work/cft/chq.sh`.
+   En marcha: 98 de 181 hechas.
