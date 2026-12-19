@@ -41,6 +41,47 @@ pub fn split(p: Prop) -> Vec<Prop> {
             gaps: vec![], narrow: vec![], alt: None, cut: vec![], split: true, nbr: vec![], from: Some(Desde { cx: p.cx, cy: p.cy, du }), ..p.clone() }
     }).collect()
 }
+/// nativo: corte en el hueco entre columnas. Tesseract junta a veces en una línea el final de una línea de la columna
+/// izquierda con la de la derecha («…bubbles that are 2 Experimental apparatus…»): el hueco no llega a DOC_GAP porque el
+/// canal entre columnas es estrecho. Un canal es una franja de la página (en x) que cae en un hueco entre palabras, o
+/// fuera del texto, en muchas líneas a la vez; las líneas que lo cruzan con un hueco de verdad se parten ahí.
+pub fn partir_columnas(p: Vec<Prop>) -> Vec<Prop> {
+    if std::env::var_os("RECREAR_SIN_COLUMNAS").is_some() || p.len() < 6 { return p; }
+    let hs: Vec<f64> = p.iter().map(|q| q.h).collect(); let hm = { let mut b = hs.clone(); b.sort_by(|x, y| x.partial_cmp(y).unwrap()); b[b.len() / 2] };
+    // huecos de cada línea en x de la página (líneas casi rectas)
+    let x0 = |q: &Prop| q.cx - q.ang.cos() * q.w / 2.0;
+    let mut huecos: Vec<(usize, f64, f64)> = vec![];
+    for (i, q) in p.iter().enumerate() { if q.ang.abs() > 0.05 { continue; } let Some(ws) = &q.words else { continue };
+        for k in 1..ws.len() { let g = ws[k].a - ws[k - 1].b; if g > 0.45 * q.h.min(1.5 * hm) { huecos.push((i, x0(q) + ws[k - 1].b, x0(q) + ws[k].a)); } } }
+    // un canal: el centro de un hueco que cae dentro de huecos de al menos 4 líneas distintas, y que no cruza tinta de
+    // más líneas de las que lo respetan
+    let mut cortes: Vec<Vec<usize>> = vec![vec![]; p.len()];
+    let mut usados = vec![false; huecos.len()];
+    for hi in 0..huecos.len() {
+        if usados[hi] { continue; }
+        let c = (huecos[hi].1 + huecos[hi].2) / 2.0;
+        let en: Vec<usize> = (0..huecos.len()).filter(|&j| huecos[j].1 <= c && huecos[j].2 >= c).collect();
+        let lineas: std::collections::BTreeSet<usize> = en.iter().map(|&j| huecos[j].0).collect();
+        if lineas.len() < 4 { continue; }
+        // líneas que pasan por c con tinta (una palabra encima): si son más que las que lo respetan, no es un canal
+        let cruzan = p.iter().filter(|q| q.ang.abs() <= 0.05 && q.words.as_ref().map_or(false, |ws| ws.iter().any(|w| x0(q) + w.a < c && x0(q) + w.b > c))).count();
+        if cruzan > lineas.len() { continue; }
+        for &j in &en { usados[j] = true; let (i, a, _) = huecos[j]; let q = &p[i]; let ws = q.words.as_ref().unwrap();
+            if let Some(k) = (1..ws.len()).find(|&k| (x0(q) + ws[k - 1].b - a).abs() < 1e-6) { if !cortes[i].contains(&k) { cortes[i].push(k); } } }
+    }
+    let mut out = vec![];
+    for (i, q) in p.into_iter().enumerate() {
+        if cortes[i].is_empty() { out.push(q); continue; }
+        let ws = q.words.clone().unwrap(); let mut cs = cortes[i].clone(); cs.sort(); cs.insert(0, 0); cs.push(ws.len());
+        let (c, s) = (q.ang.cos(), q.ang.sin());
+        for r in cs.windows(2) { let (i0, j0) = (r[0], r[1]); if j0 <= i0 { continue; } let g = &ws[i0..j0];
+            let a = g[0].a; let b = g[g.len() - 1].b; let du = (a + b) / 2.0 - q.w / 2.0; let n: usize = g.iter().map(|w| nch(&w.t)).sum();
+            let text = web_case(&g.iter().map(|w| w.t.as_str()).collect::<Vec<_>>().join(" ")); let conf = g.iter().map(|w| w.conf * nch(&w.t) as f64).sum::<f64>() / (n.max(1) as f64);
+            out.push(Prop { usar: doc_use(conf, &text), text, conf, cx: q.cx + c * du, cy: q.cy + s * du, w: (b - a).max(1.0), words: Some(g.iter().map(|w| PPal { a: w.a - a, b: w.b - a, ..w.clone() }).collect()),
+                gaps: vec![], narrow: vec![], alt: None, cut: vec![], split: true, nbr: vec![], from: Some(Desde { cx: q.cx, cy: q.cy, du }), ..q.clone() }); }
+    }
+    out
+}
 fn dist3(d: &[u8], j: usize, bg: &[f64; 3]) -> f64 { ((d[j] as f64 - bg[0]).powi(2) + (d[j + 1] as f64 - bg[1]).powi(2) + (d[j + 2] as f64 - bg[2]).powi(2)).sqrt() }
 /// docReanchor: el trozo, en la franja de tinta de la inclinación del documento.
 pub fn reanchor(src: &Img, p: &mut Prop, ang: f64) {
@@ -288,6 +329,7 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
       if !ps.is_empty() { for q in ps.iter_mut() { q.ang = angle(src, q); q.sparse = true; q.usar = doc_use(q.conf, &q.text); } p = merge(p, ps); } }
     dep_det("merge", &p);
     let mut p: Vec<Prop> = join(p).into_iter().flat_map(split).collect(); dep_det("split", &p);
+    let mut p = partir_columnas(std::mem::take(&mut p)); dep_det("columnas", &p);
     for q in p.iter_mut() { if q.split && (q.ang - ang).abs() > 0.01 { reanchor(src, q, ang); } }
     if p.len() >= 2 { p = uncovered(src, lec, p, k, ang).into_iter().flat_map(split).collect(); }
     dep_det("uncovered", &p); p = currency(src, lec, p, ang);
