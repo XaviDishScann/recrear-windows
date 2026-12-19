@@ -55,7 +55,8 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
 
 ## Estado
 
-- 19-dic 15:00: plan y diseño hechos; empezado el crate `codigo/estudio`.
+- 19-dic 15:00: plan y diseño hechos; empezado el crate `codigo/estudio` (Cargo.toml y lib.rs; escena.rs, lienzo.rs y svg.rs en camino).
+- Recursos de texto aquí: fuentes con `prueba/preparar_texto.py` (npm funciona); tessdata de GitHub da 403 en este entorno, así que se copian de `apt-get install tesseract-ocr-eng tesseract-ocr-spa` (/usr/share/tesseract-ocr/5/tessdata).
 
 ## Qué falta
 
