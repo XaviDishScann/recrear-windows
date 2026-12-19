@@ -551,10 +551,12 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "core-math",
+ "flate2",
  "metallic",
  "num-bigint",
  "png",
  "rayon",
+ "regex",
  "ryu",
  "serde_json",
  "sha2",

@@ -19,3 +19,7 @@ pub mod trazado;
 pub mod lienzo;
 pub mod escena_ant;
 pub mod color_fma;
+pub mod comparar;
+pub mod formatos;
+pub mod tiff_utif;
+pub mod jpeg_utif;

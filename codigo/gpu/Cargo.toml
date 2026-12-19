@@ -1,0 +1,18 @@
+[package]
+name = "recrear-gpu"
+version = "0.1.0"
+edition = "2024"
+description = "Recrear: comparaciones de píxeles en la GPU (wgpu: Direct3D 12, Vulkan, Metal), exactas en enteros e idénticas a la CPU"
+
+[dependencies]
+recrear-nucleo = { path = "../nucleo" }
+# la misma versión de wgpu que usa la app (eframe 0.38), para que el .exe lleve una sola
+wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl", "dx12", "vulkan", "metal", "std"] }
+pollster = "0.4"
+rayon = "1"
+bytemuck = "1"
+sha2 = "0.10"
+serde_json = "1"
+
+[profile.release]
+lto = "thin"

@@ -134,10 +134,6 @@ fn pintar_ventana(sc: &Escena, x0: i32, y0: i32, ww: i32, wh: i32, svg: bool, ds
     assert!(s.read_pixels(&info, dst, (ww * 4) as usize, (0, 0)));
 }
 
-/// Píxeles que no coinciden: el canal que más difiere por encima del umbral.
-fn distintos(a: &[u8], b: &[u8], thr: i32) -> usize {
-    a.par_chunks(4 * 4096).zip(b.par_chunks(4 * 4096)).map(|(x, y)| x.chunks(4).zip(y.chunks(4)).filter(|(p, q)| (0..3).any(|k| (p[k] as i32 - q[k] as i32).abs() > thr)).count()).sum()
-}
 
 #[derive(Default, Debug, Clone)]
 pub struct Registro { pub rondas: usize, pub probados: usize, pub movidos: usize, pub malos0: usize, pub malos: usize, pub olas: usize,
@@ -259,11 +255,12 @@ pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro 
     let t0 = std::time::Instant::now(); let mut log = Registro::default();
     let thr = (tol / 100.0 * 255.0).max(1.0) as i32;
     let (w, h) = (sc.w, sc.h);
+    // las comparaciones a tamaño real (en la CPU, o en la GPU si hay un comparador instalado: mismo resultado)
+    let cmp = crate::comparar::sesion(original, w, h);
     for r in 1..=12 {
         // el mapa de lo que no coincide, a tamaño real, y su tabla de sumas
         let px = pintar(sc, false);
-        let m: Vec<u8> = px.par_chunks(4).zip(original.par_chunks(4)).map(|(p, q)| ((0..3).any(|k| (p[k] as i32 - q[k] as i32).abs() > thr)) as u8).collect();
-        let malos: usize = m.iter().map(|&v| v as usize).sum();
+        let (m, malos) = cmp.mapa(&px, thr);
         if r == 1 { log.malos0 = malos; } log.malos = malos;
         if malos == 0 { break; }
         let mut ii = vec![0u32; (w + 1) * (h + 1)];
@@ -321,36 +318,38 @@ pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro 
         }
         log.movidos += movidos;
         if movidos == 0 { break; }
-        let px = pintar(sc, false); let tras = distintos(&px, original, thr);
+        let px = pintar(sc, false); let tras = cmp.distintos(&px, thr);
         if (log.malos - tras.min(log.malos)) as f64 <= 0.01 * log.malos as f64 { log.malos = tras; break; }
     }
-    log.malos = distintos(&pintar(sc, false), original, thr);
+    log.malos = cmp.distintos(&pintar(sc, false), thr);
     log.ms_afinado = t0.elapsed().as_millis();
-    corregir(sc, original, &mut log, t0);
+    corregir(sc, original, &*cmp, &mut log, t0);
     log
 }
 
 /// Solo la corrección exacta, sin afinar los contornos: 0 píxeles distintos al momento (la recreación de «Recrear»).
 pub fn solo_exacta(sc: &mut Escena, original: &[u8]) -> Registro {
     let t0 = std::time::Instant::now(); let mut log = Registro::default();
-    log.malos0 = distintos(&pintar(sc, false), original, 0); log.malos = log.malos0;
-    corregir(sc, original, &mut log, t0);
+    let cmp = crate::comparar::sesion(original, sc.w, sc.h);
+    log.malos0 = cmp.distintos(&pintar(sc, false), 0); log.malos = log.malos0;
+    corregir(sc, original, &*cmp, &mut log, t0);
     log
 }
 
-fn corregir(sc: &mut Escena, original: &[u8], log: &mut Registro, t0: std::time::Instant) {
+fn corregir(sc: &mut Escena, original: &[u8], cmp: &dyn crate::comparar::Sesion, log: &mut Registro, t0: std::time::Instant) {
     let (w, h) = (sc.w, sc.h);
     // la corrección exacta: tramos de píxeles seguidos que difieren (en el lienzo o en el SVG) con el mismo color en el Original
     let t1 = std::time::Instant::now();
     sc.exacta.clear();
     let (rl, rs) = pintar_ambos(sc);
-    let igual = |r: &[u8], i: usize| r[i] == original[i] && r[i + 1] == original[i + 1] && r[i + 2] == original[i + 2];
+    // mk[p] = 1 si el lienzo o el SVG no tienen el color exacto del Original en el píxel p
+    let mk = cmp.corregir(&rl, &rs); drop((rl, rs));
     let filas: Vec<Vec<(u32, u32, u32, u32)>> = (0..h).into_par_iter().map(|y| {
         let mut v = Vec::new(); let mut x = 0usize;
         while x < w { let mut i = (y * w + x) * 4;
-            if igual(&rl, i) && igual(&rs, i) { x += 1; continue; }
+            if mk[y * w + x] == 0 { x += 1; continue; }
             let c = (original[i] as u32) << 16 | (original[i + 1] as u32) << 8 | original[i + 2] as u32; let xs = x;
-            loop { x += 1; i += 4; if x >= w { break; } let c2 = (original[i] as u32) << 16 | (original[i + 1] as u32) << 8 | original[i + 2] as u32; if c2 != c || (igual(&rl, i) && igual(&rs, i)) { break; } }
+            loop { x += 1; i += 4; if x >= w { break; } let c2 = (original[i] as u32) << 16 | (original[i + 1] as u32) << 8 | original[i + 2] as u32; if c2 != c || mk[y * w + x] == 0 { break; } }
             v.push((c, xs as u32, y as u32, (x - xs) as u32));
         }
         v
@@ -363,8 +362,8 @@ fn corregir(sc: &mut Escena, original: &[u8], log: &mut Registro, t0: std::time:
     log.piezas_exactas = sc.exacta.len();
     // comprobación: todo pintado de nuevo de las dos maneras
     let (vl, vs) = pintar_ambos(sc);
-    log.quedan = distintos(&vl, original, 0);
-    log.quedan_svg = distintos(&vs, original, 0);
+    log.quedan = cmp.distintos(&vl, 0);
+    log.quedan_svg = cmp.distintos(&vs, 0);
     log.total = w * h; log.ms_exacta = t1.elapsed().as_millis(); log.ms = t0.elapsed().as_millis();
 }
 
@@ -385,6 +384,9 @@ pub fn exacta_robusta(base: &[u8], original: &[u8], w: usize, h: usize) -> Vec<(
         } }
         false
     };
+    // la máscara puede venir hecha de la GPU (mismo resultado bit a bit); si no, se mira píxel a píxel
+    let mk = crate::comparar::vecinos(base, original, w, h);
+    let malo = |x: usize, y: usize| -> bool { match &mk { Some(m) => m[y * w + x] != 0, None => malo(x, y) } };
     let filas: Vec<Vec<(u32, u32, u32, u32)>> = (0..h).into_par_iter().map(|y| {
         let mut v = Vec::new(); let mut x = 0usize;
         while x < w {
