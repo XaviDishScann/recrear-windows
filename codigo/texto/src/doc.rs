@@ -231,16 +231,19 @@ fn dep_det(et: &str, p: &[Prop]) { if std::env::var_os("RECREAR_DEPURA_DET").is_
 /// El color de la tinta de un tramo de la línea (u de a a b desde su borde izquierdo): la mediana de los píxeles que más se
 /// separan del fondo (el borde del tramo), si hay bastantes.
 fn color_tramo(src: &Img, q: &Prop, a: f64, b: f64) -> Option<[f64; 3]> {
-    let (c, s) = (q.ang.cos(), q.ang.sin()); let (hw, hh) = (q.w / 2.0, q.h / 2.0);
+    // el fondo, de una franja justo por fuera de la caja (arriba y abajo): por dentro, en una caja ceñida a unas cifras, el
+    // borde es casi todo tinta y el «fondo» salía del color de la letra (y la tinta, del color del fondo)
+    let (c, s) = (q.ang.cos(), q.ang.sin()); let (hw, hh) = (q.w / 2.0, q.h / 2.0); let fuera = 2f64.max(0.2 * q.h);
     let pt = |u: f64, v: f64| (q.cx + c * (u - hw) - s * v, q.cy + s * (u - hw) + c * v);
-    let cs = [pt(a, -hh), pt(b, -hh), pt(a, hh), pt(b, hh)];
+    let he = hh + 1.0 + fuera;
+    let cs = [pt(a, -he), pt(b, -he), pt(a, he), pt(b, he)];
     let x0 = cs.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let x1 = (cs.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w);
     let y0 = cs.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y1 = (cs.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
     if x1 <= x0 + 2 || y1 <= y0 + 2 { return None; }
     let (mut borde, mut dentro): (Vec<[u8; 3]>, Vec<[u8; 3]>) = (vec![], vec![]);
     for y in y0..y1 { for x in x0..x1 { let (dx, dy) = (x as f64 + 0.5 - q.cx, y as f64 + 0.5 - q.cy); let u = c * dx + s * dy + hw; let v = -s * dx + c * dy;
-        if u < a || u > b || v.abs() > hh { continue; } let j = (y * src.w + x) * 4; let px = [src.rgba[j], src.rgba[j + 1], src.rgba[j + 2]];
-        if v.abs() > hh - 2.0 || u < a + 1.5 || u > b - 1.5 { borde.push(px); } else { dentro.push(px); } } }
+        if u < a || u > b || v.abs() > he { continue; } let j = (y * src.w + x) * 4; let px = [src.rgba[j], src.rgba[j + 1], src.rgba[j + 2]];
+        if v.abs() > hh + 1.0 { borde.push(px); } else if v.abs() <= hh && u >= a + 1.0 && u <= b - 1.0 { dentro.push(px); } } }
     if borde.len() < 8 || dentro.len() < 16 { return None; }
     let med = |v: &mut Vec<u8>| { v.sort(); v[v.len() / 2] as f64 };
     let bg = [med(&mut borde.iter().map(|p| p[0]).collect()), med(&mut borde.iter().map(|p| p[1]).collect()), med(&mut borde.iter().map(|p| p[2]).collect())];
@@ -249,7 +252,10 @@ fn color_tramo(src: &Img, q: &Prop, a: f64, b: f64) -> Option<[f64; 3]> {
     let corte = ds[(ds.len() as f64 * 0.8) as usize].max(60.0);
     let tinta: Vec<&[u8; 3]> = dentro.iter().filter(|p| d(p) >= corte).collect();
     if tinta.len() < 6 { return None; }
-    Some([med(&mut tinta.iter().map(|p| p[0]).collect()), med(&mut tinta.iter().map(|p| p[1]).collect()), med(&mut tinta.iter().map(|p| p[2]).collect())])
+    let t = [med(&mut tinta.iter().map(|p| p[0]).collect()), med(&mut tinta.iter().map(|p| p[1]).collect()), med(&mut tinta.iter().map(|p| p[2]).collect())];
+    // una «tinta» del color del fondo no es tinta
+    if (t[0] - bg[0]).abs().max((t[1] - bg[1]).abs()).max((t[2] - bg[2]).abs()) < 40.0 { return None; }
+    Some(t)
 }
 /// Parte una línea donde cambia el color de sus palabras (cada trozo, su caja y sus palabras).
 fn partir_color(src: &Img, q: Prop) -> Vec<Prop> {
@@ -261,6 +267,7 @@ fn partir_color(src: &Img, q: Prop) -> Vec<Prop> {
     let dist = |x: [f64; 3], y: [f64; 3]| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()).max((x[2] - y[2]).abs());
     let mut cortes = vec![0usize]; let mut ult: Option<[f64; 3]> = None;
     for k in 0..ws.len() { if let Some(y) = cols[k] { if let Some(x) = ult { if dist(x, y) > 80.0 { cortes.push(k); } } ult = Some(y); } }
+    if std::env::var_os("RECREAR_DEPURA_COLOR").is_some() { eprintln!("COLOR «{}» w {:.1} h {:.1} palabras {:?} colores {:?} cortes {:?}", q.text, q.w, q.h, ws.iter().map(|w| (w.t.clone(), w.a.round(), w.b.round())).collect::<Vec<_>>(), cols.iter().map(|c| c.map(|c| [c[0].round(), c[1].round(), c[2].round()])).collect::<Vec<_>>(), cortes); }
     if cortes.len() == 1 { return vec![q]; }
     cortes.push(ws.len());
     let (c, s) = (q.ang.cos(), q.ang.sin());

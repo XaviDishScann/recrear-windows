@@ -324,7 +324,12 @@ fn mascara_calc(sc: &EscenaDoc, g: &Geo) -> Option<Mascara> {
         if d1[i - 1] > d || d1[i + 1] > d || d1[i - w] > d || d1[i + w] > d || d1[i - w - 1] > d || d1[i - w + 1] > d || d1[i + w - 1] > d || d1[i + w + 1] > d { continue; } cr.push(d.sqrt()); } }
     if cr.len() < 4 { return None; }
     cr.sort_by(|a, b| a.partial_cmp(b).unwrap()); let media = cr[cr.len() >> 1];
-    let r = 2.5f64.max(2.2 * media); let mut letra = nucleo.clone(); let mut e = vec![0u8; n]; let mut hay_e = false;
+    // nativo: lo «grueso» (un recuadro o una mancha del color del texto detrás de las letras) tiene que ser más grueso que
+    // cualquier trazo de letra: medio grosor de al menos 0,12 del cuerpo (un trazo de 0,24 em, más que el de una Black). Sin
+    // ese mínimo, en un título en negrita la mediana la bajan los remates finos y el trazo grueso de la C o la O quedaba fuera
+    // de la letra: se quedaba en el fondo y lo de alrededor salía manchado. RECREAR_SIN_GRUESO_TAM vuelve a la web.
+    let r_min = if std::env::var_os("RECREAR_SIN_GRUESO_TAM").is_some() { 0.0 } else { 0.12 * size };
+    let r = 2.5f64.max(2.2 * media).max(r_min); let mut letra = nucleo.clone(); let mut e = vec![0u8; n]; let mut hay_e = false;
     for i in 0..n { if nucleo[i] != 0 && d1[i] >= r * r { e[i] = 1; hay_e = true; } }
     if hay_e { let d2 = dt(&e, w, h, true); let l2 = (r + 0.5) * (r + 0.5); for i in 0..n { if nucleo[i] != 0 && d2[i] <= l2 { letra[i] = 0; } } }
     let nl: f64 = letra.iter().map(|&v| v as f64).sum();

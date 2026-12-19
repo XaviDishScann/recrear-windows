@@ -386,7 +386,7 @@ pub fn primera_letra(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
 /// queda el cambio si la línea dibujada cae mejor sobre la tinta (un 2 % menos de diferencia). También el espacio entre
 /// una cifra y una letra («488.5cm» / «488.5 cm»). Devuelve el texto corregido si cambió algo.
 pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
-    const GRUPOS: [&str; 19] = ["=-", "xX", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*o", "jJ", "mM", "nN", "eE"];
+    const GRUPOS: [&str; 19] = ["=-", "xX", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*oº", "jJ", "mM", "nN", "eE"];
     let mut cur = f.clone(); let mut cambio = false;
     let chars: Vec<char> = cur.text.chars().collect(); if chars.len() > 80 { return None; }
     // los espacios entre cifra y letra, primero (cambian el sitio de lo que sigue)
@@ -425,7 +425,11 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         for o in gr.chars().filter(|&o| o != c && cara.tiene(o as u32) && puede(o)) {
             let t: String = cur.text.chars().enumerate().map(|(k, x)| if k == i { o } else { x }).collect();
             let mut g = cur.clone(); g.text = t.clone();
-            if let Some((ea, eb)) = errores(src, &g, &cur) { if mejora(ea, eb) && mejor.as_ref().map_or(true, |m| ea < m.0) { mejor = Some((ea, t)); } }
+            // nativo: en un número con una letra suelta («E14369887» leído «El4369887»), la cifra gana si dibuja igual de bien
+            // (hasta un 1 % peor): las letras l, I, O se confunden con 1 y 0 y dentro de un número lo probable es la cifra.
+            // RECREAR_SIN_PRIOR_CIFRA lo quita.
+            let prior = o.is_ascii_digit() && c.is_alphabetic() && cifras >= 3 && cifras >= 2 * letras && std::env::var_os("RECREAR_SIN_PRIOR_CIFRA").is_none();
+            if let Some((ea, eb)) = errores(src, &g, &cur) { if (mejora(ea, eb) || (prior && ea <= 1.01 * eb)) && mejor.as_ref().map_or(true, |m| ea < m.0) { mejor = Some((ea, t)); } }
         }
         if let Some((_, t)) = mejor { cur.text = t; cambio = true; }
     }
