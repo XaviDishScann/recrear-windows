@@ -406,9 +406,10 @@ fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
         // las líneas leídas que caen dentro de esta caja (al menos el 60 % de su área)
         let dentro: Vec<usize> = vivas().filter(|(i, _)| { let y = cajas_out[*i]; inter_cajas(b, y) / ((y[2] - y[0]) * (y[3] - y[1])).max(1.0) >= 0.6 }).map(|(i, _)| i).collect();
         if tapada >= 0.3 && dentro.is_empty() { if dep { eprintln!("DETECTOR fuera: tapada {:.0} % por líneas leídas, caja {:?}", 100.0 * tapada, c.caja.map(|v| v.round())); } continue; }
-        // nativo: si las líneas leídas que caen dentro cubren la caja de punta a punta (queda sin cubrir menos de un alto de
-        // letra, entre los bordes y los huecos), la lectura del detector no puede traer dos letras más: no se lee (en una
-        // página de documento eran 50 lecturas, la mitad del tiempo de leer). RECREAR_DETECTOR_RELEE lo quita.
+        // nativo: si las líneas leídas que caen dentro cubren la caja de punta a punta (queda sin cubrir menos de un tercio
+        // de alto de letra, entre los bordes y los huecos; cubiertas de verdad quedan 0 px), la lectura del detector no puede
+        // traer nada más: no se lee (en una página de documento eran 50 lecturas, la mitad del tiempo de leer). Con más sin
+        // cubrir puede faltar un signo («1 euro =», 21 px de 26). RECREAR_DETECTOR_RELEE lo quita.
         if tapada >= 0.3 && std::env::var_os("RECREAR_DETECTOR_RELEE").is_none() {
             let rb = crate::detector_nn::caja_para_lector(c.caja); let (ca, sa) = (ang.cos(), ang.sin()); let mitad = rb[2] / 2.0;
             let mut tramos: Vec<(f64, f64)> = dentro.iter().map(|&i| { let q = &out[i]; let u = (q.cx - cx) * ca + (q.cy - cy) * sa; ((u - q.w / 2.0).max(-mitad), (u + q.w / 2.0).min(mitad)) }).filter(|t| t.1 > t.0).collect();
@@ -416,7 +417,7 @@ fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
             let (mut cubierto, mut hasta) = (0.0, -mitad);
             for (a, b) in tramos { if b > hasta { cubierto += b - a.max(hasta); hasta = b; } }
             let sin = rb[2] - cubierto;
-            if sin <= rb[3] { if dep { eprintln!("DETECTOR ya leída: sin cubrir {sin:.1} px (alto {:.1}) en {:?}", rb[3], c.caja.map(|v| v.round())); } continue; }
+            if sin <= 0.35 * rb[3] { if dep { eprintln!("DETECTOR ya leída: sin cubrir {sin:.1} px (alto {:.1}) en {:?}", rb[3], c.caja.map(|v| v.round())); } continue; }
         }
         let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { if dep { eprintln!("DETECTOR fuera: el lector no lee nada en {:?}", c.caja.map(|v| v.round())); } continue };
         let ld = letras_min(&texto); let nl = ld.len();
@@ -426,7 +427,15 @@ fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
             let suyas: Vec<Vec<char>> = dentro.iter().map(|&i| letras_min(&out[i].text)).collect();
             let n_suyas: usize = suyas.iter().map(|v| v.len()).sum();
             let casan = suyas.iter().all(|v| cambios_dentro(v, &ld) * 10 <= 3 * v.len().max(1));
-            if conf < 0.8 || nl < n_suyas + 2 || !casan {
+            // nativo: o lee lo mismo que la línea de Tesseract y algún signo más que ella dejó fuera de su caja («1 euro» por
+            // «1 euro =» en una tabla de cambios): lo suyo, entero, dentro de la lectura del detector, que tiene más
+            // caracteres, y con confianza alta. RECREAR_SIN_SIGNOS_DETECTOR lo quita.
+            let compacto = |t: &str| -> String { t.chars().filter(|c| !c.is_whitespace()).collect() };
+            let nn_c = compacto(&texto); let su_c: Vec<String> = dentro.iter().map(|&i| compacto(&out[i].text)).collect();
+            let contenidas = { let mut pos = 0usize; su_c.iter().all(|s| !s.is_empty() && match nn_c.get(pos..).and_then(|r| r.find(s.as_str())) { Some(k) => { pos += k + s.len(); true } None => false }) };
+            // (una sola línea de Tesseract dentro: con varias podrían ser columnas de una tabla, que no se juntan)
+            let mas_signos = conf >= 0.9 && su_c.len() == 1 && contenidas && nn_c.chars().count() > su_c.iter().map(|s| s.chars().count()).sum::<usize>() && std::env::var_os("RECREAR_SIN_SIGNOS_DETECTOR").is_none();
+            if (conf < 0.8 || nl < n_suyas + 2 || !casan) && !mas_signos {
                 if dep { eprintln!("DETECTOR fuera: tapada {:.0} % y «{texto}» ({conf:.2}) no mejora {:?}", 100.0 * tapada, dentro.iter().map(|&i| out[i].text.clone()).collect::<Vec<_>>()); }
                 continue;
             }
