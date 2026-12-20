@@ -70,17 +70,19 @@ al marco del PDF antes de emparejarlas; sin eso, las de los bordes caían en la 
 
 Todo como la app (`RECREAR_COMO_APP`), «main» es la app antes de la fase 2 (`243026f`) y «nuevo», con la fase 2. Los
 porcentajes de fuente son sobre las líneas encontradas sin escala horizontal; el ministerio (escalado) va aparte.
+Medido con `boe_medir.py` con un solo dueño por línea leída (20-12, noche): antes, con fuentes de interlineado alto,
+una línea leída contaba también en la línea de la verdad de al lado (en el BOE cambia poco; en la batería, mucho).
 
 ### BOE-ES, reserva (8 páginas de días impares, nunca miradas para afinar; 436 líneas por pista)
 
 | Medida | Limpia: main | Limpia: nuevo | Digital: main | Digital: nuevo |
 |---|---|---|---|---|
-| Líneas exactas | 90,4 % | **98,4 %** | 87,6 % | 93,1 % |
-| CER | 0,0036 | 0,0017 | 0,0147 | 0,0118 |
-| Familia | 90,8 % | **99,3 %** | 60,9 % | 83,9 % |
-| Grosor | 89,9 % | **99,1 %** | 59,7 % | 52,4 % |
-| Cursiva | 98,4 % | **99,8 %** | 92,9 % | **96,5 %** |
-| Cuerpo (±5 %) | 93,9 % | **99,8 %** | 70,1 % | 85,6 % |
+| Líneas exactas | 90,4 % | **98,4 %** | 88,3 % | 93,6 % |
+| CER | 0,0041 | 0,0021 | 0,0078 | 0,0063 |
+| Familia | 91,0 % | **99,3 %** | 61,1 % | 84,1 % |
+| Grosor | 90,1 % | **99,1 %** | 59,9 % | 52,5 % |
+| Cursiva | 98,4 % | **99,8 %** | 93,1 % | **96,7 %** |
+| Cuerpo (±5 %) | 94,1 % | **99,8 %** | 70,3 % | 85,8 % |
 | Error del comienzo de línea (mediana) | 0,19 px | 0,15 px | 0,27 px | 0,23 px |
 | Ministerio estrechado: familia / escala bien medida | 0 % / 0 % | 90,9 % / 72,7 % | 0 % / 0 % | 63,6 % / 63,6 % |
 
@@ -116,3 +118,24 @@ descartado para eso: dibujar con el desenfoque de la página (empeora el grosor 
 
 Lo aprendido en documentos pasa poco a los diseños, salvo el color: allí faltan otras cosas (fuentes de exhibición,
 familias que el catálogo no trae, texto girado 90°, grosores de fuentes variables).
+
+### Batería sintética de documentos (28 páginas de reserva: 14 limpias y 14 digitales)
+
+Páginas en el formato del BOE con fuentes de todo el catálogo (Roboto, Open Sans, PT Serif, Tinos…), con la verdad de
+cada línea (`bateria2_generar.py`). Reserva, la app de antes frente a la de ahora (`dac0889`):
+
+| Medida | Limpia: main | Limpia: app | Digital: main | Digital: app |
+|---|---|---|---|---|
+| Líneas exactas | 83,6 % | 87,1 % | 70,7 % | 70,0 % |
+| CER | 0,0049 | 0,0055 | 0,0063 | 0,0059 |
+| Familia | 60,3 % | **76,2 %** | 23,8 % | **42,9 %** |
+| Grosor | 63,5 % | **76,2 %** | 31,8 % | 29,4 % |
+| Cursiva | 96,8 % | 97,6 % | 89,7 % | 91,3 % |
+| Cuerpo (±5 %) | 78,6 % | **84,9 %** | 39,7 % | **49,2 %** |
+| Comienzo (px, mediana) | 0,25 | 0,19 | 1,47 | 1,40 |
+
+Con muchas fuentes, lo aprendido en el BOE (Arimo) mejora mucho la fuente (familia +16 y +19 puntos, cuerpo +6 y +10)
+y deja la lectura igual. Lo que queda lejos del 96 % es la fuente en la pista digital (escaneo o foto mediocre) y el
+grosor. Cada página lleva una línea con dos estilos («Artículo 3.» en redonda y el título en cursiva, con un espacio
+largo) que su verdad apunta como un solo estilo y un solo espacio: partirla en dos tramos es lo que se ve, pero la
+medida no puede darlo por bueno.

@@ -146,8 +146,11 @@ lo que FontAtlas (fondo limpio) no veía. Total ≈ 140/200.
 Medido en reserva, la app de antes frente a la de ahora (`dac0889`, ya en main):
 - BOE-ES (documentos administrativos españoles con la verdad del PDF, 8 páginas, 436 líneas por pista): pista limpia,
   líneas exactas 90,4 → 98,4 %, familia 90,8 → 99,3 %, grosor 89,9 → 99,1 %, cursiva 98,4 → 99,8 %, cuerpo 93,9 →
-  99,8 %: todo por encima del 96 %. Pista digital (escaneo o foto mediocre): familia 60,9 → 83,9 %, cuerpo 70,1 → 85,6 %,
-  exactas 87,6 → 93,1 %, cursiva 96,5 %; el grosor (52 %) es lo pendiente.
+  99,8 %: todo por encima del 96 %. Pista digital (escaneo o foto mediocre): familia 61,1 → 84,1 %, cuerpo 70,3 → 85,8 %,
+  exactas 88,3 → 93,6 %, cursiva 96,7 %; el grosor (52 %) es lo pendiente. (Medida con un solo dueño por línea leída.)
+- Batería sintética de documentos con fuentes de todo el catálogo (28 páginas de reserva): familia 60 → 76 % (limpia)
+  y 24 → 43 % (digital), cuerpo 79 → 85 % y 40 → 49 %; la lectura queda igual (exactas 84 → 87 % y 71 → 70 %). La
+  fuente en escaneos o fotos mediocres sigue lejos del 96 %.
 - LICA (diseños gráficos reales, 60 de reserva, con el código de la app): color 75,3 → 84,3 %, interletraje 76,8 →
   80,1 %, cuerpo 78,3 → 79,3 %; familia 72 %, grosor 68 %: los diseños (fuentes de exhibición, familias que no trae el
   catálogo, texto girado) son lo siguiente.

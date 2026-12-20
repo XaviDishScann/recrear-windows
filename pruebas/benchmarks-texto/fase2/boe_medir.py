@@ -3,7 +3,8 @@ sitio de cada línea) frente a la verdad sacada del PDF.
 Uso: python3 -I boe_medir.py MUESTRA.json RES.jsonl [--salida X.json]
 Cada línea de la verdad se empareja con las líneas leídas que caen en su caja (el centro vertical de la leída dentro
 de la caja y algo de solape horizontal); varias leídas en la misma línea de la verdad se juntan de izquierda a
-derecha. Medidas, por pista (limpia, digital) y parte (entrenamiento, reserva):
+derecha. Cada leída tiene un solo dueño: la línea de la verdad con el centro vertical más cercano (con fuentes de
+interlineado alto, como Open Sans, las cajas de la verdad se solapan y una leída contaba en dos líneas). Medidas, por pista (limpia, digital) y parte (entrenamiento, reserva):
   - encontradas: líneas de la verdad con alguna línea leída encima;
   - exactas: líneas leídas exactamente (espacios aparte) y CER (errores de letra / letras de la verdad) del texto entero;
   - fuente: familia exacta (Arimo), grosor exacto (400/700), cursiva, y cuerpo con menos del 5 % de error;
@@ -62,10 +63,17 @@ for i, t in M.items():
     # las leídas, en la página sin girar (la pista digital lleva un giro): ahí están las cajas de la verdad
     if t.get("giro"): leidas = [(lambda cx: (cx[0], dict(r, x=cx[1])))(caja_desgirada(r, t["giro"], t["w"], t["h"])) for r in (v.get("af") or [])]
     else: leidas = [(caja_leida(r), r) for r in (v.get("af") or [])]
-    for lt in t["lineas"]:
-        b = lt["caja"]; x0v = b[0]
+    def cabe(c, b):
         hb = b[3] - b[1]
-        mias = [(c, r) for c, r in leidas if b[1] - 0.3 * hb <= (c[1] + c[3]) / 2 <= b[3] + 0.3 * hb and min(c[2], b[2]) - max(c[0], b[0]) > 0.3 * min(c[2] - c[0], b[2] - b[0])]
+        return b[1] - 0.3 * hb <= (c[1] + c[3]) / 2 <= b[3] + 0.3 * hb and min(c[2], b[2]) - max(c[0], b[0]) > 0.3 * min(c[2] - c[0], b[2] - b[0])
+    # el dueño de cada leída: de las líneas de la verdad donde cabe, la de centro vertical más cercano
+    dueno = {}
+    for k, (c, r) in enumerate(leidas):
+        cand = [(abs((c[1] + c[3]) / 2 - (lt["caja"][1] + lt["caja"][3]) / 2), j) for j, lt in enumerate(t["lineas"]) if cabe(c, lt["caja"])]
+        if cand: dueno[k] = min(cand)[1]
+    for j, lt in enumerate(t["lineas"]):
+        b = lt["caja"]; x0v = b[0]
+        mias = [leidas[k] for k in range(len(leidas)) if dueno.get(k) == j]
         mias.sort(key=lambda m: m[0][0])
         texto = norm(" ".join(r["text"] for _, r in mias))
         ver = norm(lt["texto"])
