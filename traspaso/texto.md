@@ -153,6 +153,46 @@ Interruptores nuevos: `RECREAR_SIN_DETECTOR_NN`, `RECREAR_SIN_RELLENO_NN`, `RECR
 `RECREAR_HUECO_DETECTOR_SIEMPRE`, `RECREAR_SIN_FILTRO_DETECTOR`, `RECREAR_DET_ANGULO_TINTA`, `RECREAR_DEPURA_DETECTOR`,
 `RECREAR_DEPURA_FONDO=carpeta`.
 
+## Fase 2 de benchmarks (20-12-2026): BOE-ES, LICA y batería de documento
+
+Método, scripts y resultados: `pruebas/benchmarks-texto/fase2/README.md`. Todo se mide como la app
+(`prueba_fontatlas` con `RECREAR_COMO_APP`: doc_fit afina cada línea y armoniza el documento) y cada fallo se buscó en
+páginas de entrenamiento con `sonda_elegir` hasta dar con su causa. Lo que añadió a la app:
+
+- `afinar::errores_letra` (+`_area`): cada letra se prueba en su sitio, con las demás quietas y medida alrededor de ella;
+  `confusiones` la usa (antes, dibujando la línea entera otra vez, en líneas largas ganaban las letras más anchas).
+  `l_o_i`: la l y la I por la palabra si el dibujo no decide. Marcas (tildes, eñes, carones) solo con su tinta (60 % de
+  su área), sin tildes de más en mayúsculas. «x» entre números es «×». Filtro: sin correcciones si la línea dibuja mal
+  (diferencia por píxel de línea > 0,03, `RECREAR_CONFUSIONES_TOPE`).
+- `elegir_en`: la fuente leída también entra desde la colocación de la criba (no solo desde la lectura).
+- Justificado: los recortes cuentan el espacio entre palabras; `linea_lim` reparte el ancho en ese espacio (`justo`).
+- `cribar`: con fondo limpio, la caja leída limpia la tinta solo si el recorte trae otra línea o una raya (tinta de más
+  de 1,45 cuerpos); `RECREAR_CAJA_LIMPIA` siempre, `RECREAR_SIN_CAJA_LIMPIA` nunca.
+- `espacios_dobles`: espacios de más medidos en la tinta («Sec. III.   Pág.»), y otra vez la fuente con ellos.
+- `guiones`: el largo del guion medido en la tinta frente a los de la propia fuente, antes de nada.
+- Escala horizontal: `Cara::escalada`, `Fuente::esc`, `Caja::esc`; `afinar::probar_escala` en `armonizar_nativo`
+  (familia del documento estrechada, si dibuja un 10 % mejor); SVG como `matrix(k 0 0 1 …)`; Estudio la enseña.
+- `tramos_estilo` + `doc::partir_estilos`: una línea con palabras de otro estilo se parte en tramos con su cara; si la
+  mayoría prefiere otra cara, cambia la línea entera.
+- `color_cobertura`: color por mínimos cuadrados con la cobertura en letra fina; si el color cambia, otra vez la fuente.
+- Velocidad: `lineas_detector` no relee lo cubierto; segunda lectura sin recribar si cambia pocas letras;
+  `afinar_documento` (criba completa en líneas representativas). `RECREAR_DEPURA_TIEMPOS` da los tiempos por paso.
+- Herramientas: `sonda_elegir` (con `SONDA_CAJA`, `SONDA_ESCALA_CON`, `SONDA_ESPACIOS`, `SONDA_GUIONES`, `SONDA_TRAMOS`,
+  `SONDA_DIBUJO`), `bateria2_generar.py` (páginas de documento sintéticas en formato BOE-ES).
+
+Interruptores nuevos (todos quitan algo que va por defecto): `RECREAR_CONFUSIONES_LINEA`, `RECREAR_CRIBA_FILTRA`,
+`RECREAR_SIN_JUSTO_AFINAR`, `RECREAR_SIN_CAJA_RECORTE`, `RECREAR_SIN_ESCALA_H`, `RECREAR_SIN_ESPACIOS_DOBLES`,
+`RECREAR_SIN_GUIONES`, `RECREAR_SIN_TRAMOS`, `RECREAR_SIN_COLOR_COBERTURA`, `RECREAR_SIN_RECOLOR`, `RECREAR_DETECTOR_RELEE`,
+`RECREAR_LECTURA_CRIBA`, `RECREAR_SIN_CRIBA_DOC`; depuración: `RECREAR_DEPURA_CONFUSIONES`, `RECREAR_DEPURA_ARMONIA`,
+`RECREAR_DEPURA_TRAMOS`, `RECREAR_DEPURA_TIEMPOS`.
+
+Siguientes pasos que salieron de las pruebas:
+1. Texto girado en diseños (LICA «girados»: la mitad se encuentra): leer con el giro del detector y afinarlo.
+2. Familias casi iguales (Open Sans / Noto Sans) y fuentes que el catálogo no trae (Chewy, Sue Ellen Francisco): el
+   catálogo y, para las que no están, la más parecida que dibuje igual.
+3. «1.» frente a «I.» al comenzar un apartado, y el ordinal «ª» leído «2»: el dibujo casi no los separa.
+4. Velocidad: el afinado sigue siendo lo más caro (los afinados cortos de las 30 candidatas de la criba).
+
 ## Historial reciente
 
 - a95fccc: la limpieza de la tinta (fondo local, clave de color, caja leída, banda) solo con fondo sucio
