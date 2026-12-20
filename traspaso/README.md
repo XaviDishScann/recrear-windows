@@ -136,7 +136,8 @@ reserva, la app de antes frente a la de ahora:
 - WhatFontIs (fuente en fotos de texturas, escenas y objetos, 174 fotos de familias nunca vistas al afinar): familia
   45,4 → 48,3 %, texto exacto 50,6 → 53,4 %. Es la prueba más dura: revela que identificar la fuente en fotos difíciles
   sigue lejos del 96 % (en «difícil», 34 %).
-- TextEdit (cambiar un texto por otro en carteles reales): ver el README de la fase 1.
+- TextEdit (cambiar un texto por otro en 108 carteles y escenas reales, 55 de reserva): encuentra la línea 40,0 →
+  81,8 %; el texto nuevo se lee en su sitio 27,3 → 38,2 % (la imagen editada a mano, leída igual: 50,9 %).
 Puntuación revisada: la lectura de texto sube por el detector (19/20) y el fondo reconstruido por MI-GAN, el hueco y el
 relleno de lo encerrado (14/40); la fuente exacta se queda en 15/30 porque WhatFontIs mide fotos reales y saca a la luz
 lo que FontAtlas (fondo limpio) no veía. Total ≈ 140/200.
