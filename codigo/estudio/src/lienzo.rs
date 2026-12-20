@@ -96,6 +96,14 @@ pub struct Lienzo {
 }
 
 impl Lienzo {
+    /// El color del Original en un píxel de la escena (el cuentagotas), como «#RRGGBB».
+    pub fn color_original(&self, x: f64, y: f64) -> Option<String> {
+        if !(x >= 0.0 && y >= 0.0) { return None; }
+        let (x, y) = (x.floor() as usize, y.floor() as usize);
+        if x >= self.w || y >= self.h { return None; }
+        let o = (y * self.w + x) * 4; let p = self.orig.get(o..o + 3)?;
+        Some(format!("#{:02X}{:02X}{:02X}", p[0], p[1], p[2]))
+    }
     pub fn nuevo(w: usize, h: usize, orig: std::sync::Arc<Vec<u8>>) -> Lienzo {
         assert_eq!(orig.len(), w * h * 4, "el Original no mide lo que la escena");
         let s = surfaces::raster_n32_premul((w as i32, h as i32)).expect("lienzo");

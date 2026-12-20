@@ -379,7 +379,6 @@ impl App {
     pub fn estudio(&self) -> Option<&recrear_estudio::Estudio> { self.estudio.as_ref() }
     /// ¿Se está leyendo el texto para el Estudio? (para la prueba)
     pub fn leyendo_estudio(&self) -> bool { self.lectura_estudio.is_some() }
-    pub fn vista_estudio(&self) -> &crate::estudio::Vista { &self.vista_estudio }
     /// Por dónde va «Afinar contornos», si está en marcha.
     pub fn afinando(&self) -> Option<recrear_nucleo::precision::Progreso> { self.afinado.as_ref().map(|c| c.progreso()) }
     pub fn estudio_mut(&mut self) -> Option<&mut recrear_estudio::Estudio> { self.estudio.as_mut() }

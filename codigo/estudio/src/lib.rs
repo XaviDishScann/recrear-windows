@@ -13,4 +13,4 @@ pub mod escena;
 pub mod lienzo;
 pub mod svg;
 
-pub use escena::{Estudio, Ref, T};
+pub use escena::{Estilo, Estudio, Ref, T};

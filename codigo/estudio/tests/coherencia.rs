@@ -156,6 +156,32 @@ fn coherencia_documento() {
         let vuelven = e.sc.cajas.iter().filter(|c| c.is_doc && !c.del && !c.doc_clean).count() == 0;
         println!("  tras deshacer, el texto muestra sus letras: {vuelven}; px distintos del Original: {}", e.lienzo.n_malo);
         if !vuelven || e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer no devuelve las letras ({} px distintos)", e.lienzo.n_malo)); }
+        // el inspector: el color de una línea del documento se ve (antes cambiaba en la caja, que no se pinta)
+        e.sel = vec![Ref::C(i)]; e.color("#D01060"); paso(&mut e, "color_doc");
+        let n_color = e.lienzo.n_malo; println!("  color #D01060: {n_color} px distintos del Original");
+        if n_color == 0 || e.sc.cajas[i].doc_clean { fallos.push(format!("{nombre}: el color nuevo de la línea no se ve")); }
+        e.deshacer(); paso(&mut e, "color_doc_deshacer");
+        if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer el color deja {} px distintos", e.lienzo.n_malo)); }
+        // el estilo: tres cambios seguidos de tamaño (arrastrar el número) se deshacen de una vez
+        e.sel = vec![Ref::C(i)]; let (h0, s0) = (e.hist.len(), e.sc.cajas[i].size);
+        for k in 1..=3 { e.estilo(&recrear_estudio::Estilo { size: Some(s0 + k as f64), ..Default::default() }); }
+        e.estilo(&recrear_estudio::Estilo { wt: Some(700), ..Default::default() }); paso(&mut e, "estilo_doc");
+        println!("  tamaño {s0} → {} y grosor 700: {} copias para deshacer (3 de tamaño seguidas + 1 de grosor = 2)", e.sc.cajas[i].size, e.hist.len() - h0);
+        if e.hist.len() - h0 != 2 || (e.sc.cajas[i].size - (s0 + 3.0)).abs() > 1e-6 || e.sc.cajas[i].wt != 700 { fallos.push(format!("{nombre}: el estilo quedó mal o con {} copias", e.hist.len() - h0)); }
+        e.deshacer(); e.deshacer(); paso(&mut e, "estilo_doc_deshacer");
+        if e.lienzo.n_malo != 0 || (e.sc.cajas[i].size - s0).abs() > 1e-6 { fallos.push(format!("{nombre}: deshacer el estilo deja {} px distintos y tamaño {}", e.lienzo.n_malo, e.sc.cajas[i].size)); }
+        // duplicar una línea: un texto suelto 10 px abajo a la derecha, con su estilo; el original no cambia
+        e.sel = vec![Ref::C(i)]; let n = e.duplicar(); paso(&mut e, "duplicar_doc");
+        let Some(Ref::C(j)) = e.sel.first().copied() else { fallos.push(format!("{nombre}: duplicar no dejó elegida la copia")); continue };
+        let (a, b) = (&e.sc.cajas[i], &e.sc.cajas[j]);
+        println!("  duplicar: {n} copia(s), «{}» en ({:.1}, {:.1}) desde ({:.1}, {:.1}), del documento: {}", b.plain(), b.x, b.y, a.x, a.y, b.is_doc);
+        if n != 1 || b.is_doc || b.plain() != a.plain() || (b.x - a.x - 10.0).abs() > 1e-6 || (b.y - a.y - 10.0).abs() > 1e-6 || b.font != a.font || !a.doc_clean { fallos.push(format!("{nombre}: la copia no es la línea movida 10 px")); }
+        // pegar un texto de fuera: un texto nuevo con el estilo del elegido
+        let k = e.pegar_texto("Pegado desde fuera", 20.0, 20.0); paso(&mut e, "pegar_texto");
+        match k { Some(k) => { let (c, d) = (&e.sc.cajas[k], &e.sc.cajas[j]); if c.plain() != "Pegado desde fuera" || c.font != d.font || c.size != d.size { fallos.push(format!("{nombre}: el texto pegado quedó «{}» en {} {}", c.plain(), c.font, c.size)); } }
+            None => fallos.push(format!("{nombre}: no pegó el texto")) }
+        e.deshacer(); e.deshacer(); paso(&mut e, "pegar_deshacer");
+        if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer lo pegado deja {} px distintos", e.lienzo.n_malo)); }
         fallos.extend(fp.into_inner());
     }
     for f in &fallos { println!("FALLO {f}"); }

@@ -204,6 +204,9 @@ jobs:
           RECREAR_FUENTES: ${{ github.workspace }}/datos/fuentes
           RECREAR_TESSDATA: ${{ github.workspace }}/datos/tessdata
           RECREAR_COH_SALIDA: ${{ github.workspace }}/salida-estudio/coherencia.json
+          # el documento: leer su texto, escribir, el color, el estilo, duplicar y pegar (rutas relativas: «:» separa)
+          RECREAR_MODELOS: ${{ github.workspace }}/datos/modelos
+          RECREAR_COH_DOC: ../../prueba/fase4/estudio_texto.png:../../prueba/fase4/factura_0_003.png
         run: |
           New-Item -ItemType Directory -Force "${{ github.workspace }}/salida-estudio" | Out-Null
           cargo test --release --locked -- --nocapture --test-threads 1

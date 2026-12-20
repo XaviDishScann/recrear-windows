@@ -42,6 +42,10 @@ const fn toca(a: [f64; 4], b: [f64; 4]) -> bool { a[0] < b[2] && a[2] > b[0] && 
 fn une(a: Option<[f64; 4]>, b: [f64; 4]) -> [f64; 4] { match a { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] } }
 fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unwrap_or(v) }
 
+/// Un cambio de estilo de los textos elegidos (inspector): lo que es None no cambia.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub esc: Option<f64> }
+
 pub struct Estudio {
     pub sc: EscenaDoc,
     /// transformaciones de las piezas movidas, por id
@@ -63,6 +67,10 @@ pub struct Estudio {
     sucio: Vec<[f64; 4]>, nuevos: Vec<Ref>,
     /// la copia al abrir (Cancelar vuelve a ella)
     inicio: Option<Copia>,
+    /// el último cambio del inspector (qué y cuándo): los cambios seguidos de lo mismo (arrastrar un número) se deshacen de una vez
+    gesto: Option<(String, std::time::Instant)>,
+    /// lo copiado con Ctrl+C (piezas con su movimiento y textos), para pegarlo con Ctrl+V
+    pub copiado: Vec<(Option<(Pieza, T)>, Option<Caja>)>,
 }
 
 const NADA: usize = usize::MAX;
@@ -74,7 +82,7 @@ impl Estudio {
         let lienzo = Lienzo::nuevo(w, h, orig);
         let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
             copia_p: vec![], tocada_p: vec![], copia_c: vec![], tocada_c: vec![], orden: vec![], rango_p: vec![], rango_c: vec![], sucio_orden: true,
-            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None };
+            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, gesto: None, copiado: vec![] };
         e.ajustar_largos();
         e.inicio = Some(e.foto());
         e.repintar_todo();
@@ -383,13 +391,15 @@ impl Estudio {
         self.sel.retain(|r| match *r { Ref::P(i) => i < np && !self.sc.piezas[i].del, Ref::C(i) => i < nc && !self.sc.cajas[i].del });
     }
     /// edCommit: guarda la escena antes de un cambio.
-    pub fn guardar(&mut self) { let f = self.foto(); self.hist.push(f); if self.hist.len() > 200 { self.hist.remove(0); } self.fut.clear(); }
+    pub fn guardar(&mut self) { self.gesto = None; let f = self.foto(); self.hist.push(f); if self.hist.len() > 200 { self.hist.remove(0); } self.fut.clear(); }
     pub fn deshacer(&mut self) -> bool {
+        self.gesto = None;
         if self.tx.is_some() { self.terminar_texto(); }
         let Some(c) = self.hist.pop() else { return false };
         let f = self.foto(); self.fut.push(f); self.poner(&c); true
     }
     pub fn rehacer(&mut self) -> bool {
+        self.gesto = None;
         if self.tx.is_some() { self.terminar_texto(); }
         let Some(c) = self.fut.pop() else { return false };
         let f = self.foto(); self.hist.push(f); self.poner(&c); true
@@ -457,11 +467,69 @@ impl Estudio {
         self.guardar();
         for r in std::mem::take(&mut self.sel) { match r { Ref::P(i) => self.sc.piezas[i].del = true, Ref::C(i) => self.sc.cajas[i].del = true } self.cambia_orden(r); }
     }
-    /// Cambia el color de lo elegido (inspector).
+    /// Cambia el color de lo elegido (inspector). Un texto del documento pasa a ser texto con ese color (sus letras se
+    /// esconden y lo de detrás se reconstruye): antes el color cambiaba en la caja, que no se pinta, y no se veía nada.
     pub fn color(&mut self, hex: &str) {
         if self.sel.is_empty() { return; }
+        self.guardar_gesto("color");
+        for r in self.sel.clone() { match r { Ref::P(i) => self.sc.piezas[i].fill = hex.to_uppercase(), Ref::C(i) => { self.sc.cajas[i].fill = hex.to_uppercase(); self.tocar_doc(i); } } self.cambia(r); }
+        self.sincronizar();
+    }
+    /// Guarda la escena para deshacer, salvo si es otro cambio seguido de lo mismo (arrastrar el tamaño, elegir colores):
+    /// así un gesto se deshace de una vez y no llena el historial.
+    fn guardar_gesto(&mut self, que: &str) {
+        let seguido = self.gesto.as_ref().map_or(false, |(q, t)| q == que && t.elapsed().as_secs_f64() < 1.5) && !self.hist.is_empty();
+        if !seguido { self.guardar(); }
+        self.gesto = Some((que.to_string(), std::time::Instant::now()));
+    }
+    /// Una línea del documento que cambia de aspecto deja de ser las letras de la recreación: sus letras se esconden y lo
+    /// de detrás se reconstruye (docTouch), una vez.
+    fn tocar_doc(&mut self, i: usize) {
+        if self.sc.cajas[i].is_doc && self.sc.cajas[i].doc_clean {
+            self.sc.cajas[i].doc_free = true;
+            if ed::touch(&mut self.sc, i) { recrear_texto::fondo::al_dia(&mut self.sc); }
+            self.cambia_orden(Ref::C(i));
+        }
+    }
+    /// Cambia el estilo de los textos elegidos (inspector): familia, grosor, cursiva, tamaño, interletraje y ancho.
+    pub fn estilo(&mut self, c: &Estilo) {
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
+        let cajas: Vec<usize> = self.sel.iter().filter_map(|r| if let Ref::C(i) = r { Some(*i) } else { None }).filter(|&i| !self.sc.cajas[i].del).collect();
+        if cajas.is_empty() { return; }
+        let que = format!("estilo {:?}", (c.font.is_some(), c.wt.is_some(), c.it.is_some(), c.size.is_some(), c.tracking.is_some(), c.esc.is_some()));
+        self.guardar_gesto(&que);
+        for i in cajas {
+            {
+                let e = &mut self.sc.cajas[i];
+                if let Some(f) = &c.font { if cat.familia(f).is_some() { e.font = f.clone(); } }
+                if let Some(w) = c.wt { e.wt = w; }
+                if let Some(v) = c.it { e.it = v; }
+                if let Some(s) = c.size { e.size = tf(s.clamp(1.0, 2000.0), 3); }
+                if let Some(t) = c.tracking { e.tracking = tf(t, 3); }
+                if let Some(k) = c.esc { e.esc = tf(k.clamp(0.2, 5.0), 4); }
+                e.bb = ed::maquetar(e, cat).caja;
+            }
+            self.tocar_doc(i);
+            self.cambia(Ref::C(i));
+        }
+        self.sincronizar();
+    }
+    /// Cambia el texto entero de una caja de una vez (el campo del inspector), como si se escribiera en ella.
+    pub fn poner_texto(&mut self, i: usize, s: &str) {
+        let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
+        if self.sc.cajas[i].del || self.sc.cajas[i].plain() == s { return; }
+        if self.tx.is_some() { self.terminar_texto(); }
         self.guardar();
-        for r in self.sel.clone() { match r { Ref::P(i) => self.sc.piezas[i].fill = hex.to_uppercase(), Ref::C(i) => self.sc.cajas[i].fill = hex.to_uppercase() } self.cambia(r); }
+        if self.sc.cajas[i].is_doc {
+            let uid = self.sc.cajas[i].uid.clone();
+            ed::set_text(&mut self.sc, &uid, s, cat);
+            recrear_texto::fondo::al_dia(&mut self.sc);
+        } else {
+            let e = &mut self.sc.cajas[i];
+            e.segs = vec![s.to_string()]; e.bb = ed::maquetar(e, cat).caja;
+            self.cambia(Ref::C(i));
+        }
+        self.sincronizar();
     }
     /// Lleva lo elegido a (x, y): la esquina de su caja (inspector, eX/eY).
     pub fn poner_xy(&mut self, x: Option<f64>, y: Option<f64>) {
@@ -503,6 +571,67 @@ impl Estudio {
         self.tx = Some(Escribiendo { i, texto: vec![], cursor: 0, nueva: true, antes: String::new(), fondo_pendiente: false });
         Some(i)
     }
+    /// Copia lo elegido (Ctrl+C) para pegarlo luego. Devuelve el texto de los textos copiados (para el portapapeles).
+    pub fn copiar(&mut self) -> String {
+        if self.tx.is_some() { self.terminar_texto(); }
+        self.copiado = self.sel.iter().map(|&r| match r {
+            Ref::P(i) => (Some((self.sc.piezas[i].clone(), self.t_de(i).copied().unwrap_or_default())), None),
+            Ref::C(i) => (None, Some(self.sc.cajas[i].clone())),
+        }).collect();
+        self.sel.iter().filter_map(|r| if let Ref::C(i) = r { Some(self.sc.cajas[*i].plain()) } else { None }).collect::<Vec<_>>().join("\n")
+    }
+    /// Duplica lo elegido (Ctrl+D): lo mismo que copiar y pegar.
+    pub fn duplicar(&mut self) -> usize { if self.sel.is_empty() { return 0; } let _ = self.copiar(); self.pegar() }
+    /// Pega lo copiado 10 px abajo a la derecha de donde estaba, encima de todo, y lo deja elegido (Ctrl+V; otra vez, otros
+    /// 10 px). Un texto del documento se pega como texto suelto con su estilo (el original se queda como estaba).
+    pub fn pegar(&mut self) -> usize {
+        let Some(fu) = self.cat.clone() else { return 0 }; let cat = fu.cat();
+        if self.copiado.is_empty() { return 0; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        self.guardar();
+        let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
+        let mut mid = self.sc.piezas.iter().map(|x| num(&x.id)).chain(self.sc.cajas.iter().map(|x| num(&x.id))).fold(0.0, f64::max) as u64;
+        let mut mz = self.sc.piezas.iter().map(|x| x.z).chain(self.sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);
+        let mut nueva = vec![];
+        for (p, c) in self.copiado.iter_mut() {
+            mid += 1; mz += 1.0;
+            if let Some((p, t)) = p {
+                t.dx += 10.0; t.dy += 10.0;
+                let mut q = p.clone(); q.id = format!("e{mid}"); q.uid = format!("u{mid}"); q.z = mz; q.del = false; q.exacta = false; q.doc_of = None; q.doc_cover = None; q.fondo = None;
+                if q.layer == CAPA_OCULTA { q.layer = q.doc_layer.unwrap_or(CAPA_TEXTOS); } q.doc_layer = None;
+                self.tr.insert(q.id.clone(), *t);
+                self.sc.piezas.push(q); nueva.push(Ref::P(self.sc.piezas.len() - 1));
+            }
+            if let Some(c) = c {
+                c.x = tf(c.x + 10.0, 3); c.y = tf(c.y + 10.0, 3);
+                let mut e = c.clone(); e.id = format!("e{mid}"); e.uid = format!("u{mid}"); e.z = mz; e.del = false; e.by = "mano"; e.layer = CAPA_TEXTOS;
+                e.is_doc = false; e.doc_clean = false; e.doc_free = true; e.doc_room = None; e.doc_geo.clear(); e.doc_text.clear(); e.doc_offs.clear(); e.doc_merged = None;
+                e.sem = Default::default(); e.edit = Default::default();
+                e.bb = ed::maquetar(&e, cat).caja;
+                self.sc.cajas.push(e); nueva.push(Ref::C(self.sc.cajas.len() - 1));
+            }
+        }
+        self.ajustar_largos();
+        for &r in &nueva { self.cambia_orden(r); }
+        self.sel = nueva; self.sel.len()
+    }
+    /// Un texto pegado de fuera (Ctrl+V con texto en el portapapeles): un texto nuevo en (x, top) con el estilo del último
+    /// texto elegido, si lo hay.
+    pub fn pegar_texto(&mut self, s: &str, x: f64, top: f64) -> Option<usize> {
+        let s = s.trim_end_matches(['\n', '\r']); if s.trim().is_empty() { return None; }
+        let estilo = self.sel.iter().find_map(|r| if let Ref::C(i) = r { Some(self.sc.cajas[*i].clone()) } else { None });
+        let i = self.texto_nuevo(x, top)?;
+        if let (Some(e), Some(fu)) = (estilo, self.cat.clone()) {
+            let cat = fu.cat(); let d = &mut self.sc.cajas[i];
+            let asc0 = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
+            d.font = e.font; d.wt = e.wt; d.it = e.it; d.size = e.size; d.fill = e.fill; d.tracking = e.tracking; d.esc = e.esc;
+            let asc = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
+            d.y = tf(d.y - asc0 + asc, 2);
+        }
+        self.escribir(s); self.terminar_texto(); self.sel = vec![Ref::C(i)];
+        Some(i)
+    }
+
     /// EscenaDoc::add: id y z nuevos (el mayor + 1) y su caja.
     fn anadir(&mut self, mut e: Caja, cat: &Catalogo) -> usize {
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
