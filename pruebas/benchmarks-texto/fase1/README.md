@@ -128,3 +128,27 @@ Cuando el texto se lee bien, la familia exacta acierta el 72-75 %. Es la prueba 
 margen deja: fotos con sombras, brillos, desenfoque y JPEG fuerte («difícil»: un tercio), y textos de 1-3 letras
 distintas que el propio benchmark da por ambiguos. La API de WhatFontIs, con 1,2 millones de fuentes, saca 82-88 %; no
 es comparable (otro catálogo y otro método), pero marca el listón.
+
+### TextEdit (108 casos: 6 por cada una de las 18 categorías; reserva por CRC32 del id, 55 casos)
+
+Cambiar un texto por otro en carteles, anuncios, portadas y escenas reales, frente a la imagen editada a mano. La app
+de antes frente a la de ahora (la misma recreación de cada imagen):
+
+| medida | entrenamiento: antes → ahora | **reserva: antes → ahora** |
+|---|---|---|
+| encuentra la línea que hay que cambiar | 43,4 → 83,0 % | **40,0 → 81,8 %** |
+| el texto nuevo se lee en la zona cambiada (Tesseract, psm 6) | 17,0 → 20,8 % | **27,3 → 38,2 %** |
+| ídem en la imagen editada a mano, leída igual (referencia) | 41,5 % | 50,9 % |
+| protocolo del benchmark, precisión del objetivo (app / editada a mano) | 0,153 → 0,158 / 0,287 | 0,223 → 0,204 / 0,244 |
+| protocolo del benchmark, F1 con las demás líneas (app / editada a mano) | 0,224 → 0,224 / 0,230 | 0,262 → 0,237 / 0,200 |
+| 0 px cambiados fuera de la línea (con medio alto de margen) | 24,5 → 34,0 % | 21,8 → 40,0 % |
+
+El protocolo del benchmark lee la imagen entera con Tesseract en lugar de PaddleOCR: con letras de cartel lee mal
+incluso la imagen editada a mano (precisión del objetivo 0,24-0,29), así que sus cifras miden sobre todo al lector y
+se comparan app frente a editada a mano. Lo que sí separa: encontrar la línea se duplica (detector) y el texto nuevo
+se lee más a menudo en su sitio. 18 de los 108 casos son WebP: la herramienta de prueba usa el abridor del núcleo, que
+no lee WebP (la app sí, con su módulo de formatos), y se pasaron a PNG sin pérdida.
+
+Dónde falla aún (mirado a mano): la tipografía del texto nuevo en letras de cartel con efectos (pincel, contorno,
+sombra) no siempre es la original (no está entre las 215 familias o el ajuste elige otra), y 6 rótulos muy estilizados
+(«FRINGE», «CASINO») no se leen.
