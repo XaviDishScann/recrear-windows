@@ -129,6 +129,18 @@ Chrome for Testing 153.0.8010.12 (headless shell) es la referencia aprobada por 
 
 Xavi pidió (19-12) una investigación de los benchmarks que lleven a 190–200: `pruebas/benchmarks-texto/INVESTIGACION.md`.
 
+**Fase 1 de benchmarks (20-12): OTR, TextEdit y WhatFontIs** (`pruebas/benchmarks-texto/fase1/README.md`). Medido en
+reserva, la app de antes frente a la de ahora:
+- OTR (borrar texto superpuesto a fotos, 75 fotos): texto borrado 0,41 → 0,84; PSNR en la zona del texto 11,1 → 15,0 dB
+  (mediana); PSNR de la imagen 25,0 → 29,0 dB; SSIM 0,931 → 0,943; palabras que siguen legibles 10,5 → 1,8 %.
+- WhatFontIs (fuente en fotos de texturas, escenas y objetos, 174 fotos de familias nunca vistas al afinar): familia
+  45,4 → 48,3 %, texto exacto 50,6 → 53,4 %. Es la prueba más dura: revela que identificar la fuente en fotos difíciles
+  sigue lejos del 96 % (en «difícil», 34 %).
+- TextEdit (cambiar un texto por otro en carteles reales): ver el README de la fase 1.
+Puntuación revisada: la lectura de texto sube por el detector (19/20) y el fondo reconstruido por MI-GAN, el hueco y el
+relleno de lo encerrado (14/40); la fuente exacta se queda en 15/30 porque WhatFontIs mide fotos reales y saca a la luz
+lo que FontAtlas (fondo limpio) no veía. Total ≈ 140/200.
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;
