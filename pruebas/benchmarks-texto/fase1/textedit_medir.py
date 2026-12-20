@@ -8,8 +8,8 @@ viejo; se lee la imagen editada y, en la zona de esa línea, el parecido con el 
 F1, el objetivo pesa la mitad); y ROI-NED. El benchmark lee con PaddleOCR; aquí lee Tesseract (sonda_tess, psm 11:
 texto suelto), así que las cifras no se comparan con su tabla: se compara la app con la imagen objetivo (la editada a
 mano), leídas igual. Medidas propias:
-  - fuera: píxeles cambiados respecto al original fuera de la zona tocada (las cajas de las líneas cambiadas con 4 px
-    de margen): tiene que ser 0;
+  - fuera: píxeles cambiados respecto al original fuera de la zona tocada (las cajas de las líneas cambiadas, la vieja
+    y la nueva, con medio alto de línea de margen): tiene que ser 0;
   - texto_ok: en el recorte de la zona tocada (psm 6) se leen las letras del texto nuevo.
 Entrenamiento y reserva por separado (el campo parte de la muestra)."""
 import json, os, subprocess, sys, tempfile, unicodedata
@@ -147,7 +147,9 @@ def medir(arg):
     z = np.zeros((H, W), bool)
     zona = r.get("zona")
     if zona:
-        x0, y0, x1, y1 = zona; m = 4
+        # la caja de la línea es la de sus letras medidas; las letras grandes con sombra o contorno salen de ella, y el
+        # texto nuevo también: margen de medio alto de línea (al menos 4 px)
+        x0, y0, x1, y1 = zona; m = max(4, int(0.5 * (y1 - y0)))
         z[max(0, int(y0) - m):min(H, int(np.ceil(y1)) + m + 1), max(0, int(x0) - m):min(W, int(np.ceil(x1)) + m + 1)] = True
     cambiado = np.abs(P - A).max(2) > 0
     c.update(hallada=bool(r.get("hallada")), lineas=r.get("lineas"), coste=r.get("coste"), fallos=r.get("fallos", 0),
