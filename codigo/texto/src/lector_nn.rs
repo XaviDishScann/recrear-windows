@@ -35,6 +35,23 @@ pub(crate) fn parchear_dims(bytes: &mut [u8]) {
     while i + pat.len() <= bytes.len() { if &bytes[i..i + pat.len()] == pat { bytes[i + pat.len() - 1] = b'_'; i += pat.len(); } else { i += 1; } }
 }
 
+/// tract usa instrucciones AVX y algunos de sus núcleos en ensamblador no limpian la mitad alta de los registros YMM al
+/// acabar (VZEROUPPER): el hilo se queda con ese estado «sucio» y todo el código SSE que corra después en él (el núcleo
+/// de la recreación, en los hilos de rayon) paga una penalización en cada instrucción. Medido en un Xeon: una
+/// recreación de 62 s pasaba de 10 minutos después de leer texto en el mismo hilo. Se limpia tras cada ejecución.
+#[inline]
+pub(crate) fn limpiar_avx() {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx") {
+            #[target_feature(enable = "avx")]
+            unsafe fn vzeroupper() { std::arch::x86_64::_mm256_zeroupper() }
+            // SAFETY: la CPU tiene AVX (comprobado justo antes); VZEROUPPER solo pone a cero las mitades altas
+            unsafe { vzeroupper() }
+        }
+    }
+}
+
 static GLOBAL: OnceLock<Option<LectorNn>> = OnceLock::new();
 
 /// El lector del programa (se carga la primera vez). None si no están los modelos o está apagado.
@@ -54,6 +71,7 @@ impl LectorNn {
         let dict: Vec<String> = std::fs::read_to_string(dir.join("latin_dict.txt")).map_err(|e| format!("sin el diccionario del lector: {e}"))?
             .lines().map(|l| l.trim_end_matches('\r').to_string()).collect();
         if dict.len() < 50 { return Err("diccionario del lector incompleto".into()); }
+        crate::lector_nn::limpiar_avx(); // optimizar el modelo también ejecuta núcleos de tract
         Ok(LectorNn { plan, dict })
     }
 
@@ -84,7 +102,9 @@ impl LectorNn {
                 }
             }
         }
-        let out = self.plan.run(tvec!(x.into_tensor().into())).ok()?;
+        let out = self.plan.run(tvec!(x.into_tensor().into()));
+        limpiar_avx();
+        let out = out.ok()?;
         let o = out[0].to_array_view::<f32>().ok()?;
         if o.ndim() != 3 { return None; }
         let (t, k) = (o.shape()[1], o.shape()[2]);

@@ -51,6 +51,7 @@ impl DetectorNn {
         let (a, b) = (model.symbols.sym("a"), model.symbols.sym("b"));
         model = model.with_input_fact(0, f32::fact([1.to_dim(), 3.to_dim(), a.to_dim() * 32, b.to_dim() * 32]).into()).map_err(|e| e.to_string())?;
         let plan = model.into_optimized().map_err(|e| e.to_string())?.into_runnable().map_err(|e| e.to_string())?;
+        crate::lector_nn::limpiar_avx(); // optimizar el modelo también ejecuta núcleos de tract
         Ok(DetectorNn { plan })
     }
 
@@ -86,7 +87,9 @@ impl DetectorNn {
                 for (canal, c) in [(0usize, 2usize), (1, 1), (2, 0)] { x[[0, canal, v, u]] = ((val[c] / 255.0 - MEDIA[canal]) / DESV[canal]) as f32; }
             }
         }
-        let out = self.plan.run(tvec!(x.into_tensor().into())).ok()?;
+        let out = self.plan.run(tvec!(x.into_tensor().into()));
+        crate::lector_nn::limpiar_avx();
+        let out = out.ok()?;
         let o = out[0].to_array_view::<f32>().ok()?;
         if o.ndim() != 4 || o.shape()[2] != mh || o.shape()[3] != mw { return None; }
         Some((o.iter().copied().collect(), mw, mh))
