@@ -442,6 +442,33 @@ fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
     out.extend(nuevas);
 }
 
+/// nativo: con el detector, las líneas cortas de Tesseract (hasta tres letras, confianza < 90) donde el detector no ve
+/// nada de texto (probabilidad media < 0,05 en su caja) son dibujos o texturas de una foto que Tesseract toma por letras
+/// («NA», «Ny», «eA»): no se ofrecen para editar. Solo si la línea es lo bastante grande para que el detector la vea
+/// (8 px de alto a su escala). RECREAR_SIN_FILTRO_DETECTOR lo quita.
+fn quitar_sin_texto(src: &Img, out: &mut Vec<Prop>) {
+    if std::env::var_os("RECREAR_SIN_FILTRO_DETECTOR").is_some() { return; }
+    let Some(mp) = crate::detector_nn::global().and_then(|d| d.mapa_de(&src.rgba, src.w, src.h)) else { return };
+    let dep = std::env::var_os("RECREAR_DEPURA_DETECTOR").is_some();
+    let escala = mp.h as f64 / mp.ih.max(1) as f64;
+    out.retain(|q| {
+        if !q.usar || q.found == Some("detector") || q.conf >= 90.0 { return true; }
+        let nl = q.text.chars().filter(|c| c.is_alphanumeric()).count();
+        if nl > 3 || q.h * escala < 8.0 { return true; }
+        let (c, s) = (q.ang.cos(), q.ang.sin()); let (mut suma, mut n) = (0f64, 0f64);
+        let pasos = |l: f64| ((l / 2.0).ceil() as usize).clamp(2, 40);
+        let (nu, nv) = (pasos(q.w), pasos(q.h));
+        for i in 0..nu { for j in 0..nv {
+            let (u, v) = ((i as f64 + 0.5) / nu as f64 - 0.5, (j as f64 + 0.5) / nv as f64 - 0.5);
+            let (x, y) = (q.cx + c * u * q.w - s * v * q.h, q.cy + s * u * q.w + c * v * q.h);
+            suma += mp.en(x, y) as f64; n += 1.0;
+        } }
+        let p = if n > 0.0 { suma / n } else { 1.0 };
+        if p < 0.05 { if dep { eprintln!("FILTRO fuera: «{}» ({}, conf {:.0}): el detector no ve texto ({p:.3})", q.text, q.found.unwrap_or("tesseract"), q.conf); } return false; }
+        true
+    });
+}
+
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     crate::lienzo::con_sk(src, || {
     let (mut p, _) = detect(src, lec); dep_det("detect", &p);
@@ -478,6 +505,7 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     }
     // nativo: las líneas que solo ve el detector de texto (contorno o sombra sobre fotos, rótulos de colores)
     lineas_detector(src, &mut out);
+    quitar_sin_texto(src, &mut out);
     if std::env::var_os("RECREAR_SIN_COLORES").is_none() { out = out.into_iter().flat_map(|q| partir_color(src, q)).collect(); }
     for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }
