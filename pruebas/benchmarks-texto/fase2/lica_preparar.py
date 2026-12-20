@@ -78,7 +78,8 @@ def textos(L):
     walk(L)
     return out
 
-filas = list(csv.DictReader(open(os.path.join(LICA, "metadata.csv"))))
+# solo imágenes (la categoría «Videos» trae un .mp4 por diseño)
+filas = [r for r in csv.DictReader(open(os.path.join(LICA, "metadata.csv"))) if r["file_name"].lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
 por_plantilla = {}
 for r in filas: por_plantilla.setdefault(r["template_id"], []).append(r)
 muestra = []

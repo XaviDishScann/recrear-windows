@@ -839,7 +839,7 @@ pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
         // nativo: la diferencia que queda (si no se midió, la de la línea tal cual), y por píxel de línea (ancho × cuerpo):
         // con una fuente mal elegida la línea dibuja mal y las correcciones letra a letra no son de fiar («–El» → «-e1»),
         // así que solo se hacen si la línea dibuja bien (RECREAR_CONFUSIONES_TOPE, 0,03; en el BOE las buenas dan 0,005)
-        if err.is_none() { err = f.cara().and_then(|c| crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg)).map(|a| a.err); }
+        if err.is_none() { err = crate::afinar::error_tal_cual(src, f); }
         let tope: f64 = std::env::var("RECREAR_CONFUSIONES_TOPE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.03);
         let dens = f.cara().map(|c| c.ancho(&f.text, f.size, f.sp)).filter(|w| *w > 0.0).and_then(|w| err.map(|e| e / (w * f.size.max(1.0))));
         let bien = std::env::var_os("RECREAR_CONFUSIONES_LINEA").is_some() || dens.map_or(true, |d| d <= tope);
@@ -910,7 +910,7 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
     rows.par_iter_mut().zip(errs.par_iter()).for_each(|(r, e)| {
         let Some(f) = r.f.as_mut() else { return };
         // la diferencia de la línea; si el afinado no la dio (no encontró cara mejor), la de la línea tal cual
-        let e0 = match e { Some(v) => *v, None => match f.cara().and_then(|c| crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg)) { Some(a) => a.err, None => return } };
+        let e0 = match e { Some(v) => *v, None => match crate::afinar::error_tal_cual(src, f) { Some(v) => v, None => return } };
         let e0 = &e0;
         if dom.contains(&f.fam.nombre) { return; }
         let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
@@ -936,7 +936,34 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
         }
     });
 }
-pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
+/// nativo: una línea con palabras de otro estilo (afinar::tramos_estilo: «Primera. Objeto.», «ad personam») se parte
+/// en una línea por tramo, cada una con su cara, en su sitio y reajustada: así cada tramo se edita con su estilo.
+fn partir_estilos(src: &Img, rows: &mut Vec<Fila>) {
+    use rayon::prelude::*;
+    let partes: Vec<Option<Vec<Fila>>> = rows.par_iter().map(|r| {
+        let f = r.f.as_ref()?;
+        let tramos = crate::afinar::tramos_estilo(src, f)?;
+        let cara = f.cara()?;
+        let chars: Vec<char> = f.text.chars().collect();
+        let (c, s) = (f.ang.cos(), f.ang.sin());
+        // el centro de la caja leída, en el marco de la línea (desde su origen)
+        let (uc0, vc0) = ((r.p.cx - f.x) * c + (r.p.cy - f.y) * s, -(r.p.cx - f.x) * s + (r.p.cy - f.y) * c); let _ = uc0;
+        let mut out = vec![];
+        for (a, b, wt, it) in tramos {
+            let texto: String = chars[a..b].iter().collect();
+            let (_, xa, xb) = cara.trazo_sin_tramo(&f.text, f.size, f.sp, f.ws, a, b)?;
+            let cara_t = f.fam.cara_estilo(wt, it)?.escalada(f.esc);
+            let mut g = f.clone(); g.text = texto.clone(); g.wt = wt; g.it = it; g.x = f.x + c * xa; g.y = f.y + s * xa;
+            if let Some(af) = crate::afinar::linea(src, &cara_t, &g.text, g.size, g.sp, g.ws, g.x, g.y, g.ang, &g.fill, &g.bg) { g.x = af.x; g.y = af.y; g.size = af.size; g.sp = af.sp; g.ang = af.ang; g.ws = af.ws; }
+            let uc = (xa + xb) / 2.0;
+            let p = Prop { text: texto.clone(), cx: f.x + c * uc - s * vc0, cy: f.y + s * uc + c * vc0, w: (xb - xa).max(1.0), words: None, gaps: vec![], narrow: vec![], alt: None, ..r.p.clone() };
+            out.push(Fila { p, i: r.i, f: Some(g), fs: None, text: texto, read_text: None, variant: None, kept_read: None });
+        }
+        Some(out)
+    }).collect();
+    for (k, parte) in partes.into_iter().enumerate().rev() { if let Some(v) = parte { rows.splice(k..k + 1, v); } }
+}
+pub fn doc_fit(src: &Img, rows: &mut Vec<Fila>, todas: &[Fam], d: &mut DocLog) {
     crate::lienzo::con_sk(src, || {
     use rayon::prelude::*;
     let mut t = std::time::Instant::now();
@@ -978,6 +1005,8 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
         tiempo("afinar", &mut t);
         if std::env::var_os("RECREAR_SIN_ARMONIA").is_none() { armonizar_nativo(src, rows, todas, &errs); }
         tiempo("armonizar_nativo", &mut t);
+        partir_estilos(src, rows);
+        tiempo("tramos de estilo", &mut t);
     }
     if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { let v: Vec<u64> = T_AFINAR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed) / 1000).collect(); eprintln!("  tiempo afinar por paso (ms): elegir {} lectura {} color {} primera {} confusiones {}", v[0], v[1], v[2], v[3], v[4]);
         let e: Vec<u64> = crate::afinar::T_ELEGIR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect();

@@ -177,20 +177,24 @@ impl Cara {
     /// glifo propio (va dentro de una ligadura).
     pub fn trazo_sin(&self, texto: &str, size: f64, sp: f64, ws: f64, i: usize) -> Option<(Path, f64, f64)> {
         let c = self.componer(texto, sp.abs() > 1e-9);
+        if c.glifos.iter().filter(|g| g.ch as usize == i).count() != 1 { return None; }
+        self.trazo_sin_tramo(texto, size, sp, ws, i, i + 1)
+    }
+    /// Como trazo_sin, sin los caracteres de `a` a `b` (sin incluir b): una palabra entera, para probarla con otra cara.
+    pub fn trazo_sin_tramo(&self, texto: &str, size: f64, sp: f64, ws: f64, a: usize, b: usize) -> Option<(Path, f64, f64)> {
+        let c = self.componer(texto, sp.abs() > 1e-9);
         let chars: Vec<char> = texto.chars().collect();
-        if i >= chars.len() { return None; }
+        if a >= b || b > chars.len() { return None; }
         let mut nsp = vec![0usize; chars.len() + 1];
         for (k, ch) in chars.iter().enumerate() { nsp[k + 1] = nsp[k] + (*ch == ' ') as usize; }
         let pen = |g: &Glifo| g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64;
-        let mias: Vec<&Glifo> = c.glifos.iter().filter(|g| g.ch as usize == i).collect();
-        if mias.len() != 1 { return None; }
-        let xa = pen(mias[0]);
-        let xb = match c.glifos.iter().find(|g| g.ch as usize > i) {
-            Some(g) => { if g.ch as usize != i + 1 { return None; } pen(g) - sp - ws * (nsp[i + 1] - nsp[i]) as f64 }
-            None => c.avance as f64 * size + sp * i as f64 + ws * nsp[i] as f64,
+        let xa = pen(c.glifos.iter().find(|g| g.ch as usize == a)?);
+        let xb = match c.glifos.iter().find(|g| g.ch as usize >= b) {
+            Some(g) => { if g.ch as usize != b { return None; } pen(g) - sp - ws * (nsp[b] - nsp[b - 1]) as f64 }
+            None => c.avance as f64 * size + sp * (b - 1) as f64 + ws * nsp[b - 1] as f64,
         };
         let mut pb = PathBuilder::new();
-        for g in c.glifos.iter().filter(|g| g.ch as usize != i) { self.poner(&mut pb, g, size, pen(g) as f32, (g.y as f64 * size) as f32); }
+        for g in c.glifos.iter().filter(|g| (g.ch as usize) < a || g.ch as usize >= b) { self.poner(&mut pb, g, size, pen(g) as f32, (g.y as f64 * size) as f32); }
         Some((pb.detach(), xa, xb))
     }
     /// El contorno del texto con su línea base en (x, y), como fillText con letterSpacing.

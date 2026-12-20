@@ -91,6 +91,13 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     Some(Afinado { x: p[0], y: p[1], size: p[2], sp: p[3], ang: p[4], ganancia, err: e, ws: wsf })
 }
 
+/// Lo que difiere de la tinta la línea tal cual (sin afinarla): para comparar con otra cuando el afinado no se deja
+/// (se sale de su sitio) o no se hizo.
+pub fn error_tal_cual(src: &Img, f: &crate::ocr::Fuente) -> Option<f64> {
+    let cara = f.cara()?;
+    linea_lim(src, &cara, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg, 1.0, 1.0, 0).map(|a| a.err)
+}
+
 /// Una cara candidata con su colocación de partida: familia, grosor, cursiva, cuerpo, espaciado, origen (x, y) y su nota de
 /// la criba (la diferencia con la tinta, menor es mejor; 0 si no viene de la criba).
 /// La tinta del Original en un recorte: cada píxel entre su fondo (0) y el color del texto (1). Nativo: el fondo es el de
@@ -518,7 +525,10 @@ pub fn errores(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Opt
 /// letra nueva va en su sitio (centrada en el hueco de la que sustituye) y las demás no se mueven, y la diferencia se mide
 /// solo alrededor de ese carácter. Así una letra más ancha no «arregla» el desfase que arrastra una línea larga (una «O»
 /// por «o», una «I» por «l», una «E» por «e»: todas más anchas) y decide la forma de la letra.
-pub fn errores_letra(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Option<(f64, f64)> {
+pub fn errores_letra(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Option<(f64, f64)> { errores_letra_area(src, f, i, o).map(|r| (r.0, r.1)) }
+/// errores_letra, y el área de tinta (en píxeles) de la letra nueva y de la leída: un acento, una tilde o un carón que
+/// aparece o desaparece solo cuenta si la diferencia que baja es buena parte de su área (ver confusiones).
+pub fn errores_letra_area(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Option<(f64, f64, f64, f64)> {
     let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 30.0 || f.size < 4.0 { return None; }
     let cara = f.cara()?;
@@ -529,10 +539,13 @@ pub fn errores_letra(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Op
     let xo = (xa + xb) / 2.0 - wo / 2.0;
     let pc = cara.trazo(&c.to_string(), f.size, 0.0, xa, 0.0); let po = cara.trazo(&o.to_string(), f.size, 0.0, xo, 0.0);
     let mut m = Matrix::new_identity(); m.pre_translate((f.x as f32, f.y as f32)); if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); }
-    // el recorte: el carácter y medio cuerpo a cada lado, del ascendente al descendente, girado
+    // el recorte: el carácter y medio cuerpo a cada lado; en alto, lo que ocupan las dos letras (y un píxel y medio):
+    // con más alto, en un documento denso entraban los rabos de la línea de encima y un acento de más «los explicaba»
+    let (bc, bo) = (pc.compute_tight_bounds(), po.compute_tight_bounds());
+    let (va, vb) = ((bc.top.min(bo.top) as f64 - 1.5).min(-0.2 * f.size), (bc.bottom.max(bo.bottom) as f64 + 1.5).max(0.05 * f.size));
     let (u0, u1) = (xa.min(xo) - 0.5 * f.size, xb.max(xo + wo) + 0.5 * f.size);
     let (cs, sn) = (f.ang.cos(), f.ang.sin());
-    let pts: Vec<(f64, f64)> = [(u0, -1.15 * f.size), (u1, -1.15 * f.size), (u0, 0.45 * f.size), (u1, 0.45 * f.size)].iter().map(|&(u, q)| (f.x + cs * u - sn * q, f.y + sn * u + cs * q)).collect();
+    let pts: Vec<(f64, f64)> = [(u0, va), (u1, va), (u0, vb), (u1, vb)].iter().map(|&(u, q)| (f.x + cs * u - sn * q, f.y + sn * u + cs * q)).collect();
     let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
     let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(src.h);
     if x1 <= x0 + 2 || y1 <= y0 + 2 { return None; }
@@ -545,7 +558,9 @@ pub fn errores_letra(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Op
     let mut tin = Tinta::nueva(w, h);
     let mut err = |p: &skia_safe::Path| { let al = tin.pintar_varios(&[resto.clone(), p.with_transform(&m0)]); let mut e = 0f64; for k in 0..ink.len() { let d = ink[k] as f64 - al[k] as f64 / 255.0; e += d * d; } e };
     let ec = err(&pc); let eo = err(&po);
-    Some((eo, ec))
+    let mut area = |p: &skia_safe::Path| -> f64 { tin.pintar(&p.with_transform(&m0)).iter().map(|&a| a as f64 / 255.0).sum() };
+    let (ao, ac) = (area(&po), area(&pc));
+    Some((eo, ec, ao, ac))
 }
 /// Una letra dibuja mejor la tinta en su sitio si baja de verdad lo que difiere alrededor de ella: más de 2 (dos píxeles
 /// enteros) y un 4 %.
@@ -640,7 +655,10 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         }
         // nativo: además, guiones (el «–» de una fecha leído «—»), tildes, diéresis, eñes y carones (la tinta del acento
         // decide, probada en su sitio); y las parecidas de todos los grupos de la letra, no solo del primero
-        const MAS: [&str; 19] = ["-–—", "aáàâä", "eéèêë", "iíìîï", "oóòôö", "uúùûü", "AÁÀÂ", "EÉÈÊ", "IÍÌ", "OÓÒÔ", "UÚÙÜ", "nñ", "NÑ", "cçč", "CÇČ", "sš", "SŠ", "zž", "ZŽ"];
+        const MAS: [&str; 19] = ["-–—", "aá", "eé", "ií", "oóö", "uúü", "AÁ", "EÉ", "IÍ", "OÓÖ", "UÚÜ", "nñ", "NÑ", "cçč", "CÇČ", "sš", "SŠ", "zž", "ZŽ"];
+        // la misma letra con o sin marca (acento, tilde, diéresis, carón, cedilla): su base sin marcas
+        let base = |x: char| -> char { match x { 'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' | 'ö' => 'o', 'ú' | 'ü' => 'u', 'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' | 'Ö' => 'O', 'Ú' | 'Ü' => 'U',
+            'ñ' => 'n', 'Ñ' => 'N', 'ç' | 'č' => 'c', 'Ç' | 'Č' => 'C', 'š' => 's', 'Š' => 'S', 'ž' => 'z', 'Ž' => 'Z', y => y } };
         let parecidas: String = if local { GRUPOS.iter().chain(MAS.iter()).filter(|g| g.contains(c)).flat_map(|g| g.chars()).collect() }
             else { GRUPOS.iter().find(|g| g.contains(c)).map(|g| g.to_string()).unwrap_or_default() };
         if parecidas.is_empty() { continue; }
@@ -675,7 +693,10 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
             // (hasta un 1 % peor): las letras l, I, O se confunden con 1 y 0 y dentro de un número lo probable es la cifra.
             // RECREAR_SIN_PRIOR_CIFRA lo quita.
             let prior = o.is_ascii_digit() && c.is_alphabetic() && cifras >= 3 && cifras >= 2 * letras && std::env::var_os("RECREAR_SIN_PRIOR_CIFRA").is_none();
-            let e = if local { errores_letra(src, &cur, i, o) } else { errores(src, &g, &cur) };
+            // una marca que aparece o desaparece (la misma letra base): la diferencia ha de bajar al menos el 60 % del área
+            // de tinta de la marca (lo que dibuja de más o de menos); un roce con otra línea no llega
+            let marca = local && base(o) == base(c) && o != c;
+            let e = if local { errores_letra_area(src, &cur, i, o).and_then(|(eo, ec, ao, ac)| if marca && ec - eo < 0.6 * (ao - ac).abs() { if dep { eprintln!("  confusiones «{}» {i}: {c}→{o} marca sin tinta ({:.1} de {:.1})", cur.text, ec - eo, (ao - ac).abs()); } None } else { Some((eo, ec)) }) } else { errores(src, &g, &cur) };
             if dep && local { eprintln!("  confusiones «{}» {i}: {c}→{o} {:?}", cur.text, e); }
             let gana = |ea: f64, eb: f64| if local { mejora_letra(ea, eb) } else { mejora(ea, eb) };
             // cada letra probada en su sitio lleva su recorte: entre ellas se comparan por proporción
@@ -719,13 +740,13 @@ pub fn otra_lectura(src: &Img, f: &mut crate::ocr::Fuente, todas: &[crate::tipog
 /// la línea, ninguna fuente encaja y gana otra cualquiera. Se mide en la tinta, sin depender de la fuente: los huecos
 /// sin tinta a lo largo de la línea (más de un cuarto de cuerpo) son los espacios; si hay tantos como espacios en el
 /// texto, el que mide claramente más que los demás (un espacio y medio de más) lleva los espacios que le caben. En
-/// líneas cortas (hasta 8 huecos). Devuelve el texto con los espacios puestos. RECREAR_SIN_ESPACIOS_DOBLES lo quita.
+/// líneas cortas (hasta 12 huecos). Devuelve el texto con los espacios puestos. RECREAR_SIN_ESPACIOS_DOBLES lo quita.
 pub fn espacios_dobles(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     if std::env::var_os("RECREAR_SIN_ESPACIOS_DOBLES").is_some() { return None; }
     let cara = f.cara()?;
     let chars: Vec<char> = f.text.chars().collect();
     let huecos: Vec<usize> = (1..chars.len().saturating_sub(1)).filter(|&i| chars[i] == ' ' && chars[i - 1] != ' ' && chars[i + 1] != ' ').collect();
-    if huecos.is_empty() || huecos.len() > 8 || chars.len() != f.text.trim().chars().count() { return None; }
+    if huecos.is_empty() || huecos.len() > 12 || chars.len() != f.text.trim().chars().count() { return None; }
     let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 40.0 || f.size < 6.0 { return None; }
     let ns = huecos.len() as f64;
@@ -739,14 +760,25 @@ pub fn espacios_dobles(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     let perfil: Vec<f64> = (u0..u1).map(|u| (va..=vb).map(|q| { let (uu, qq) = (u as f64, q as f64); tinta(f.x + c * uu - s * qq, f.y + s * uu + c * qq) }).filter(|t| *t > 0.35).count() as f64).collect();
     let tinta_en = |k: usize| perfil[k] >= 1.0;
     let (a, b) = (perfil.iter().position(|&p| p >= 1.0)?, perfil.iter().rposition(|&p| p >= 1.0)?);
-    // los huecos sin tinta entre la primera y la última columna con tinta
+    // los huecos sin tinta entre la primera y la última columna con tinta (comienzo y fin, en columnas del perfil)
     let minimo = (0.25 * f.size).max(3.0) as usize;
-    let mut tramos: Vec<usize> = vec![]; let mut k = a;
-    while k <= b { if tinta_en(k) { k += 1; continue; } let st = k; while k <= b && !tinta_en(k) { k += 1; } if k - st >= minimo { tramos.push(k - st); } }
-    if tramos.len() != huecos.len() { return None; }
+    let mut blancos: Vec<(usize, usize)> = vec![]; let mut k = a;
+    while k <= b { if tinta_en(k) { k += 1; continue; } let st = k; while k <= b && !tinta_en(k) { k += 1; } if k - st >= minimo { blancos.push((st, k)); } }
+    // a cada espacio del texto, el hueco que cae donde lo pone la línea afinada (entre cifras o letras anchas puede haber
+    // otros huecos, que no cuentan); si a alguno no le cae ninguno, no se toca nada
+    let mut tramos: Vec<usize> = vec![];
+    for &h in &huecos {
+        let (_, xa, xb) = cara.trazo_sin_tramo(&f.text, f.size, f.sp, f.ws, h, h + 1)?;
+        let (pa, pb) = ((xa - u0 as f64).max(0.0), (xb - u0 as f64).max(0.0));
+        let centro = (pa + pb) / 2.0;
+        let Some(&(st, en)) = blancos.iter().filter(|(st, en)| (*st as f64) <= centro + 0.6 * f.size && (*en as f64) >= centro - 0.6 * f.size)
+            .min_by(|p, q| (((p.0 + p.1) as f64 / 2.0 - centro).abs()).partial_cmp(&(((q.0 + q.1) as f64 / 2.0 - centro).abs())).unwrap()) else { return None };
+        tramos.push(en - st);
+    }
     let mut orden = tramos.clone(); orden.sort(); let med = orden[orden.len() / 2] as f64;
-    // el avance de un espacio en la línea (con su espaciado y su espacio de más entre palabras)
-    let esp = cara.ancho(" ", f.size, 0.0) + f.sp + f.ws;
+    // el avance de un espacio de la fuente (con el espaciado entre letras, sin el espacio de más entre palabras: una
+    // línea mal afinada mete el hueco grande en ese espacio de más, repartido entre todos)
+    let esp = cara.ancho(" ", f.size, 0.0) + f.sp;
     if esp <= 0.5 { return None; }
     let mut cur = chars.clone(); let mut cambio = false;
     for (h, &g) in huecos.iter().zip(tramos.iter()).rev() {
@@ -755,6 +787,70 @@ pub fn espacios_dobles(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     }
     if std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some() { eprintln!("  espacios «{}»: huecos {tramos:?} (mediana {med}, espacio {esp:.1}) → {}", f.text, cambio); }
     if cambio { Some(cur.into_iter().collect()) } else { None }
+}
+
+/// Los tramos de estilo de una línea (nativo): un documento escribe en cursiva una palabra extranjera («ad personam»,
+/// «roller») o el título de una cláusula tras su número («Primera. Objeto.»), y en negrita una etiqueta. Cada palabra
+/// se dibuja en su sitio (las demás quietas) con la cara de la línea y con la cursiva (o la recta) y la negrita (o la
+/// normal) de la misma familia, y se mide alrededor de ella; la otra cara gana la palabra si baja la diferencia un 25 %
+/// (palabras de 3 letras o más; una corta entre dos de la otra cara va con ellas). Devuelve los tramos (comienzo y fin en
+/// caracteres, grosor y cursiva) si hay más de uno, o uno solo con otra cara si la mayoría de las letras la prefiere (el
+/// estilo de la línea estaba mal). RECREAR_SIN_TRAMOS lo quita.
+pub fn tramos_estilo(src: &Img, f: &crate::ocr::Fuente) -> Option<Vec<(usize, usize, u16, bool)>> {
+    if std::env::var_os("RECREAR_SIN_TRAMOS").is_some() { return None; }
+    let cara = f.cara()?;
+    let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if vv.sqrt() < 40.0 || f.size < 6.0 { return None; }
+    let chars: Vec<char> = f.text.chars().collect();
+    let mut palabras: Vec<(usize, usize)> = vec![]; let mut k = 0;
+    while k < chars.len() { if chars[k] == ' ' { k += 1; continue; } let a = k; while k < chars.len() && chars[k] != ' ' { k += 1; } palabras.push((a, k)); }
+    if palabras.len() < 2 || palabras.len() > 40 { return None; }
+    // las otras caras de la familia: la cursiva (o la recta) con el grosor más cercano, y la negrita (o la normal)
+    let cerca = |ws: &[u16], w: u16| ws.iter().copied().min_by_key(|x| (*x as i32 - w as i32).abs());
+    let mut otras: Vec<(u16, bool)> = vec![];
+    if let Some(w) = cerca(if f.it { &f.fam.pesos } else { &f.fam.pesos_it }, f.wt) { otras.push((w, !f.it)); }
+    let pesos = if f.it { &f.fam.pesos_it } else { &f.fam.pesos };
+    let gruesa = if f.wt < 600 { pesos.iter().copied().filter(|w| *w >= 700).min() } else { cerca(pesos, 400).filter(|w| *w <= 500) };
+    if let Some(w) = gruesa { otras.push((w, f.it)); }
+    let caras: Vec<(u16, bool, std::sync::Arc<crate::fuentes::Cara>)> = otras.into_iter().filter_map(|(w, it)| f.fam.cara_estilo(w, it).map(|c| (w, it, c.escalada(f.esc)))).collect();
+    if caras.is_empty() { return None; }
+    let (cs, sn) = (f.ang.cos(), f.ang.sin());
+    let mut estilo: Vec<Option<(u16, bool)>> = vec![None; palabras.len()];
+    for (pi, &(a, b)) in palabras.iter().enumerate() {
+        let pal: String = chars[a..b].iter().collect();
+        if pal.chars().filter(|c| c.is_alphabetic()).count() < 3 { continue; }
+        let Some((_, xa, _)) = cara.trazo_sin_tramo(&f.text, f.size, f.sp, f.ws, a, b) else { continue };
+        // la palabra sola, afinada con cada cara desde su sitio en la línea (un poco de juego: la línea afinada con la
+        // otra cara la deja algo desplazada), y se comparan las diferencias que quedan
+        let (x, y) = (f.x + cs * xa, f.y + sn * xa);
+        let ajusta = |c: &crate::fuentes::Cara| linea_lim(src, c, &pal, f.size, f.sp, 0.0, x, y, f.ang, &f.fill, &f.bg, 0.35, 0.06, 150).map(|r| r.err);
+        // si con la cara de la línea ni se deja afinar (se sale de su sitio), cualquier otra que sí encaje la gana
+        let e0 = ajusta(&cara).unwrap_or(f64::MAX);
+        let mut mejor: Option<(f64, u16, bool)> = None; let mut vistas = vec![];
+        for (wt, it, c) in &caras { if let Some(e) = ajusta(c) { vistas.push((*wt, *it, (e * 10.0).round() / 10.0)); if e < 0.75 * e0 && e + 3.0 < e0 && mejor.map_or(true, |q| e < q.0) { mejor = Some((e, *wt, *it)); } } }
+        if std::env::var_os("RECREAR_DEPURA_TRAMOS").is_some() { eprintln!("  tramos «{pal}»: propia {e0:.1} {vistas:?} → {:?}", mejor); }
+        estilo[pi] = mejor.map(|q| (q.1, q.2));
+    }
+    // una palabra corta entre dos de la misma otra cara va con ellas («Interest Rate Swap», «ad personam»)
+    for pi in 1..palabras.len().saturating_sub(1) { if estilo[pi].is_none() && estilo[pi - 1].is_some() && estilo[pi - 1] == estilo[pi + 1] {
+        let (a, b) = palabras[pi]; if chars[a..b].iter().filter(|c| c.is_alphabetic()).count() < 3 { estilo[pi] = estilo[pi - 1]; } } }
+    if estilo.iter().all(|e| e.is_none()) { return None; }
+    let propio = (f.wt, f.it);
+    // si la mayoría de las letras probadas dibuja mejor con otra cara, lo que está mal es el estilo de la línea (una
+    // línea en redonda elegida en cursiva): la línea entera pasa a esa cara, sin partirla
+    let letras = |pi: usize| { let (a, b) = palabras[pi]; chars[a..b].iter().filter(|c| c.is_alphabetic()).count() };
+    let probadas: Vec<usize> = (0..palabras.len()).filter(|&pi| letras(pi) >= 3).collect();
+    let n_propio: usize = probadas.iter().filter(|&&pi| estilo[pi].is_none()).map(|&pi| letras(pi)).sum();
+    let mut por_cara: Vec<((u16, bool), usize)> = vec![];
+    for &pi in &probadas { if let Some(e) = estilo[pi] { match por_cara.iter_mut().find(|q| q.0 == e) { Some(q) => q.1 += letras(pi), None => por_cara.push((e, letras(pi))) } } }
+    if let Some(&((wt, it), n)) = por_cara.iter().max_by_key(|q| q.1) { if n > n_propio { return Some(vec![(0, chars.len(), wt, it)]); } }
+    let mut tramos: Vec<(usize, usize, u16, bool)> = vec![];
+    for (pi, &(a, b)) in palabras.iter().enumerate() {
+        let (wt, it) = estilo[pi].unwrap_or(propio);
+        match tramos.last_mut() { Some(t) if t.2 == wt && t.3 == it => { t.1 = b; } _ => tramos.push((a, b, wt, it)) }
+    }
+    if tramos.len() < 2 { return None; }
+    Some(tramos)
 }
 
 /// Letras distintas entre dos textos (inserciones, borrados y cambios).

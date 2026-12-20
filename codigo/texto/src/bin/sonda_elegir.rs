@@ -37,6 +37,12 @@ fn main() {
     // SONDA_CAJA="cx,cy,w,h,giro": la caja leída de la línea (la que pasa afinar_fila_err)
     let caja: Option<[f64; 5]> = std::env::var("SONDA_CAJA").ok().map(|v| { let q: Vec<f64> = v.split(',').map(|x| x.parse().unwrap()).collect(); [q[0], q[1], q[2], q[3], q[4]] });
     let r = recrear_texto::afinar::elegir_en(&src, &f, &fams, caja);
+    // SONDA_TRAMOS: los tramos de estilo de la línea ganadora (afinar::tramos_estilo)
+    if let (Some(_), Some((fm, wt, it, a))) = (std::env::var_os("SONDA_TRAMOS"), &r) {
+        unsafe { std::env::set_var("RECREAR_DEPURA_TRAMOS", "1"); }
+        let g = recrear_texto::ocr::Fuente { fam: fm.clone(), wt: *wt, it: *it, x: a.x, y: a.y, size: a.size, sp: a.sp, ws: a.ws, ang: a.ang, ..f.clone() };
+        eprintln!("tramos: {:?}", recrear_texto::afinar::tramos_estilo(&src, &g));
+    }
     match &r { Some((fm, wt, it, a)) => eprintln!("gana {} {} {} err {:.1} size {:.2} sp {:.3} ws {:.3} x {:.1} y {:.1}", fm.nombre, wt, it, a.err, a.size, a.sp, a.ws, a.x, a.y), None => eprintln!("ninguna") }
     // SONDA_DIBUJO=archivo.png: la línea ganadora en rojo sobre el Original (recorte de la línea, a doble tamaño)
     if let (Ok(sal), Some((fm, wt, it, a))) = (std::env::var("SONDA_DIBUJO"), &r) {
