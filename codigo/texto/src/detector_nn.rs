@@ -30,6 +30,26 @@ const UNCLIP: f64 = 1.5;
 
 static GLOBAL: OnceLock<Option<DetectorNn>> = OnceLock::new();
 
+/// El mapa de probabilidad de texto de una imagen (a la escala del modelo): dónde hay letras, píxel a píxel. Sirve
+/// también al borrar: el hueco que se reconstruye cubre el texto aunque el ajuste de la fuente haya fallado.
+pub struct Mapa { pub w: usize, pub h: usize, pub iw: usize, pub ih: usize, pub p: Vec<f32> }
+impl Mapa {
+    /// La probabilidad en el punto (x, y) de la imagen (el píxel del mapa más cercano).
+    pub fn en(&self, x: f64, y: f64) -> f32 {
+        let u = ((x * self.w as f64 / self.iw as f64).floor() as isize).clamp(0, self.w as isize - 1) as usize;
+        let v = ((y * self.h as f64 / self.ih as f64).floor() as isize).clamp(0, self.h as isize - 1) as usize;
+        self.p[v * self.w + u]
+    }
+}
+
+/// El último mapa calculado y la huella de su imagen: detectar y borrar miran la misma imagen, se calcula una vez.
+static ULTIMO: std::sync::Mutex<Option<(u64, std::sync::Arc<Mapa>)>> = std::sync::Mutex::new(None);
+fn huella(rgba: &[u8], iw: usize, ih: usize) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325 ^ ((iw as u64) << 32 | ih as u64);
+    for b in rgba.iter().step_by(61) { h ^= *b as u64; h = h.wrapping_mul(0x100000001b3); }
+    h
+}
+
 /// El detector del programa (se carga la primera vez). None si no está el modelo o está apagado.
 pub fn global() -> Option<&'static DetectorNn> {
     if std::env::var_os("RECREAR_SIN_DETECTOR_NN").is_some_and(|v| v != "0") { return None; }
@@ -95,14 +115,25 @@ impl DetectorNn {
         Some((o.iter().copied().collect(), mw, mh))
     }
 
+    /// El mapa de probabilidad de texto de la imagen, del último cálculo si es la misma imagen.
+    pub fn mapa_de(&self, rgba: &[u8], iw: usize, ih: usize) -> Option<std::sync::Arc<Mapa>> {
+        let k = huella(rgba, iw, ih);
+        if let Some((k0, m)) = ULTIMO.lock().ok()?.as_ref() { if *k0 == k { return Some(m.clone()); } }
+        let (p, w, h) = self.mapa(rgba, iw, ih)?;
+        let m = std::sync::Arc::new(Mapa { w, h, iw, ih, p });
+        if let Ok(mut u) = ULTIMO.lock() { *u = Some((k, m.clone())); }
+        Some(m)
+    }
+
     /// Las líneas de texto de una imagen RGBA `iw` × `ih`, de arriba abajo.
     pub fn detectar(&self, rgba: &[u8], iw: usize, ih: usize) -> Vec<CajaDet> {
-        let Some((m, mw, mh)) = self.mapa(rgba, iw, ih) else { return vec![] };
+        let Some(mp) = self.mapa_de(rgba, iw, ih) else { return vec![] };
+        let (m, mw, mh) = (&mp.p, mp.w, mp.h);
         let (sx, sy) = (iw as f64 / mw as f64, ih as f64 / mh as f64);
-        let mut cajas: Vec<CajaDet> = manchas(&m, mw, mh).into_iter().filter_map(|pts| {
+        let mut cajas: Vec<CajaDet> = manchas(m, mw, mh).into_iter().filter_map(|pts| {
             let r = rect_min(&pts)?;
             if r.w.min(r.h) < 3.0 { return None; }
-            let prob = prob_media(&m, mw, mh, &r);
+            let prob = prob_media(m, mw, mh, &r);
             if prob < UMBRAL_CAJA { return None; }
             // unclip: el contorno agrandado una distancia área × 1,5 / perímetro (en un rectángulo, lo mismo por cada lado)
             let d = r.w * r.h * UNCLIP / (2.0 * (r.w + r.h));

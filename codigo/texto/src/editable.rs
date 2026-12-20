@@ -233,7 +233,9 @@ pub struct Documento {
 #[derive(Clone)]
 pub struct EscenaDoc { pub w: f64, pub h: f64, pub background: String, pub piezas: Vec<Pieza>, pub cajas: Vec<Caja>, pub doc: Option<Documento>,
     /// p19: el Original (RGBA sobre blanco), las máscaras de las letras de cada línea (calculadas una vez) y lo que falta reconstruir
-    pub orig: Option<Arc<crate::fondo::Orig>>, pub masc: std::cell::RefCell<HashMap<String, Option<Arc<crate::fondo::Mascara>>>>, pub pend: Vec<(String, Vec<usize>)>, pub n_fondo: u64 }
+    pub orig: Option<Arc<crate::fondo::Orig>>, pub masc: std::cell::RefCell<HashMap<String, Option<Arc<crate::fondo::Mascara>>>>, pub pend: Vec<(String, Vec<usize>)>, pub n_fondo: u64,
+    /// dónde hay texto en el Original según el detector (si está): el hueco de una línea borrada lo cubre siempre
+    pub prob_texto: Option<Arc<crate::detector_nn::Mapa>> }
 
 impl EscenaDoc {
     /// La escena de la recreación fiel (la misma que escena.json: subtrazados con ≥3 nodos finitos, color HEX), con sus uid (docUids).
@@ -250,7 +252,7 @@ impl EscenaDoc {
             let mut u = base.clone(); let mut k = 2; while seen.contains(&u) { u = format!("{base}-{k}"); k += 1; } seen.insert(u.clone());
             piezas.push(Pieza { id: format!("e{}", i + 1), uid: u, z: i as f64, fill, paths, bb, layer: CAPA_REC, doc_of: None, del: false, runs: None, fondo: None, doc_cover: None, doc_layer: None, by: "vec", exacta: false });
         }
-        EscenaDoc { w: r.w as f64, h: r.h as f64, background: r.background.clone(), piezas, cajas: vec![], doc: None, orig: None, masc: Default::default(), pend: vec![], n_fondo: 0 }
+        EscenaDoc { w: r.w as f64, h: r.h as f64, background: r.background.clone(), piezas, cajas: vec![], doc: None, orig: None, masc: Default::default(), pend: vec![], n_fondo: 0, prob_texto: None }
     }
     /// «Precisión máxima» (pmExacta): las piezas con sus nodos afinados y, encima, la capa «Corrección exacta» de la escena
     /// de precisión (`pe`, hecha desde la misma recreación). Las piezas se casan por su número (e1, e2…).

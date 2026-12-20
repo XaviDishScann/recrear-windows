@@ -390,7 +390,11 @@ fn lineas_detector(src: &Img, out: &[Prop]) -> Vec<Prop> {
         if conf < 0.8 || nl == 0 || (nl == 1 && conf < 0.97) { continue; }
         let (x, y, ww, hh) = apretar(src, c.caja).unwrap_or((cx, cy, (w - 0.4 * h).max(2.0), h / 1.4));
         let mut q = Prop { text: texto, conf: conf as f64 * 100.0, cx: x, cy: y, w: ww, h: hh, ang, ang_local: ang, found: Some("detector"), sparse: true, ..Default::default() };
-        q.ang = angle(src, &q); q.ang_local = q.ang;
+        // el giro: el de la tinta afina el del detector si está cerca; si se aleja más de 1°, manda el del detector (que
+        // ve toda la línea: con letras de contorno o sombra la medida de la tinta se confunde)
+        let a_tinta = angle(src, &q);
+        if (a_tinta - ang).abs() <= 0.0175 || std::env::var_os("RECREAR_DET_ANGULO_TINTA").is_some() { q.ang = a_tinta; }
+        q.ang_local = q.ang;
         q.usar = doc_use(q.conf, &q.text);
         if std::env::var_os("RECREAR_DEPURA_DETECTOR").is_some() { eprintln!("DETECTOR «{}» conf {:.2} caja {:?} → [{x:.1}, {y:.1}, {ww:.1}, {hh:.1}, {:.2}°]", q.text, conf, c.caja, q.ang.to_degrees()); }
         if q.usar { nuevas.push(q); }

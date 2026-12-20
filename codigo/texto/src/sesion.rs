@@ -68,6 +68,7 @@ impl Sesion {
         if let Some(pe) = exacta { sc.poner_exacta(pe); }
         ed::materializar(&mut sc, &an, &rs.cat);
         sc.orig = Some(Arc::new(crate::fondo::Orig::de_rgba(w, h, orig)));
+        sc.prob_texto = crate::detector_nn::global().and_then(|d| d.mapa_de(orig, w, h));
         Ok(Sesion { sc, tipo: an.tipo.r#type.clone(), ms_leer: t0.elapsed().as_millis(), todo_editable: false })
     }
 

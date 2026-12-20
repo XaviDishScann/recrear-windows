@@ -470,6 +470,19 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
         for _ in 0..r { let mut n2 = hueco.clone(); for y in 0..h { for x in 0..w { let i = y * w + x; if hueco[i] != 0 { continue; } if (x > 0 && hueco[i - 1] != 0) || (x < w - 1 && hueco[i + 1] != 0) || (y > 0 && hueco[i - w] != 0) || (y < h - 1 && hueco[i + w] != 0) { n2[i] = 1; } } } hueco = n2; }
         m = Some(mk);
     }
+    // nativo: lo que el detector de texto marca como texto dentro de la caja de la línea, agrandado como el unclip de
+    // PaddleOCR, también es hueco: el borrado no depende de que el ajuste de la fuente haya acertado (letras con contorno
+    // o sombra sobre fotos, o un ajuste desplazado dejaban las letras viejas a la vista). RECREAR_SIN_HUECO_DETECTOR lo quita.
+    if let (Some(pm), true) = (&sc.prob_texto, std::env::var_os("RECREAR_SIN_HUECO_DETECTOR").is_none()) {
+        let r = 2f64.max(0.4 * p[3]);
+        let lado = |xx: f64, yy: f64, mu: f64, mv: f64| { let u = c * (xx - p[0]) - s * (yy - p[1]); let v = s * (xx - p[0]) + c * (yy - p[1]); u.abs() <= p[2] / 2.0 + mu && v.abs() <= p[3] / 2.0 + mv };
+        let mut tx = vec![0u8; n];
+        for y in 0..h { for x in 0..w { let (xx, yy) = (x0 as f64 + x as f64 + 0.5, y0 as f64 + y as f64 + 0.5); if lado(xx, yy, 0.5 * r, 0.5 * r) && pm.en(xx, yy) > 0.3 { tx[y * w + x] = 1; } } }
+        if tx.iter().any(|&v| v != 0) {
+            let d = dt(&tx, w, h, true);
+            for y in 0..h { for x in 0..w { let i = y * w + x; if d[i] <= r * r && lado(x0 as f64 + x as f64 + 0.5, y0 as f64 + y as f64 + 0.5, r, r) { hueco[i] = 1; } } }
+        }
+    }
     for y in 0..h { for x in 0..w { let i = y * w + x; if hueco[i] != 0 && (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) { hueco[i] = 0; } } }
     let mut nh = hueco.iter().filter(|&&v| v != 0).count(); if nh == 0 { return None; }
     // lo que se ve ahora sin las letras viejas y lo que se veía antes, con ellas (sin «Precisión máxima», sin corrección exacta: Vv = V)
