@@ -91,7 +91,7 @@ $importa = @(foreach ($e in "entrega\Recrear.exe", "entrega\Recrear-avx2.exe") {
 foreach ($d in @($importa | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vccorlib)' })) {
   if ($crt -and (Test-Path (Join-Path $crt.FullName $d))) { Copy-Item (Join-Path $crt.FullName $d) entrega\ -Force } else { Write-Host "Aviso: no encontré $d para llevarla junto al programa" -ForegroundColor Yellow }
 }
-$hayDatos = (Test-Path entrega\tessdata\spa.traineddata) -and (Test-Path entrega\modelos\latin_rec.onnx) -and ((Get-ChildItem entrega\fuentes -Directory -ErrorAction SilentlyContinue).Count -ge 200)
+$hayDatos = (Test-Path entrega\tessdata\spa.traineddata) -and (Test-Path entrega\modelos\latin_rec.onnx) -and (Test-Path entrega\modelos\det.onnx) -and (Test-Path entrega\modelos\migan.onnx) -and ((Get-ChildItem entrega\fuentes -Directory -ErrorAction SilentlyContinue).Count -ge 200)
 if (-not $hayDatos) { python prueba\preparar_texto.py entrega; Obligatorio ($LASTEXITCODE -eq 0) "bajar las fuentes, los idiomas o el modelo" }
 else { Write-Host "Fuentes, idiomas y modelos ya están en entrega\ (bórralos para bajarlos de nuevo)." }
 foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {

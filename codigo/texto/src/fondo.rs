@@ -568,15 +568,59 @@ fn plano(c: &Prep) -> Plano {
     let (mut fuera, mut copia) = (vec![0u8; n], vec![0u8; n]); for (id, q) in comp.iter().enumerate() { for &j in q { if tipo[id] == 2 { copia[j] = 1; } else { fuera[j] = 1; } } }
     Plano { fuera, copia, resto, grano }
 }
+/// Una ventana de la imagen tal como se ve ahora (sin las letras viejas), más grande que la de la línea: el contexto que
+/// mira el relleno con la red.
+pub struct Ventana { pub x0: i64, pub y0: i64, pub w: usize, pub h: usize, pub rgba: Vec<u8> }
+
+/// La ventana de contexto de una línea para el relleno con la red (relleno_nn::ventana alrededor de su hueco).
+fn contexto(sc: &EscenaDoc, c: &Prep, gone: &HashSet<usize>, uid: &str) -> Option<Ventana> {
+    let (mut hx0, mut hy0, mut hx1, mut hy1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+    for y in 0..c.h { for x in 0..c.w { if c.hueco[y * c.w + x] != 0 { let (xx, yy) = (c.x0 + x as i64, c.y0 + y as i64); hx0 = hx0.min(xx); hy0 = hy0.min(yy); hx1 = hx1.max(xx + 1); hy1 = hy1.max(yy + 1); } } }
+    if hx1 <= hx0 { return None; }
+    let (iw, ih) = (sc.w.ceil() as usize, sc.h.ceil() as usize);
+    let [x0, y0, x1, y1] = crate::relleno_nn::ventana([hx0, hy0, hx1, hy1], iw, ih);
+    let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
+    if w < 2 || h < 2 || w * h > 16_000_000 { return None; }
+    let de_caja = |k: usize| { let e = &sc.piezas[k]; e.doc_cover.as_deref() == Some(uid) || e.fondo.as_deref() == Some(uid) };
+    let fuera = |k: usize| gone.contains(&k) || de_caja(k);
+    Some(Ventana { x0, y0, w, h, rgba: pintar_zona(sc, x0, y0, w, h, &fuera, None) })
+}
+
 /// fondoLineaRelleno: lo liso continuado desde el borde con su grano; lo demás, copiando parches
-pub fn linea_relleno(c: &Prep) -> Vec<f32> {
+pub fn linea_relleno(c: &Prep) -> Vec<f32> { linea_relleno_ctx(c, None) }
+
+/// Como linea_relleno; con la ventana de contexto y el modelo de relleno (relleno_nn), lo que tiene dibujo o textura lo
+/// rellena la red en vez de la copia de parches. Lo liso, igual en los dos casos.
+pub fn linea_relleno_ctx(c: &Prep, ctx: Option<&Ventana>) -> Vec<f32> {
     let pl = plano(c); let n = c.w * c.h;
     let mut t0 = vec![0f32; 3 * n]; for i in 0..n { for q in 0..3 { t0[3 * i + q] = c.k[4 * i + q] as f32; } }
     armonico(&mut t0, &c.hueco, c.w, c.h);
     let mut rnd = azar(&format!("{}:{}", c.uid, c.n));
     for (q, sig, junto) in &pl.grano { for &j in q { let z0 = gauss(&mut rnd); for k in 0..3 { let z = if *junto { z0 } else { gauss(&mut rnd) }; t0[3 * j + k] = (t0[3 * j + k] as f64 + sig[k] * z) as f32; } } }
-    if pl.resto == 0 || pl.resto > 400000 { return t0; }
+    if pl.resto == 0 { return t0; }
     let mut k2 = c.k.clone(); for i in 0..n { if pl.fuera[i] != 0 { for q in 0..3 { k2[4 * i + q] = jsm::round(t0[3 * i + q] as f64).clamp(0.0, 255.0) as u8; } } }
+    if let (Some(red), Some(v)) = (crate::relleno_nn::global(), ctx) {
+        // la ventana con lo ya sabido de la línea (lo liso, ya continuado); no se sabe lo que tiene dibujo ni lo de las
+        // otras líneas (que la red no alargue sus letras dentro del hueco)
+        let mut rgba = v.rgba.clone(); let mut hue = vec![0u8; v.w * v.h];
+        for y in 0..c.h { for x in 0..c.w {
+            let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);
+            if xx < 0 || yy < 0 || xx >= v.w as i64 || yy >= v.h as i64 { continue; }
+            let (i, j) = (y * c.w + x, yy as usize * v.w + xx as usize);
+            rgba[4 * j..4 * j + 3].copy_from_slice(&k2[4 * i..4 * i + 3]);
+            if pl.copia[i] != 0 || c.modelo[i] != 0 { hue[j] = 1; }
+        } }
+        if let Some(r) = red.rellenar(&rgba, v.w, v.h, &hue) {
+            for y in 0..c.h { for x in 0..c.w {
+                let i = y * c.w + x; if pl.copia[i] == 0 { continue; }
+                let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);
+                if xx < 0 || yy < 0 || xx >= v.w as i64 || yy >= v.h as i64 { continue; }
+                let j = yy as usize * v.w + xx as usize; for q in 0..3 { t0[3 * i + q] = r[3 * j + q]; }
+            } }
+            return t0;
+        }
+    }
+    if pl.resto > 400000 { return t0; }
     let t = rellena(&k2, &pl.copia, Some(&c.modelo), c.w, c.h, Some(&c.aparte), 8000.0).unwrap_or_else(|| liso_grano(c, &k2, &pl.copia));
     for i in 0..n { if pl.copia[i] != 0 { for q in 0..3 { t0[3 * i + q] = t[3 * i + q]; } } }
     t0
@@ -614,7 +658,14 @@ pub fn al_dia(sc: &mut EscenaDoc) -> Hecho {
         let capa = gone.first().and_then(|&k| sc.piezas[k].doc_layer).unwrap_or(CAPA_REC);
         let geos = sc.cajas[ci].doc_geo.clone();
         let mut pares = vec![];
-        for (n, geo) in geos.iter().enumerate() { if let Some(c) = linea_prep(sc, geo, &g, &uid, n) { let t = linea_relleno(&c); hecho.lineas += 1; hecho.hueco += c.nh; pares.push(linea_fin(&c, &t)); quitar_exacta(sc, &c); } }
+        for (n, geo) in geos.iter().enumerate() { let prep = linea_prep(sc, geo, &g, &uid, n);
+            if let Ok(dir) = std::env::var("RECREAR_DEPURA_FONDO") {
+                eprintln!("fondo {uid} línea {n}: geo {:?} size {:.1} → {}", geo.p.map(|v| (v * 10.0).round() / 10.0), geo.size, match &prep { Some(c) => format!("ventana {}×{} en ({}, {}), hueco {} px", c.w, c.h, c.x0, c.y0, c.nh), None => "sin hueco".into() });
+                if let Some(c) = &prep { let mut b = format!("P5 {} {} 255\n", c.w, c.h).into_bytes(); b.extend(c.hueco.iter().map(|&v| if v != 0 { 255u8 } else { 0 })); let _ = std::fs::write(format!("{dir}/hueco_{uid}_{n}.pgm"), b); }
+            }
+            if let Some(c) = prep {
+            let ctx = crate::relleno_nn::global().and_then(|_| contexto(sc, &c, &g, &uid));
+            let t = linea_relleno_ctx(&c, ctx.as_ref()); hecho.lineas += 1; hecho.hueco += c.nh; pares.push(linea_fin(&c, &t)); quitar_exacta(sc, &c); } }
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().unwrap_or(0);
         let mut mid = sc.piezas.iter().map(|x| num(&x.id)).chain(sc.cajas.iter().map(|x| num(&x.id))).max().unwrap_or(0);
         let mut mz = sc.piezas.iter().map(|x| x.z).chain(sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);

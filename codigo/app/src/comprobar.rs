@@ -110,6 +110,14 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         Some(_) => poner("Segundo lector", Estado::Bien, "PP-OCRv5 cargado: cada línea dudosa se decide por el dibujo".into()),
         None => poner("Segundo lector", Estado::Aviso, format!("no está (falta «{}»): se lee solo con Tesseract", recrear_texto::lector_nn::carpeta().display())),
     }
+    match recrear_texto::detector_nn::global() {
+        Some(_) => poner("Detector de texto", Estado::Bien, "PP-OCRv5 det cargado: también encuentra texto con contorno o sombra sobre fotos".into()),
+        None => poner("Detector de texto", Estado::Aviso, format!("no está (falta det.onnx en «{}»): solo el texto que ve Tesseract", recrear_texto::lector_nn::carpeta().display())),
+    }
+    match recrear_texto::relleno_nn::global() {
+        Some(_) => poner("Relleno de fondo", Estado::Bien, "MI-GAN cargado: lo de detrás del texto con dibujo o textura lo reconstruye la red".into()),
+        None => poner("Relleno de fondo", Estado::Aviso, format!("no está (falta migan.onnx en «{}»): se copian parches", recrear_texto::lector_nn::carpeta().display())),
+    }
     paso();
     if let Some(rs) = rs {
         let r = recrear_nucleo::entrada::atrapar(|| -> Result<String, String> {

@@ -99,12 +99,23 @@ fn main() {
     std::fs::create_dir_all(out).unwrap();
     for x in &m[d0.min(m.len())..d1.min(m.len())] {
         let id = x["image_id"].as_str().map(|s| s.to_string()).unwrap_or_else(|| x["image_id"].to_string());
-        let hecho = out.join(format!("{id}.json")); if hecho.exists() { continue; }
+        let hecho = out.join(format!("{id}.json"));
         let t0 = std::time::Instant::now();
         let archivo = x["archivo"].as_str().unwrap();
         let cajas: Vec<[f64; 4]> = x["cajas"].as_array().map(|v| v.iter().filter_map(|c| { let c = c.as_array()?; Some([c.first()?.as_f64()?, c.get(1)?.as_f64()?, c.get(2)?.as_f64()?, c.get(3)?.as_f64()?]) }).collect()).unwrap_or_default();
         let cambio = x["a"].as_str().map(|v| (v.to_string(), x["b"].as_str().unwrap_or("").to_string()));
-        let r = recrear_nucleo::entrada::atrapar(|| -> Result<Value, String> {
+        // con RECREAR_VARIANTES, la misma recreación se edita varias veces, cada una con sus variables apagadas: p. ej.
+        // «sin=RECREAR_SIN_DETECTOR_NN+RECREAR_SIN_RELLENO_NN;parches=RECREAR_SIN_RELLENO_NN;=» deja cada variante en
+        // SALIDA/sin, SALIDA/parches y SALIDA (la recreación de una foto es lo que más tarda y no depende de ellas)
+        let variantes: Vec<(String, Vec<String>)> = std::env::var("RECREAR_VARIANTES").ok().map(|v| v.split(';').filter(|t| !t.trim().is_empty()).map(|t| {
+            let (n, vs) = t.split_once('=').unwrap_or((t, "")); (n.trim().to_string(), vs.split('+').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()) }).collect())
+            .unwrap_or_else(|| vec![(String::new(), vec![])]);
+        let comparar = variantes.len() > 1;
+        let todas: Vec<String> = { let mut t: Vec<String> = variantes.iter().flat_map(|v| v.1.clone()).collect(); t.sort(); t.dedup(); t };
+        // lo ya hecho no se repite (se puede parar y seguir): solo las variantes que faltan
+        let variantes: Vec<(String, Vec<String>)> = variantes.into_iter().filter(|(sub, _)| !(if sub.is_empty() { out.to_path_buf() } else { out.join(sub) }).join(format!("{id}.json")).exists()).collect();
+        if variantes.is_empty() { continue; }
+        let r = recrear_nucleo::entrada::atrapar(|| -> Result<Vec<(std::path::PathBuf, Value)>, String> {
             let im = recrear_nucleo::entrada::abrir_archivo(&dir.join(archivo))?;
             let rec = recrear_nucleo::entrada::recrear(archivo, &im, &recrear_nucleo::nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false })?;
             // la corrección exacta, como el botón «Recrear» de la app: sin cambios, la recreación es la imagen tal cual
@@ -112,8 +123,15 @@ fn main() {
             let base = recrear_nucleo::precision::pintar(&pe, false);
             pe.exacta = recrear_nucleo::precision::exacta_robusta(&base, &im.rgba, pe.w, pe.h);
             let t_rec = t0.elapsed().as_millis();
+            let mut salidas = Vec::new();
+            for (sub, apagar) in &variantes {
+            let od = if sub.is_empty() { out.to_path_buf() } else { out.join(sub) };
+            std::fs::create_dir_all(&od).map_err(|e| e.to_string())?;
+            // SAFETY: entre dos ediciones no hay ningún otro hilo trabajando
+            if comparar { for v in &todas { unsafe { if apagar.contains(v) { std::env::set_var(v, "1") } else { std::env::remove_var(v) } } } }
+            let t1 = std::time::Instant::now();
             let mut ses = Sesion::abrir(&rec, Some(&pe), &im.rgba, im.w, im.h, &rs)?;
-            let t_leer = t0.elapsed().as_millis();
+            let t_leer = t1.elapsed().as_millis();
             let lineas = ses.lineas(&rs);
             // lo que se cambia: (línea, texto nuevo)
             let (plan, coste): (Vec<(usize, String)>, Option<usize>) = match &cambio {
@@ -131,22 +149,28 @@ fn main() {
                 tocadas.push(json!({"antes": l.texto, "despues": nt, "caja": l.caja, "fuente": l.fuente, "como": match &como { Ok(c) => c.to_string(), Err(e) => e.clone() }, "ok": como.is_ok()}));
             }
             let (w, h, px) = ses.pintar(&rs);
-            guardar_png(&out.join(format!("{id}_app.png")), w, h, &px);
+            guardar_png(&od.join(format!("{id}_app.png")), w, h, &px);
             let zona: Vec<[f64; 4]> = plan.iter().map(|(k, _)| lineas[*k].caja).collect();
             let mut v = json!({"id": id, "parte": x["parte"], "modo": if cambio.is_some() { "cambiar" } else { "borrar" }, "lineas": lineas.len(),
                 "hallada": !plan.is_empty(), "coste": coste, "tocadas": tocadas, "fallos": fallos, "zona": union(&zona),
                 "leidas": lineas.iter().map(|l| json!({"texto": l.texto, "caja": l.caja, "fuente": l.fuente})).collect::<Vec<_>>(),
-                "ms_recrear": t_rec, "ms_leer": t_leer - t_rec, "ms": t0.elapsed().as_millis()});
+                "ms_recrear": t_rec, "ms_leer": t_leer, "ms": t_rec + t1.elapsed().as_millis()});
             if cambio.is_none() {
                 // qué parte de las cajas del texto superpuesto cubren las líneas borradas
                 let total: f64 = cajas.iter().map(|c| area(*c)).sum();
                 let cubierta: f64 = cajas.iter().map(|c| zona.iter().map(|b| inter(*c, *b)).sum::<f64>().min(area(*c))).sum();
                 v["cubierta"] = json!(if total > 0.0 { cubierta / total } else { 0.0 });
             }
-            Ok(v)
+            salidas.push((od.join(format!("{id}.json")), v));
+            }
+            Ok(salidas)
         });
-        let v = match r { Ok(Ok(v)) => v, Ok(Err(e)) => json!({"id": id, "error": e}), Err(e) => json!({"id": id, "error": format!("pánico: {}", recrear_nucleo::entrada::texto_panico(&*e))}) };
-        std::fs::write(&hecho, v.to_string()).unwrap();
+        let error = |e: String| { let v = json!({"id": id, "error": e}); for (sub, _) in &variantes { if sub.is_empty() { continue; } let _ = std::fs::create_dir_all(out.join(sub)); let _ = std::fs::write(out.join(sub).join(format!("{id}.json")), v.to_string()); } std::fs::write(&hecho, v.to_string()).unwrap(); };
+        match r {
+            Ok(Ok(salidas)) => for (p, v) in salidas { std::fs::write(p, v.to_string()).unwrap(); },
+            Ok(Err(e)) => error(e),
+            Err(e) => error(format!("pánico: {}", recrear_nucleo::entrada::texto_panico(&*e))),
+        }
         eprintln!("{id}: {} ms", t0.elapsed().as_millis());
     }
 }

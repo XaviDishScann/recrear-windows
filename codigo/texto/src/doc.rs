@@ -384,7 +384,10 @@ fn lineas_detector(src: &Img, out: &[Prop]) -> Vec<Prop> {
         let b = caja_recta(cx, cy, w, h, ang); let area = ((b[2] - b[0]) * (b[3] - b[1])).max(1.0);
         if ya.iter().map(|y| inter_cajas(b, *y)).sum::<f64>() / area >= 0.3 { continue; }
         let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { continue };
-        if conf < 0.8 || texto.chars().filter(|ch| ch.is_alphanumeric()).count() < 2 { continue; }
+        // una sola letra o cifra (la «a» de una frase partida en dos cajas) solo si el lector está casi seguro: los
+        // trozos de logotipos que parecen una letra se leen con poca confianza
+        let nl = texto.chars().filter(|ch| ch.is_alphanumeric()).count();
+        if conf < 0.8 || nl == 0 || (nl == 1 && conf < 0.97) { continue; }
         let (x, y, ww, hh) = apretar(src, c.caja).unwrap_or((cx, cy, (w - 0.4 * h).max(2.0), h / 1.4));
         let mut q = Prop { text: texto, conf: conf as f64 * 100.0, cx: x, cy: y, w: ww, h: hh, ang, ang_local: ang, found: Some("detector"), sparse: true, ..Default::default() };
         q.ang = angle(src, &q); q.ang_local = q.ang;

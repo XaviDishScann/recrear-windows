@@ -55,7 +55,7 @@ $dest = Join-Path $env:LOCALAPPDATA "Programs\RecrearPrueba"
 $p = Start-Process -FilePath (Join-Path $Entrega "Recrear-instalador.exe") -ArgumentList "/S /D=$dest" -Wait -PassThru
 $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Recrear.lnk"
 $reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Recrear"
-$texto = (Test-Path "$dest\tessdata\eng.traineddata") -and (Test-Path "$dest\tessdata\spa.traineddata") -and ((Get-ChildItem "$dest\fuentes" -Directory -ErrorAction SilentlyContinue).Count -ge 200) -and (Test-Path "$dest\modelos\latin_rec.onnx") -and (Test-Path "$dest\vcruntime140.dll")
+$texto = (Test-Path "$dest\tessdata\eng.traineddata") -and (Test-Path "$dest\tessdata\spa.traineddata") -and ((Get-ChildItem "$dest\fuentes" -Directory -ErrorAction SilentlyContinue).Count -ge 200) -and (Test-Path "$dest\modelos\latin_rec.onnx") -and (Test-Path "$dest\modelos\det.onnx") -and (Test-Path "$dest\modelos\migan.onnx") -and (Test-Path "$dest\vcruntime140.dll")
 Write-Host ("{0} instalador: fuentes, idiomas, segundo lector y Visual C++ junto al programa {1}" -f ($(if ($texto) {"OK   "} else {"FALLO"})), $texto)
 $inst = ($p.ExitCode -eq 0) -and (Test-Path "$dest\Recrear.exe") -and (Test-Path $lnk) -and (Test-Path $reg) -and $texto
 Write-Host ("{0} instalador: salida {1}, programa {2}, acceso en Inicio {3}, en Aplicaciones instaladas {4}" -f ($(if ($inst) {"OK   "} else {"FALLO"})), $p.ExitCode, (Test-Path "$dest\Recrear.exe"), (Test-Path $lnk), (Test-Path $reg))
