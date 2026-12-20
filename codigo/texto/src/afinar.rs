@@ -26,10 +26,12 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     if text.trim().is_empty() || size < 6.0 { return None; }
     let (fgc, bgc) = (rgb(fg), rgb(bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 40.0 { return None; }
-    let w0 = cara.ancho(text, size, sp);
-    // el recorte: la línea con su ascendente, su descendente y medio cuerpo de margen, girada
-    let (c, s) = (ang.cos(), ang.sin());
-    let pts: Vec<(f64, f64)> = [(-0.4 * size, -1.15 * size), (w0 + 0.4 * size, -1.15 * size), (-0.4 * size, 0.45 * size), (w0 + 0.4 * size, 0.45 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
+    // el ancho con el espacio entre palabras (sin él, una línea justificada quedaba cortada)
+    let w0 = cara.ancho(text, size, sp) + ws * text.trim().chars().filter(|c| *c == ' ').count() as f64;
+    // el recorte: la línea con su ascendente, su descendente y medio cuerpo de margen (a la derecha algo más en una línea
+    // larga: el ancho de partida puede quedarse corto), girada
+    let (c, s) = (ang.cos(), ang.sin()); let md = (0.4 * size).max(0.03 * w0);
+    let pts: Vec<(f64, f64)> = [(-0.4 * size, -1.15 * size), (w0 + md, -1.15 * size), (-0.4 * size, 0.45 * size), (w0 + md, 0.45 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
     let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
     let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
     if x1 <= x0 + 4 || y1 <= y0 + 4 { return None; }
@@ -47,18 +49,25 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     let sp_de = |size: f64, wl: f64, ws: f64| if n > 1 { (wl - cara.ancho(text, size, 0.0) - ws * ns as f64) / (n - 1) as f64 } else { 0.0 };
     let ws0 = if con_ws { ws } else { 0.0 };
     let wl0 = cara.ancho(text, size, 0.0) + sp * n.saturating_sub(1) as f64 + ws0 * ns as f64;
+    // nativo: en una línea justificada (ya con espacio de más entre palabras) lo que se ajusta con el cuerpo es ese espacio:
+    // el espaciado entre letras es libre (casi siempre 0) y el espacio entre palabras sale del ancho. Con el espaciado
+    // entre letras como lo que sale del ancho, mover el cuerpo apretaba o abría todas las letras y el afinado se quedaba
+    // en un cuerpo un 3 % corto (BOE: Arimo a 26,99 en vez de 27,78). RECREAR_SIN_JUSTO_AFINAR lo quita.
+    let justo = con_ws && ws0 > 0.05 * size && std::env::var_os("RECREAR_SIN_JUSTO_AFINAR").is_none();
+    let ws_de = |size: f64, wl: f64, sp: f64| if ns > 0 { (wl - cara.ancho(text, size, 0.0) - sp * n.saturating_sub(1) as f64) / ns as f64 } else { 0.0 };
+    let reparto = |p: &[f64; 6]| -> (f64, f64) { if justo { (p[5], ws_de(p[2], p[3], p[5])) } else { (sp_de(p[2], p[3], p[5]), p[5]) } };
     let mut cache: Option<(f64, f64, f64, skia_safe::Path)> = None;
     let mut coste = |p: &[f64; 6], tin: &mut Tinta| -> f64 {
-        let (px, py, ps, pw, pa, pws) = (p[0], p[1], p[2], p[3], p[4], p[5]); let psp = sp_de(ps, pw, pws);
+        let (px, py, ps, pa) = (p[0], p[1], p[2], p[4]); let (psp, pws) = reparto(p);
         let path = match &cache { Some((a, b, cw, pp)) if *a == ps && *b == psp && *cw == pws => pp.clone(), _ => { let pp = cara.trazo_ws(text, ps, psp, pws, 0.0, 0.0); cache = Some((ps, psp, pws, pp.clone())); pp } };
         let mut m = Matrix::new_identity(); m.pre_translate(((px - x0 as f64) as f32, (py - y0 as f64) as f32)); if pa != 0.0 { m.pre_rotate((pa * 180.0 / std::f64::consts::PI) as f32, None); }
         let a = tin.pintar(&path.with_transform(&m));
         let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - a[i] as f64 / 255.0; e += d * d; } e
     };
-    let mut p = [x, y, size, wl0, ang, ws0];
+    let mut p = [x, y, size, wl0, ang, if justo { sp } else { ws0 }];
     let e0 = coste(&p, &mut tin); let mut e = e0;
-    let mut paso = [0.5, 0.5, 0.01 * size, 0.5, 0.002, if con_ws { 0.05 * size } else { 0.0 }];
-    let minimo = [0.005, 0.005, 0.0002 * size, 0.005, 0.00005, 0.005];
+    let mut paso = [0.5, 0.5, 0.01 * size, 0.5, 0.002, if justo { 0.05 } else if con_ws { 0.05 * size } else { 0.0 }];
+    let minimo = [0.005, 0.005, 0.0002 * size, 0.005, 0.00005, if justo { 0.001 } else { 0.005 }];
     let nk = if con_ws { 6 } else { 5 };
     let mut vueltas = 0;
     while vueltas < max_vueltas {
@@ -74,8 +83,8 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
         }
         if !mejor { let mut todos = true; for k in 0..nk { paso[k] *= 0.5; if paso[k] > minimo[k] { todos = false; } } if todos { break; } }
     }
-    let wsf = p[5];
-    let p = [p[0], p[1], p[2], sp_de(p[2], p[3], wsf), p[4]];
+    let (spf, wsf) = reparto(&p);
+    let p = [p[0], p[1], p[2], spf, p[4]];
     // no se mueve más de lo razonable: una línea bien leída no está a más de un cuarto de cuerpo de su sitio
     if (p[0] - x).abs() > lim_mov * size || (p[1] - y).abs() > lim_mov * size || (p[2] / size - 1.0).abs() > lim_cuerpo || (p[4] - ang).abs() > 0.03 { return None; }
     let ganancia = if e0 > 0.0 { 1.0 - e / e0 } else { 0.0 };
@@ -194,10 +203,15 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     if text.trim().is_empty() || size < 6.0 || n == 0 { return vec![]; }
     let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 40.0 { return vec![]; }
-    let Some(c0) = f.fam.cara_cerca(f.wt, f.it) else { return vec![] };
-    let w0 = c0.ancho(text, size, f.sp);
+    let Some(c0) = f.cara() else { return vec![] };
+    // el ancho de la línea con su espacio entre palabras (texto justificado: sin él, el recorte cortaba el final)
+    let w0 = c0.ancho(text, size, f.sp) + f.ws * ns as f64;
     let (c, s) = (f.ang.cos(), f.ang.sin()); let (x, y) = (f.x, f.y);
-    let pts: Vec<(f64, f64)> = [(-0.6 * size, -1.3 * size), (w0 + 0.6 * size, -1.3 * size), (-0.6 * size, 0.6 * size), (w0 + 0.6 * size, 0.6 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
+    // y lo que abarca la caja leída, si se sabe: la medida de partida puede quedarse corta (RECREAR_SIN_CAJA_RECORTE)
+    let (mut ua, mut ub) = (-0.6 * size, w0 + 0.6 * size);
+    if let Some(q) = caja.filter(|q| q[2] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA_RECORTE").is_none()) {
+        let uc = (q[0] - x) * c + (q[1] - y) * s; ua = ua.min(uc - q[2] / 2.0 - 0.3 * size); ub = ub.max(uc + q[2] / 2.0 + 0.3 * size); }
+    let pts: Vec<(f64, f64)> = [(ua, -1.3 * size), (ub, -1.3 * size), (ua, 0.6 * size), (ub, 0.6 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
     let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
     let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
     if x1 <= x0 + 4 || y1 <= y0 + 4 { return vec![]; }
@@ -211,7 +225,10 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
     // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
     // la caja leída de la línea (centro, ancho, alto, giro), si se sabe: lo que queda lejos de ella no es de esta línea
-    if let Some(q) = caja.filter(|q| !limpia && q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
+    // (prueba) RECREAR_CAJA_LIMPIA: también con fondo limpio (en un documento, la línea de encima, la de debajo o una raya
+    // entran en el recorte)
+    let caja_limpia = std::env::var_os("RECREAR_CAJA_LIMPIA").is_some();
+    if let Some(q) = caja.filter(|q| (!limpia || caja_limpia) && q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
         let (uc, vc) = (c * (q[0] - x0 as f64) + s * (q[1] - y0 as f64), -s * (q[0] - x0 as f64) + c * (q[1] - y0 as f64));
         let (mu, mv) = (q[2] / 2.0 + 0.3 * q[3], q[3] / 2.0 + 0.15 * q[3] + 2.0);
         for yy in 0..h { for xx in 0..w { let (uu, vv2) = (c * xx as f64 + s * yy as f64, -s * xx as f64 + c * yy as f64); if (uu - uc).abs() > mu || (vv2 - vc).abs() > mv { ink[yy * w + xx] = 0.0; } } }
@@ -289,7 +306,7 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
     use rayon::prelude::*;
     let mut res: Vec<Cand> = caras.par_iter().map_init(|| Tinta::nueva(wq, hq), |tin, (fm, wt, it)| -> Option<Cand> {
-        let cara = fm.cara_estilo(*wt, *it)?;
+        let cara = fm.cara_estilo(*wt, *it)?.escalada(f.esc);
         if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
         let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
         if b.height() <= 0.0 || b.width() <= 0.0 { return None; }
@@ -322,6 +339,13 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     res.truncate(k); res
 }
 
+/// Tiempos de elegir_en por paso, sumados (RECREAR_DEPURA_TIEMPOS): las candidatas de la lectura afinadas, la criba, los
+/// afinados cortos y los largos; en microsegundos, y cuántas pruebas de cada uno.
+pub static T_ELEGIR: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+fn sumar_t(k: usize, t0: std::time::Instant, n: usize) {
+    if crate::doc::DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { T_ELEGIR[k].fetch_add(t0.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed); T_ELEGIR[4 + k].fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed); }
+}
+
 /// La fuente de la línea, decidida con su dibujo afinado: la elegida y, con ella, sus grosores vecinos y las otras familias
 /// que casi empataron; cada una se afina (mismo ancho de línea) y se queda la que menos difiere de la tinta. Otra fuente
 /// solo gana si baja la diferencia un 3 % o más (un empate no cambia lo elegido).
@@ -329,11 +353,11 @@ pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
 /// elegir, sabiendo la caja leída de la línea (centro, ancho, alto, giro).
 pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], caja: Option<[f64; 5]>) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> {
     use std::sync::Arc;
-    let cara0 = f.fam.cara_cerca(f.wt, f.it)?; let n = f.text.chars().count();
+    let cara0 = f.cara()?; let n = f.text.chars().count();
     let ns = f.text.trim().chars().filter(|c| *c == ' ').count();
     let ancho = cara0.ancho(&f.text, f.size, 0.0) + f.sp * n.saturating_sub(1) as f64 + f.ws * ns as f64;
     let prueba = |fm: &Arc<crate::fuentes::Familia>, w: u16, it: bool| -> Option<Afinado> {
-        let c = fm.cara_estilo(w, it)?;
+        let c = fm.cara_estilo(w, it)?.escalada(f.esc);
         let sp = if n > 1 { (ancho - c.ancho(&f.text, f.size, 0.0) - f.ws * ns as f64) / (n - 1) as f64 } else { 0.0 };
         linea(src, &c, &f.text, f.size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg)
     };
@@ -353,21 +377,37 @@ pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::
         if let Some(fm) = todas.iter().find(|q| &q.f.nombre == nm) { for w in pesos(&fm.f) { if (w as i32 - *wt as i32).abs() <= 100 { cands.push((fm.f.clone(), w, it_de(&fm.f))); } } }
     }
     let mut res: Vec<(Arc<crate::fuentes::Familia>, u16, bool, Afinado)> = vec![];
+    let t0 = std::time::Instant::now(); let nc = cands.len();
     for (fm, w, i) in cands { if let Some(a) = prueba(&fm, w, i) { res.push((fm, w, i, a)); } }
+    sumar_t(0, t0, nc);
     // y las que mejor dibujan la tinta entre todas las del catálogo (la criba), afinadas desde su propia colocación
     if std::env::var_os("RECREAR_SIN_CRIBA").is_none() {
         // dos pasos: las 30 mejores de la criba con un afinado corto (80 pruebas) y las 6 mejores de ellas, afinadas del todo
         use rayon::prelude::*;
-        let cr: Vec<Cand> = cribar(src, f, todas, 30, caja).into_iter().filter(|c| !res.iter().any(|r| Arc::ptr_eq(&r.0, &c.0) && r.1 == c.1 && r.2 == c.2)).collect();
-        let mut corto: Vec<(Cand, Afinado)> = cr.into_par_iter().filter_map(|c| { let cara = c.0.cara_estilo(c.1, c.2)?; let a = linea_lim(src, &cara, &f.text, c.3, c.4, c.8, c.5, c.6, f.ang, &f.fill, &f.bg, 0.5, 0.2, 80)?; Some((c, a)) }).collect();
+        let t0 = std::time::Instant::now();
+        // nativo: las caras que ya se probaron desde la colocación leída también entran desde la de la criba (la tinta): si la
+        // lectura dejó la línea desplazada o con otro cuerpo (un texto justificado medido corto), su afinado se queda en un
+        // mínimo local y la fuente buena pierde frente a otras colocadas desde la tinta. De cada cara queda la mejor de las
+        // dos. RECREAR_CRIBA_FILTRA vuelve a lo de antes (solo las caras nuevas).
+        let filtra = std::env::var_os("RECREAR_CRIBA_FILTRA").is_some();
+        let cr: Vec<Cand> = cribar(src, f, todas, 30, caja).into_iter().filter(|c| !filtra || !res.iter().any(|r| Arc::ptr_eq(&r.0, &c.0) && r.1 == c.1 && r.2 == c.2)).collect();
+        sumar_t(1, t0, 1); let t0 = std::time::Instant::now(); let ncr = cr.len();
+        let mut corto: Vec<(Cand, Afinado)> = cr.into_par_iter().filter_map(|c| { let cara = c.0.cara_estilo(c.1, c.2)?.escalada(f.esc); let a = linea_lim(src, &cara, &f.text, c.3, c.4, c.8, c.5, c.6, f.ang, &f.fill, &f.bg, 0.5, 0.2, 80)?; Some((c, a)) }).collect();
+        sumar_t(2, t0, ncr); let t0 = std::time::Instant::now(); let mut nl = 0;
         corto.sort_by(|a, b| a.1.err.partial_cmp(&b.1.err).unwrap());
         for (c, a0) in corto.into_iter().take(6) {
             if std::env::var_os("RECREAR_DEPURA_ELEGIR").is_some() { eprintln!("  criba {} {} {} nota {:.4} corto {:.2}", c.0.nombre, c.1, c.2, c.7, a0.err); }
-            let Some(cara) = c.0.cara_estilo(c.1, c.2) else { continue };
+            let Some(cara) = c.0.cara_estilo(c.1, c.2).map(|k| k.escalada(f.esc)) else { continue };
+            nl += 1;
             if let Some(a) = linea_lim(src, &cara, &f.text, a0.size, a0.sp, a0.ws, a0.x, a0.y, a0.ang, &f.fill, &f.bg, 0.5, 0.2, 500) { res.push((c.0, c.1, c.2, a)); }
         }
+        sumar_t(3, t0, nl);
     }
     if std::env::var_os("RECREAR_DEPURA_ELEGIR").is_some() { for r in &res { eprintln!("  elegir {} {} {} err {:.2} size {:.2}", r.0.nombre, r.1, r.2, r.3.err, r.3.size); } }
+    // cada cara una vez: la de menos diferencia (desde la lectura o desde la criba)
+    let mut uno: Vec<(Arc<crate::fuentes::Familia>, u16, bool, Afinado)> = Vec::with_capacity(res.len());
+    for r in res.drain(..) { if let Some(u) = uno.iter_mut().find(|u| Arc::ptr_eq(&u.0, &r.0) && u.1 == r.1 && u.2 == r.2) { if r.3.err < u.3.err { *u = r; } } else { uno.push(r); } }
+    let mut res = uno;
     if res.is_empty() { return None; }
     let i0 = res.iter().position(|r| Arc::ptr_eq(&r.0, &f.fam) && r.1 == w0);
     let ib = (0..res.len()).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()).unwrap();
@@ -376,6 +416,38 @@ pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::
     // sistema, que es la que el documento nombra y la que el usuario tiene
     if res[pick].0.src != 's' { if let Some(k) = (0..res.len()).filter(|&k| res[k].0.src == 's' && res[k].2 == res[pick].2 && res[k].3.err <= 1.003 * res[pick].3.err).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()) { pick = k; } }
     Some(res.swap_remove(pick))
+}
+
+/// La línea dibujada con una familia del documento estrechada o ensanchada (escala horizontal, como el Tz de un PDF):
+/// la escala de partida sale de su ancho medido frente al de esa familia sin escalar; se afina la línea con ella y se
+/// busca la escala que menos difiere (sección áurea, del 0,4 al 1,7). Devuelve la cara (familia, grosor, cursiva), la
+/// escala y la línea afinada, o None si la escala sale casi 1 (eso ya lo prueba la criba).
+pub fn probar_escala(src: &Img, f: &crate::ocr::Fuente, fams: &[crate::tipografia::Fam]) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, f64, Afinado)> {
+    use std::sync::Arc;
+    let cara0 = f.cara()?; let n = f.text.chars().count(); let ns = f.text.trim().chars().filter(|c| *c == ' ').count();
+    let ancho = cara0.ancho(&f.text, f.size, 0.0) + f.sp * n.saturating_sub(1) as f64 + f.ws * ns as f64;
+    let mut mejor: Option<(Arc<crate::fuentes::Familia>, u16, bool, f64, Afinado)> = None;
+    for fm in fams {
+        // el grosor más cercano al de la línea, y su vecino por el otro lado
+        let pesos = if f.it && !fm.f.pesos_it.is_empty() { &fm.f.pesos_it } else { &fm.f.pesos }; let it = f.it && !fm.f.pesos_it.is_empty();
+        let mut ws: Vec<u16> = pesos.clone(); ws.sort_by_key(|w| (*w as i32 - f.wt as i32).abs()); ws.truncate(2);
+        for wt in ws {
+            let Some(base) = fm.f.cara_estilo(wt, it) else { continue };
+            let w1 = base.ancho(&f.text, f.size, 0.0) + f.ws * ns as f64; if w1 <= 0.0 { continue; }
+            let k0 = ancho / w1; if !(0.4..=1.7).contains(&k0) || (k0 - 1.0).abs() < 0.04 { continue; }
+            let prueba = |k: f64| -> Option<Afinado> { let c = base.escalada(k); let sp = if n > 1 { (ancho - c.ancho(&f.text, f.size, 0.0) - f.ws * ns as f64) / (n - 1) as f64 } else { 0.0 };
+                linea_lim(src, &c, &f.text, f.size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg, 0.5, 0.2, 300) };
+            // sección áurea sobre la escala, entre un 12 % menos y un 12 % más que la de partida
+            let (mut a, mut b) = ((k0 * 0.88).max(0.4), (k0 * 1.12).min(1.7)); let g = 0.618_033_988_75;
+            let ev = |k: f64| prueba(k).map(|r| r.err).unwrap_or(f64::MAX);
+            let (mut c1, mut c2) = (b - g * (b - a), a + g * (b - a)); let (mut e1, mut e2) = (ev(c1), ev(c2));
+            for _ in 0..8 { if e1 < e2 { b = c2; c2 = c1; e2 = e1; c1 = b - g * (b - a); e1 = ev(c1); } else { a = c1; c1 = c2; e1 = e2; c2 = a + g * (b - a); e2 = ev(c2); } }
+            let k = if e1 < e2 { c1 } else { c2 }; let k = (k * 1000.0).round() / 1000.0;
+            if (k - 1.0).abs() < 0.03 { continue; }
+            if let Some(r) = prueba(k) { if mejor.as_ref().map_or(true, |m| r.err < m.4.err) { mejor = Some((fm.f.clone(), wt, it, k, r)); } }
+        }
+    }
+    mejor
 }
 
 /// El color del texto medido dentro de sus letras (nativo): con la línea ya afinada se dibuja su opacidad exacta y se
@@ -424,7 +496,7 @@ pub fn mejor_texto(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) ->
 pub fn errores(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Option<(f64, f64)> {
     let (fgc, bgc) = (rgb(&a.fill), rgb(&a.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 30.0 { return None; }
-    let ca = a.fam.cara_cerca(a.wt, a.it)?; let cb = b.fam.cara_cerca(b.wt, b.it)?;
+    let ca = a.cara()?; let cb = b.cara()?;
     let pa = ca.trazo_ws(&a.text, a.size, a.sp, a.ws, 0.0, 0.0); let pb = cb.trazo_ws(&b.text, b.size, b.sp, b.ws, 0.0, 0.0);
     let mt = |f: &crate::ocr::Fuente| { let mut m = Matrix::new_identity(); m.pre_translate((f.x as f32, f.y as f32)); if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); } m };
     let (pa, pb) = (pa.with_transform(&mt(a)), pb.with_transform(&mt(b)));
@@ -440,6 +512,68 @@ pub fn errores(src: &Img, a: &crate::ocr::Fuente, b: &crate::ocr::Fuente) -> Opt
     let err = |tin: &mut Tinta, p: &skia_safe::Path| { let al = tin.pintar(&p.with_transform(&m0)); let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - al[i] as f64 / 255.0; e += d * d; } e };
     let (ea, eb) = (err(&mut tin, &pa), err(&mut tin, &pb));
     Some((ea, eb))
+}
+
+/// Lo que difieren de la tinta la línea `f` con su carácter `i` cambiado por `o` y la línea tal cual, (otra, la de f): la
+/// letra nueva va en su sitio (centrada en el hueco de la que sustituye) y las demás no se mueven, y la diferencia se mide
+/// solo alrededor de ese carácter. Así una letra más ancha no «arregla» el desfase que arrastra una línea larga (una «O»
+/// por «o», una «I» por «l», una «E» por «e»: todas más anchas) y decide la forma de la letra.
+pub fn errores_letra(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) -> Option<(f64, f64)> {
+    let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if vv.sqrt() < 30.0 || f.size < 4.0 { return None; }
+    let cara = f.cara()?;
+    let c = f.text.chars().nth(i)?;
+    if !cara.tiene(o as u32) { return None; }
+    let (resto, xa, xb) = cara.trazo_sin(&f.text, f.size, f.sp, f.ws, i)?;
+    let wo = cara.ancho(&o.to_string(), f.size, 0.0);
+    let xo = (xa + xb) / 2.0 - wo / 2.0;
+    let pc = cara.trazo(&c.to_string(), f.size, 0.0, xa, 0.0); let po = cara.trazo(&o.to_string(), f.size, 0.0, xo, 0.0);
+    let mut m = Matrix::new_identity(); m.pre_translate((f.x as f32, f.y as f32)); if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); }
+    // el recorte: el carácter y medio cuerpo a cada lado, del ascendente al descendente, girado
+    let (u0, u1) = (xa.min(xo) - 0.5 * f.size, xb.max(xo + wo) + 0.5 * f.size);
+    let (cs, sn) = (f.ang.cos(), f.ang.sin());
+    let pts: Vec<(f64, f64)> = [(u0, -1.15 * f.size), (u1, -1.15 * f.size), (u0, 0.45 * f.size), (u1, 0.45 * f.size)].iter().map(|&(u, q)| (f.x + cs * u - sn * q, f.y + sn * u + cs * q)).collect();
+    let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
+    let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil().max(0.0) as usize).min(src.h);
+    if x1 <= x0 + 2 || y1 <= y0 + 2 { return None; }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut ink = vec![0f32; w * h];
+    for yy in 0..h { for xx in 0..w { let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
+        ink[yy * w + xx] = ((((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0)) as f32; } }
+    let mut m0 = Matrix::new_identity(); m0.pre_translate((-(x0 as f32), -(y0 as f32))); m0.pre_concat(&m);
+    let resto = resto.with_transform(&m0);
+    let mut tin = Tinta::nueva(w, h);
+    let mut err = |p: &skia_safe::Path| { let al = tin.pintar_varios(&[resto.clone(), p.with_transform(&m0)]); let mut e = 0f64; for k in 0..ink.len() { let d = ink[k] as f64 - al[k] as f64 / 255.0; e += d * d; } e };
+    let ec = err(&pc); let eo = err(&po);
+    Some((eo, ec))
+}
+/// Una letra dibuja mejor la tinta en su sitio si baja de verdad lo que difiere alrededor de ella: más de 2 (dos píxeles
+/// enteros) y un 4 %.
+fn mejora_letra(ea: f64, eb: f64) -> bool { ea + 2.0 < eb && ea < 0.96 * eb }
+
+/// La l y la I (y la barra) son casi la misma letra en las fuentes sin remates (Arial, Helvetica, Arimo, Roboto): si el
+/// dibujo no decide, decide la palabra. Una palabra hecha solo de I, l, barra, V y X es un número romano («Ill» → «III»,
+/// «lI» → «II», «VIl» → «VII»); entre mayúsculas es I («UNlÓN»); detrás de una minúscula es l («decIaran», «ampIiación»);
+/// al empezar palabra, delante de vocal o de otra l es l («Ia» → «la»: ninguna palabra empieza por I y vocal en español)
+/// y delante de consonante es I («lnstituto» → «Instituto»: ninguna empieza por l y consonante salvo ll). None: la
+/// palabra no dice nada (una letra sola: «l)» y «I.» son las dos posibles).
+pub fn l_o_i(palabra: &[char], j: usize) -> Option<char> {
+    let es = |c: char| c == 'l' || c == 'I' || c == '|';
+    if j >= palabra.len() || !es(palabra[j]) { return None; }
+    // la palabra sin la puntuación de los bordes («(Ill.», «II,»)
+    let a = palabra.iter().position(|c| c.is_alphanumeric() || *c == '|')?; let b = palabra.iter().rposition(|c| c.is_alphanumeric() || *c == '|')? + 1;
+    if j < a || j >= b { return None; }
+    let w = &palabra[a..b]; let j = j - a;
+    if w.len() >= 2 && w.iter().all(|&c| es(c) || c == 'V' || c == 'X') { return Some('I'); }
+    let otras: Vec<char> = w.iter().enumerate().filter(|(k, c)| *k != j && c.is_alphabetic() && !es(**c)).map(|(_, c)| *c).collect();
+    if !otras.is_empty() && otras.iter().all(|c| c.is_uppercase()) && w.iter().all(|c| c.is_alphabetic() || es(*c)) { return Some('I'); }
+    if j > 0 && w[j - 1].is_lowercase() && w[j - 1] != 'l' { return Some('l'); }
+    if j == 0 && w.len() >= 2 {
+        let n = w[1];
+        if n.is_lowercase() && n != 'l' { return Some(if "aeiouáéíóúü".contains(n) { 'l' } else { 'I' }); }
+        if n == 'l' && w.len() >= 3 && w[2].is_lowercase() && w[2] != 'l' { return Some('l'); }
+    }
+    None
 }
 
 /// Letras que Tesseract confunde al empezar una frase («1 want», «l want» por «I want»): con la fuente ya decidida se
@@ -458,8 +592,13 @@ pub fn primera_letra(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
 /// una cifra y una letra («488.5cm» / «488.5 cm»). Devuelve el texto corregido si cambió algo.
 pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
     const GRUPOS: [&str; 19] = ["=-", "xX", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*oº", "jJ", "mM", "nN", "eE"];
+    // nativo: cada letra se prueba en su sitio (errores_letra) y no con la línea entera dibujada otra vez, que en líneas
+    // largas premia las letras más anchas; y la l y la I, si el dibujo no decide, las decide la palabra (l_o_i).
+    // RECREAR_CONFUSIONES_LINEA vuelve a lo de antes.
+    let local = std::env::var_os("RECREAR_CONFUSIONES_LINEA").is_none();
+    let dep = std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some();
     let mut cur = f.clone(); let mut cambio = false;
-    let chars: Vec<char> = cur.text.chars().collect(); if chars.len() > 80 { return None; }
+    let chars: Vec<char> = cur.text.chars().collect(); if chars.len() > if local { 240 } else { 80 } { return None; }
     // los espacios entre cifra y letra, primero (cambian el sitio de lo que sigue)
     let mut alts: Vec<String> = vec![];
     for i in 1..chars.len() {
@@ -467,12 +606,39 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         if a.is_ascii_digit() && b.is_alphabetic() || a.is_alphabetic() && b.is_ascii_digit() && false { let mut t: String = chars[..i].iter().collect(); t.push(' '); t.extend(&chars[i..]); alts.push(t); }
         if b == ' ' && i + 1 < chars.len() && a.is_ascii_digit() && chars[i + 1].is_alphabetic() { let mut t: String = chars[..i].iter().collect(); t.extend(&chars[i + 1..]); alts.push(t); }
     }
-    for t in alts { let mut g = cur.clone(); g.text = t.clone(); if let Some((ea, eb)) = errores(src, &g, &cur) { if mejora(ea, eb) { cur = g; cambio = true; } } }
+    // nativo: un espacio de más o de menos mueve todo lo que sigue: cada lectura se reajusta (la misma cara, el mismo ancho
+    // de línea) y se comparan ya afinadas; dibujadas tal cual, en una línea larga ganaba la que compensaba el desfase
+    let cara = cur.cara()?;
+    let reajuste = |t: &str, f0: &crate::ocr::Fuente| -> Option<f64> {
+        let (n0, n1) = (f0.text.chars().count(), t.chars().count()); let sps = |s: &str| s.trim().chars().filter(|c| *c == ' ').count();
+        let ancho = cara.ancho(&f0.text, f0.size, 0.0) + f0.sp * n0.saturating_sub(1) as f64 + f0.ws * sps(&f0.text) as f64;
+        let sp = if n1 > 1 { (ancho - cara.ancho(t, f0.size, 0.0) - f0.ws * sps(t) as f64) / (n1 - 1) as f64 } else { 0.0 };
+        linea(src, &cara, t, f0.size, sp, f0.ws, f0.x, f0.y, f0.ang, &f0.fill, &f0.bg).map(|a| a.err) };
+    for t in alts {
+        let mut g = cur.clone(); g.text = t.clone();
+        let e = if local { reajuste(&t, &cur).zip(reajuste(&cur.text, &cur)) } else { errores(src, &g, &cur) };
+        if dep { eprintln!("  confusiones espacio «{}» → «{t}» {:?}", cur.text, e); }
+        if let Some((ea, eb)) = e { if mejora(ea, eb) { cur = g; cambio = true; } }
+    }
     let chars: Vec<char> = cur.text.chars().collect();
-    let cara = cur.fam.cara_cerca(cur.wt, cur.it)?;
     for i in 0..chars.len() {
         let c = cur.text.chars().nth(i)?;
-        let Some(gr) = GRUPOS.iter().find(|g| g.contains(c)) else { continue };
+        if local && (c == 'l' || c == 'I' || c == '|') {
+            let cs: Vec<char> = cur.text.chars().collect();
+            let (mut a0, mut a1) = (i, i + 1); while a0 > 0 && !cs[a0 - 1].is_whitespace() { a0 -= 1; } while a1 < cs.len() && !cs[a1].is_whitespace() { a1 += 1; }
+            if let Some(o) = l_o_i(&cs[a0..a1], i - a0).filter(|&o| o != c && cara.tiene(o as u32)) {
+                // lo que dice la palabra, salvo que el dibujo diga claramente lo leído
+                let e = errores_letra(src, &cur, i, o);
+                if dep { eprintln!("  confusiones l/I «{}» {i}: {c}→{o} {:?}", cur.text, e); }
+                if e.map_or(true, |(eo, ec)| !mejora_letra(ec, eo)) { cur.text = cs.iter().enumerate().map(|(k, x)| if k == i { o } else { *x }).collect(); cambio = true; continue; }
+            }
+        }
+        // nativo: además, guiones (el «–» de una fecha leído «—»), tildes, diéresis, eñes y carones (la tinta del acento
+        // decide, probada en su sitio); y las parecidas de todos los grupos de la letra, no solo del primero
+        const MAS: [&str; 19] = ["-–—", "aáàâä", "eéèêë", "iíìîï", "oóòôö", "uúùûü", "AÁÀÂ", "EÉÈÊ", "IÍÌ", "OÓÒÔ", "UÚÙÜ", "nñ", "NÑ", "cçč", "CÇČ", "sš", "SŠ", "zž", "ZŽ"];
+        let parecidas: String = if local { GRUPOS.iter().chain(MAS.iter()).filter(|g| g.contains(c)).flat_map(|g| g.chars()).collect() }
+            else { GRUPOS.iter().find(|g| g.contains(c)).map(|g| g.to_string()).unwrap_or_default() };
+        if parecidas.is_empty() { continue; }
         let mut mejor: Option<(f64, String)> = None;
         // solo cambios que pueden ser: una cifra dentro de una palabra de letras (o una letra dentro de un número) no, y
         // tampoco una mayúscula suelta en medio de una palabra en minúsculas (ni al revés)
@@ -493,14 +659,22 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
             }
             true
         };
-        for o in gr.chars().filter(|&o| o != c && cara.tiene(o as u32) && puede(o)) {
+        // la l y la I entre sí ya las decidió la palabra (arriba)
+        let par_li = |o: char| local && (c == 'l' || c == 'I' || c == '|') && (o == 'l' || o == 'I' || o == '|');
+        let mut vistas: Vec<char> = vec![];
+        for o in parecidas.chars().filter(|&o| o != c && cara.tiene(o as u32) && puede(o) && !par_li(o)) {
+            if vistas.contains(&o) { continue; } vistas.push(o);
             let t: String = cur.text.chars().enumerate().map(|(k, x)| if k == i { o } else { x }).collect();
             let mut g = cur.clone(); g.text = t.clone();
             // nativo: en un número con una letra suelta («E14369887» leído «El4369887»), la cifra gana si dibuja igual de bien
             // (hasta un 1 % peor): las letras l, I, O se confunden con 1 y 0 y dentro de un número lo probable es la cifra.
             // RECREAR_SIN_PRIOR_CIFRA lo quita.
             let prior = o.is_ascii_digit() && c.is_alphabetic() && cifras >= 3 && cifras >= 2 * letras && std::env::var_os("RECREAR_SIN_PRIOR_CIFRA").is_none();
-            if let Some((ea, eb)) = errores(src, &g, &cur) { if (mejora(ea, eb) || (prior && ea <= 1.01 * eb)) && mejor.as_ref().map_or(true, |m| ea < m.0) { mejor = Some((ea, t)); } }
+            let e = if local { errores_letra(src, &cur, i, o) } else { errores(src, &g, &cur) };
+            if dep && local { eprintln!("  confusiones «{}» {i}: {c}→{o} {:?}", cur.text, e); }
+            let gana = |ea: f64, eb: f64| if local { mejora_letra(ea, eb) } else { mejora(ea, eb) };
+            // cada letra probada en su sitio lleva su recorte: entre ellas se comparan por proporción
+            if let Some((ea, eb)) = e { let k = if local { ea / eb.max(1e-9) } else { ea }; if (gana(ea, eb) || (prior && ea <= 1.01 * eb)) && mejor.as_ref().map_or(true, |m| k < m.0) { mejor = Some((k, t)); } }
         }
         if let Some((_, t)) = mejor { cur.text = t; cambio = true; }
     }
@@ -516,13 +690,35 @@ pub fn otra_lectura(src: &Img, f: &mut crate::ocr::Fuente, todas: &[crate::tipog
     let (alt, conf) = nn.leer_caja(&src.rgba, src.w, src.h, caja)?;
     if alt == f.text || alt.trim().is_empty() { return None; }
     let mut g = f.clone(); g.text = alt;
-    let (fam, wt, it, a) = elegir_en(src, &g, todas, Some(caja))?;
+    // nativo: si la segunda lectura cambia pocas letras (hasta 2, o una de cada 7), la fuente elegida para la línea vale
+    // para ella: se reajusta la misma cara con el mismo ancho de línea, sin volver a cribar todo el catálogo (lo más caro
+    // de esta comparación). Si lee otra cosa, otra vez la criba entera. RECREAR_LECTURA_CRIBA criba siempre.
+    let n0 = f.text.chars().count(); let n1 = g.text.chars().count();
+    let cerca = distancia(&f.text, &g.text) <= 2.max(n0 / 7) && std::env::var_os("RECREAR_LECTURA_CRIBA").is_none();
+    let misma = if cerca { f.cara().and_then(|cara| {
+        let (ns0, ns1) = (f.text.trim().chars().filter(|c| *c == ' ').count(), g.text.trim().chars().filter(|c| *c == ' ').count());
+        let ancho = cara.ancho(&f.text, f.size, 0.0) + f.sp * n0.saturating_sub(1) as f64 + f.ws * ns0 as f64;
+        let sp = if n1 > 1 { (ancho - cara.ancho(&g.text, f.size, 0.0) - f.ws * ns1 as f64) / (n1 - 1) as f64 } else { 0.0 };
+        linea(src, &cara, &g.text, f.size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg).map(|a| (f.fam.clone(), f.wt, f.it, a)) }) } else { None };
+    let (fam, wt, it, a) = match misma { Some(m) => m, None => elegir_en(src, &g, todas, Some(caja))? };
     g.fam = fam; g.wt = wt; g.it = it; g.x = a.x; g.y = a.y; g.size = a.size; g.sp = a.sp; g.ang = a.ang; g.ws = a.ws;
     let (eg, ef) = errores(src, &g, f)?;
     if std::env::var_os("RECREAR_DEPURA_LECTOR").is_some() { eprintln!("  lector: «{}» ({:.2}) dibuja {:.1}; Tesseract «{}» {:.1}", g.text, conf, eg, f.text, ef); }
     if !mejora(eg, ef) { return None; }
     *f = g;
     Some(a.err)
+}
+
+/// Letras distintas entre dos textos (inserciones, borrados y cambios).
+pub fn distancia(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut cur = vec![i + 1; b.len() + 1];
+        for (j, cb) in b.iter().enumerate() { cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + (ca != cb) as usize); }
+        prev = cur;
+    }
+    prev[b.len()]
 }
 
 /// Una lectura dibuja mejor la tinta si baja la diferencia de verdad: lo que cambia es una letra, así que basta con que
@@ -545,5 +741,27 @@ mod pruebas_filtro {
             for x in 0..w { for y in 0..h { let (lo, hi) = (y.saturating_sub(r), (y + r).min(h - 1)); let mut m = b[lo * w + x]; for q in lo + 1..=hi { m = op(m, b[q * w + x]); } t[y] = m; } for y in 0..h { b[y * w + x] = t[y]; } }
             assert_eq!(a, b, "r={r} max={max}");
         } }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_letras {
+    use super::{distancia, l_o_i};
+    fn decide(p: &str, j: usize) -> Option<char> { let v: Vec<char> = p.chars().collect(); l_o_i(&v, j) }
+    #[test]
+    fn l_o_i_por_la_palabra() {
+        // números romanos, también con puntuación alrededor
+        assert_eq!(decide("Ill.", 1), Some('I')); assert_eq!(decide("lI", 0), Some('I')); assert_eq!(decide("(VIl)", 3), Some('I'));
+        // entre mayúsculas, I; detrás de minúscula, l
+        assert_eq!(decide("UNlÓN", 2), Some('I')); assert_eq!(decide("decIaran", 3), Some('l')); assert_eq!(decide("ampIiación", 3), Some('l'));
+        // al empezar: delante de vocal (o de ll) es l; delante de consonante es I
+        assert_eq!(decide("Ia", 0), Some('l')); assert_eq!(decide("Ios", 0), Some('l')); assert_eq!(decide("lnstituto", 0), Some('I')); assert_eq!(decide("Ilamada", 0), Some('l'));
+        // una letra sola no dice nada («l)» de una lista, «I.» de un apartado), ni algo que no es l/I
+        assert_eq!(decide("l)", 0), None); assert_eq!(decide("I.", 0), None); assert_eq!(decide("la", 1), None);
+    }
+    #[test]
+    fn distancia_de_edicion() {
+        assert_eq!(distancia("", ""), 0); assert_eq!(distancia("la", "Ia"), 1); assert_eq!(distancia("UNIÓN", "UNlÓN"), 1);
+        assert_eq!(distancia("abc", "abxc"), 1); assert_eq!(distancia("kitten", "sitting"), 3);
     }
 }

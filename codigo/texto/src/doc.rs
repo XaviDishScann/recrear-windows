@@ -406,6 +406,18 @@ fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
         // las líneas leídas que caen dentro de esta caja (al menos el 60 % de su área)
         let dentro: Vec<usize> = vivas().filter(|(i, _)| { let y = cajas_out[*i]; inter_cajas(b, y) / ((y[2] - y[0]) * (y[3] - y[1])).max(1.0) >= 0.6 }).map(|(i, _)| i).collect();
         if tapada >= 0.3 && dentro.is_empty() { if dep { eprintln!("DETECTOR fuera: tapada {:.0} % por líneas leídas, caja {:?}", 100.0 * tapada, c.caja.map(|v| v.round())); } continue; }
+        // nativo: si las líneas leídas que caen dentro cubren la caja de punta a punta (queda sin cubrir menos de un alto de
+        // letra, entre los bordes y los huecos), la lectura del detector no puede traer dos letras más: no se lee (en una
+        // página de documento eran 50 lecturas, la mitad del tiempo de leer). RECREAR_DETECTOR_RELEE lo quita.
+        if tapada >= 0.3 && std::env::var_os("RECREAR_DETECTOR_RELEE").is_none() {
+            let rb = crate::detector_nn::caja_para_lector(c.caja); let (ca, sa) = (ang.cos(), ang.sin()); let mitad = rb[2] / 2.0;
+            let mut tramos: Vec<(f64, f64)> = dentro.iter().map(|&i| { let q = &out[i]; let u = (q.cx - cx) * ca + (q.cy - cy) * sa; ((u - q.w / 2.0).max(-mitad), (u + q.w / 2.0).min(mitad)) }).filter(|t| t.1 > t.0).collect();
+            tramos.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            let (mut cubierto, mut hasta) = (0.0, -mitad);
+            for (a, b) in tramos { if b > hasta { cubierto += b - a.max(hasta); hasta = b; } }
+            let sin = rb[2] - cubierto;
+            if sin <= rb[3] { if dep { eprintln!("DETECTOR ya leída: sin cubrir {sin:.1} px (alto {:.1}) en {:?}", rb[3], c.caja.map(|v| v.round())); } continue; }
+        }
         let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { if dep { eprintln!("DETECTOR fuera: el lector no lee nada en {:?}", c.caja.map(|v| v.round())); } continue };
         let ld = letras_min(&texto); let nl = ld.len();
         let sustituye = tapada >= 0.3;
@@ -471,7 +483,9 @@ fn quitar_sin_texto(src: &Img, out: &mut Vec<Prop>) {
 
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
     crate::lienzo::con_sk(src, || {
+    let mut t = std::time::Instant::now();
     let (mut p, _) = detect(src, lec); dep_det("detect", &p);
+    tiempo("leer: detect", &mut t);
     for q in p.iter_mut() { q.usar = doc_use(q.conf, &q.text); }
     let hs: Vec<f64> = p.iter().map(|q| q.h).collect(); let hm = { let m = med(&hs); if m == 0.0 { 20.0 } else { m } };
     let big = src.w.max(src.h) as f64; let k = 0.5f64.max(4f64.min(30.0 / hm).min(6000.0 / big)); let ang = med_ang(&p);
@@ -479,12 +493,14 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
       let mut ps: Vec<Prop> = leer(lec, &c, 11).iter().map(propose).filter(|q| !q.text.trim().is_empty() && q.conf >= 60.0 && RE_LN.is_match(&q.text)).collect();
       if !ps.is_empty() { for q in ps.iter_mut() { q.ang = angle(src, q); q.sparse = true; q.usar = doc_use(q.conf, &q.text); } p = merge(p, ps); } }
     dep_det("merge", &p);
+    tiempo("leer: lienzo psm 11", &mut t);
     let mut p: Vec<Prop> = join(p).into_iter().flat_map(split).collect(); dep_det("split", &p);
     let mut p = partir_columnas(std::mem::take(&mut p)); dep_det("columnas", &p);
     for q in p.iter_mut() { if q.split && (q.ang - ang).abs() > 0.01 { reanchor(src, q, ang); } }
     if p.len() >= 2 { p = uncovered(src, lec, p, k, ang).into_iter().flat_map(split).collect(); }
-    dep_det("uncovered", &p); p = currency(src, lec, p, ang);
+    dep_det("uncovered", &p); tiempo("leer: uncovered", &mut t); p = currency(src, lec, p, ang);
     let (p, _) = reread(src, lec, p, ang, todas); dep_det("reread", &p);
+    tiempo("leer: currency+reread", &mut t);
     let mut out: Vec<Prop> = Vec::new();
     for q in p { if out.iter().any(|r| (r.cx - q.cx).hypot(r.cy - q.cy) < 0.4 * q.h.min(r.h) && norm(&r.text) == norm(&q.text)) { continue; } out.push(q); }
     let bad = |q: &Prop| (q.ang - ang).abs() + if q.found == Some("tinta") { 0.005 } else { 0.0 } + if q.split { 0.002 } else { 0.0 } + if q.reanchored { 0.01 } else { 0.0 };
@@ -504,7 +520,9 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
         for q in out.iter_mut() { if (q.ang - ang).abs() > 0.03 && crate::ocr::giro_pagina_vale(src, q, ang) { q.ang = ang; } }
     }
     // nativo: las líneas que solo ve el detector de texto (contorno o sombra sobre fotos, rótulos de colores)
+    tiempo("leer: limpieza", &mut t);
     lineas_detector(src, &mut out);
+    tiempo("leer: lineas_detector", &mut t);
     quitar_sin_texto(src, &mut out);
     if std::env::var_os("RECREAR_SIN_COLORES").is_none() { out = out.into_iter().flat_map(|q| partir_color(src, q)).collect(); }
     for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
@@ -518,6 +536,7 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
         for mut q in ps { q.ang = angle(src, &q); q.usar = true; q.found = Some("linea_sola"); out.push(q); }
     }
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
+    tiempo("leer: resto", &mut t);
     ordenar(&mut out); out
 })
 }
@@ -791,18 +810,66 @@ fn variant_pass(src: &Img, rows: &mut [Fila], d: &mut DocLog, todas: &[Fam]) {
 /// Lo nativo de una línea ya medida: la fuente decidida con su dibujo afinado (criba de todo el catálogo), el color
 /// dentro de sus letras, la primera letra y las letras que se confunden.
 pub fn afinar_fila(src: &Img, r: &mut Fila, todas: &[Fam]) { let _ = afinar_fila_err(src, r, todas); }
+/// Tiempos de cada paso de afinar_fila_err, sumados (RECREAR_DEPURA_TIEMPOS): elegir, segunda lectura, color, primera
+/// letra, confusiones; en microsegundos.
+pub static T_AFINAR: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+fn medir<R>(k: usize, f: impl FnOnce() -> R) -> R {
+    if !DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { return f(); }
+    let t = std::time::Instant::now(); let r = f(); T_AFINAR[k].fetch_add(t.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed); r
+}
+pub static DEPURA_TIEMPOS: LazyLock<std::sync::atomic::AtomicBool> = LazyLock::new(|| std::sync::atomic::AtomicBool::new(std::env::var_os("RECREAR_DEPURA_TIEMPOS").is_some()));
+fn tiempo(paso: &str, t: &mut std::time::Instant) { if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { eprintln!("  tiempo {paso}: {} ms", t.elapsed().as_millis()); } *t = std::time::Instant::now(); }
 /// afinar_fila, y la diferencia que queda con la fuente elegida (para comparar con otra después).
 pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
     let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang]; let mut err = None;
     if let Some(f) = r.f.as_mut() {
-        if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
+        if let Some((fam, wt, it, a)) = medir(0, || crate::afinar::elegir_en(src, f, todas, Some(caja))) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
         // la segunda lectura (lector neuronal): si lee otra cosa, decide el dibujo
-        if let Some(e) = crate::afinar::otra_lectura(src, f, todas, caja) { err = Some(e); r.text = f.text.clone(); }
-        if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
-        if let Some(t) = crate::afinar::primera_letra(src, f) { f.text = t.clone(); r.text = t; }
-        if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = crate::afinar::confusiones(src, f) { f.text = t.clone(); r.text = t; } }
+        if let Some(e) = medir(1, || crate::afinar::otra_lectura(src, f, todas, caja)) { err = Some(e); r.text = f.text.clone(); }
+        if let Some(c) = f.cara() { if let Some(col) = medir(2, || crate::afinar::color_texto(src, &c, f)) { f.fill = col; } }
+        if let Some(t) = medir(3, || crate::afinar::primera_letra(src, f)) { f.text = t.clone(); r.text = t; }
+        if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = medir(4, || crate::afinar::confusiones(src, f)) { f.text = t.clone(); r.text = t; } }
     }
     err
+}
+/// nativo: afinar cada línea de un documento. En uno largo (12 líneas o más) la criba de todo el catálogo se hace solo en
+/// unas líneas representativas (las más largas de cada cuerpo, grosor y estilo, hasta 8 y al menos 4); las demás criban
+/// entre las familias que salieron en ellas, la suya y sus candidatas. Si una línea así dibuja claramente peor que las
+/// representativas (un 60 % más de diferencia por píxel de línea que su mediana), se repite con todo el catálogo: una
+/// línea con otra fuente (un título, una firma) la encuentra. En una página del BOE la criba era dos tercios del tiempo.
+/// RECREAR_SIN_CRIBA_DOC criba todas las líneas con todo el catálogo.
+fn afinar_documento(src: &Img, rows: &mut [Fila], todas: &[Fam]) -> Vec<Option<f64>> {
+    use rayon::prelude::*;
+    let con_f: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].f.is_some()).collect();
+    if con_f.len() < 12 || std::env::var_os("RECREAR_SIN_CRIBA_DOC").is_some() { return rows.par_iter_mut().map(|r| afinar_fila_err(src, r, todas)).collect(); }
+    let letras = |r: &Fila| r.text.chars().filter(|c| c.is_alphanumeric()).count();
+    let mut orden = con_f.clone(); orden.sort_by(|&a, &b| letras(&rows[b]).cmp(&letras(&rows[a])).then(a.cmp(&b)));
+    let mut reps: Vec<usize> = vec![]; let mut claves: std::collections::HashSet<(i64, u16, bool)> = Default::default();
+    for &i in &orden { let f = rows[i].f.as_ref().unwrap(); if letras(&rows[i]) < 4 { break; }
+        if claves.insert(((f.size.max(1.0).ln() / 0.12).round() as i64, f.wt, f.it)) { reps.push(i); } if reps.len() >= 8 { break; } }
+    for &i in &orden { if reps.len() >= 4 { break; } if !reps.contains(&i) { reps.push(i); } }
+    let mut errs: Vec<Option<f64>> = vec![None; rows.len()];
+    // la diferencia por píxel de línea (ancho por cuerpo), para comparar líneas de distinto largo
+    let densidad = |r: &Fila, e: Option<f64>| -> Option<f64> { let f = r.f.as_ref()?; let w = f.cara()?.ancho(&f.text, f.size, f.sp); let e = e?; (w > 0.0 && f.size > 0.0).then(|| e / (w * f.size)) };
+    let hechas: Vec<(usize, Fila, Option<f64>)> = reps.par_iter().map(|&i| { let mut r = rows[i].clone(); let e = afinar_fila_err(src, &mut r, todas); (i, r, e) }).collect();
+    let mut fams: std::collections::HashSet<String> = Default::default(); let mut dens: Vec<f64> = vec![];
+    for (i, r, e) in hechas { if let Some(f) = &r.f { fams.insert(f.fam.nombre.clone()); } if let Some(d) = densidad(&r, e) { dens.push(d); } errs[i] = e; rows[i] = r; }
+    let tope = 1.6 * med(&dens);
+    if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { eprintln!("  criba de documento: {} representativas, familias {:?}, densidad mediana {:.4}", reps.len(), fams, med(&dens)); }
+    let vueltas = std::sync::atomic::AtomicUsize::new(0);
+    let resto: Vec<usize> = con_f.iter().copied().filter(|i| !reps.contains(i)).collect();
+    let hechas: Vec<(usize, Fila, Option<f64>)> = resto.par_iter().map(|&i| {
+        let r0 = rows[i].clone();
+        let mut mias = fams.clone();
+        if let Some(f) = &r0.f { mias.insert(f.fam.nombre.clone()); for c in f.cand.iter().take(3) { mias.insert(c.0.clone()); } }
+        let sub: Vec<Fam> = todas.iter().filter(|f| mias.contains(&f.f.nombre)).cloned().collect();
+        let mut r = r0.clone(); let e = afinar_fila_err(src, &mut r, &sub);
+        if dens.is_empty() || densidad(&r, e).map_or(true, |d| d > tope) { vueltas.fetch_add(1, std::sync::atomic::Ordering::Relaxed); let mut r2 = r0; let e2 = afinar_fila_err(src, &mut r2, todas); return (i, r2, e2); }
+        (i, r, e)
+    }).collect();
+    if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { eprintln!("  criba de documento: {} de {} líneas repetidas con todo el catálogo", vueltas.load(std::sync::atomic::Ordering::Relaxed), resto.len()); }
+    for (i, r, e) in hechas { errs[i] = e; rows[i] = r; }
+    errs
 }
 /// nativo: un documento usa pocas familias. Las que llevan al menos el 15 % de las letras (hasta tres) son las del
 /// documento; una línea con otra familia pasa a la mejor de las del documento si dibuja casi igual (hasta un 3 % peor).
@@ -825,7 +892,19 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
         if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, &sub, Some(caja)) {
             if a.err <= 1.03 * e0 {
                 f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
-                if let Some(c) = f.fam.cara_cerca(f.wt, f.it) { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
+                if let Some(c) = f.cara() { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
+                return;
+            }
+        }
+        // nativo: una familia del documento estrechada o ensanchada (el BOE pone el ministerio en Arimo al 62,5 % y la
+        // criba, que no escala, elige una condensada): gana si dibuja claramente mejor (un 10 % menos de diferencia).
+        // RECREAR_SIN_ESCALA_H lo quita.
+        if std::env::var_os("RECREAR_SIN_ESCALA_H").is_none() && f.text.chars().filter(|c| c.is_alphanumeric()).count() >= 4 {
+            if let Some((fam, wt, it, k, a)) = crate::afinar::probar_escala(src, f, &sub) {
+                if a.err <= 0.9 * e0 {
+                    f.fam = fam; f.wt = wt; f.it = it; f.esc = k; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
+                    if let Some(c) = f.cara() { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
+                }
             }
         }
     });
@@ -833,6 +912,7 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
 pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     crate::lienzo::con_sk(src, || {
     use rayon::prelude::*;
+    let mut t = std::time::Instant::now();
     let mut cands: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].p.conf >= 80.0 && nch(&rows[i].text) >= 5 && RE_L2.is_match(&rows[i].text)).collect();
     cands.sort_by(|&a, &b| rows[b].p.h.partial_cmp(&rows[a].p.h).unwrap());
     let mut refs: Vec<usize> = Vec::new();
@@ -842,6 +922,7 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     // las de referencia, en paralelo (cada una por separado; se suman en su orden)
     let res: Vec<(usize, Prop, Option<Fuente>, bool)> = refs.par_iter().map(|&i| { let mut r = Fila { p: rows[i].p.clone(), i, f: None, fs: None, text: rows[i].text.clone(), read_text: None, variant: None, kept_read: None };
         let (f, s) = fit_ref(src, &mut r, todas); (i, r.p, f, s) }).collect();
+    tiempo(&format!("referencias ({})", refs.len()), &mut t);
     let mut pool: Vec<(String, f64)> = Vec::new(); let mut ref_sc = Vec::new(); let mut ref_sg: Vec<(f64, f64)> = Vec::new();
     for (i, p, f, s) in res { rows[i].p = p;
         if !s { rows[i].f = f.clone(); take_text(&mut rows[i]); }
@@ -855,14 +936,24 @@ pub fn doc_fit(src: &Img, rows: &mut [Fila], todas: &[Fam], d: &mut DocLog) {
     let res: Vec<(usize, Prop, Option<Fuente>, Option<Fuente>)> = todo.par_iter().map(|&i| { let mut r = Fila { p: rows[i].p.clone(), i, f: None, fs: None, text: rows[i].text.clone(), read_text: None, variant: None, kept_read: None };
         let (f, fs) = fit_row(src, &mut r, &fpool, sg, rf, todas); (i, r.p, f, fs) }).collect();
     for (i, p, f, fs) in res { rows[i].p = p; rows[i].f = f; rows[i].fs = fs; take_text(&mut rows[i]); }
+    tiempo(&format!("filas ({}, reserva de {} familias)", todo.len(), fpool.len()), &mut t);
     style_vote(src, rows, if fpool.is_empty() { todas } else { &fpool }, sg, todas);
+    tiempo("style_vote", &mut t);
     harmonize(src, rows, todas);
+    tiempo("harmonize", &mut t);
     weight_check(src, rows, d, todas);
+    tiempo("weight_check", &mut t);
     variant_pass(src, rows, d, todas);
+    tiempo("variant_pass", &mut t);
     // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro)
     if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
-        let errs: Vec<Option<f64>> = rows.par_iter_mut().map(|r| afinar_fila_err(src, r, todas)).collect();
+        let errs = afinar_documento(src, rows, todas);
+        tiempo("afinar", &mut t);
         if std::env::var_os("RECREAR_SIN_ARMONIA").is_none() { armonizar_nativo(src, rows, todas, &errs); }
+        tiempo("armonizar_nativo", &mut t);
     }
+    if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { let v: Vec<u64> = T_AFINAR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed) / 1000).collect(); eprintln!("  tiempo afinar por paso (ms): elegir {} lectura {} color {} primera {} confusiones {}", v[0], v[1], v[2], v[3], v[4]);
+        let e: Vec<u64> = crate::afinar::T_ELEGIR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect();
+        eprintln!("  tiempo elegir_en (ms): candidatas {} ({}) criba {} ({}) cortos {} ({}) largos {} ({})", e[0] / 1000, e[4], e[1] / 1000, e[5], e[2] / 1000, e[6], e[3] / 1000, e[7]); }
 })
 }

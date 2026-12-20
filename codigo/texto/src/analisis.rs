@@ -17,7 +17,9 @@ pub struct Entrada { pub text: String, pub fam: String, pub wt: u16, pub size: f
     /// cursiva (las líneas de un PDF con su fuente exacta; el OCR no la mide)
     pub it: bool,
     /// nativo: espacio de más entre palabras, en píxeles (texto justificado)
-    pub ws: f64 }
+    pub ws: f64,
+    /// nativo: escala horizontal de la fuente (1 = tal cual; 0 se toma como 1)
+    pub esc: f64 }
 
 #[derive(Clone, Debug)]
 pub struct Tramo { pub role: &'static str, pub a: usize, pub b: usize, pub value: String, pub label: Option<String>, pub conf: f64 }

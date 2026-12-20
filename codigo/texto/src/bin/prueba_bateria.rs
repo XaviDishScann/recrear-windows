@@ -25,12 +25,12 @@ fn entradas(rows: &[recrear_texto::doc::Fila]) -> Vec<recrear_texto::analisis::E
     rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
         let w = f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
         recrear_texto::analisis::Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w,
-            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws }
+            p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws, esc: f.esc }
     })).collect()
 }
 /// El sitio de cada letra de una caja, en píxeles de la imagen: (carácter, x, y de la línea base), con el giro de la caja.
 fn glifos(e: &recrear_texto::editable::Caja, cat: &Catalogo) -> Vec<Value> {
-    let Some(cara) = ed::cara_de_it(cat, &e.font, e.wt, e.it) else { return vec![] };
+    let Some(cara) = ed::cara_caja(cat, e) else { return vec![] };
     let l = ed::maquetar(e, cat); let mut out = vec![];
     let (rot, piv, d) = match e.t.as_ref() { Some(t) => (t.rot, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), (t.dx, t.dy)), None => (0.0, (0.0, 0.0), (0.0, 0.0)) };
     let (c, s) = ((rot * std::f64::consts::PI / 180.0).cos(), (rot * std::f64::consts::PI / 180.0).sin());

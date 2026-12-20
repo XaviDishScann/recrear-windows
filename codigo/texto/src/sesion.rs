@@ -59,9 +59,9 @@ impl Sesion {
         let mut d = DocLog::default();
         doc_fit(&src, &mut rows, &rs.fams, &mut d);
         let ent: Vec<Entrada> = rows.iter().filter_map(|r| r.f.as_ref().map(|f| {
-            let wl = f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
+            let wl = f.cara().map(|c| c.ancho(&f.text, f.size, 0.0)).unwrap_or(0.0) + f.sp * (f.text.chars().count().saturating_sub(1)) as f64;
             Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w: wl,
-                p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws }
+                p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws, esc: f.esc }
         })).collect();
         let an = analizar(&ent, w as f64, h as f64);
         let mut sc = EscenaDoc::de(rec);

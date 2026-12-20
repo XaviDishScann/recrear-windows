@@ -37,16 +37,22 @@ fn pieza_svg(e: &Pieza, out: &mut String) {
 fn caja_svg(e: &Caja, cat: &Catalogo, out: &mut String) {
     let l = ed::maquetar(e, cat);
     let fam = esc(&e.font);
+    // nativo: con escala horizontal, el texto va escalado a lo ancho desde el origen de la caja: cada tramo se escribe
+    // donde, escalado, cae en su sitio, y el espaciado entre letras y palabras dividido por la escala (la escala lo
+    // vuelve a multiplicar). Sigue siendo texto editable con su fuente.
+    let k = if e.esc > 0.0 && (e.esc - 1.0).abs() > 5e-4 { e.esc } else { 1.0 };
+    let xk = |x: f64| e.x + (x - e.x) / k;
     let mut s = String::new();
     for ln in &l.lines { for r in &ln.runs {
         if r.t.trim().is_empty() { continue; }
-        let _ = write!(s, "<text xml:space=\"preserve\" x=\"{}\" y=\"{}\" font-family=\"'{}'\" font-size=\"{}\"{}{}{} fill=\"{}\">{}</text>", n4(r.x), n4(ln.y - r.shift), fam, n4(r.size),
+        let _ = write!(s, "<text xml:space=\"preserve\" x=\"{}\" y=\"{}\" font-family=\"'{}'\" font-size=\"{}\"{}{}{} fill=\"{}\">{}</text>", n4(xk(r.x)), n4(ln.y - r.shift), fam, n4(r.size),
             if e.wt != 400 { format!(" font-weight=\"{}\"", e.wt) } else { String::new() }, if e.it { " font-style=\"italic\"" } else { "" },
             // con espaciado entre letras, sin ligaduras (como el lienzo y como lo maqueta la app)
-            if r.tr.abs() > 1e-9 { format!(" letter-spacing=\"{}\" style=\"font-variant-ligatures:none\"", n4(r.tr)) } else { String::new() }, e.fill.to_uppercase(), esc(&r.t));
-        if r.ws.abs() > 1e-9 { if let Some(k) = s.rfind(" fill=\"") { s.insert_str(k, &format!(" word-spacing=\"{}\"", n4(r.ws))); } }
+            if r.tr.abs() > 1e-9 { format!(" letter-spacing=\"{}\" style=\"font-variant-ligatures:none\"", n4(r.tr / k)) } else { String::new() }, e.fill.to_uppercase(), esc(&r.t));
+        if r.ws.abs() > 1e-9 { if let Some(q) = s.rfind(" fill=\"") { s.insert_str(q, &format!(" word-spacing=\"{}\"", n4(r.ws / k))); } }
     } }
     if s.is_empty() { return; }
+    if k != 1.0 { s = format!("<g transform=\"matrix({} 0 0 1 {} 0)\">{}</g>", n4(k), n4(e.x * (1.0 - k)), s); }
     match e.t.as_ref().filter(|t| t.dx != 0.0 || t.dy != 0.0 || t.rot != 0.0) {
         Some(t) => { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
             let _ = write!(out, "<g id=\"{}\" data-caja=\"{}\" transform=\"translate({} {}) rotate({}) translate({} {})\">{}</g>\n", esc(&e.id), esc(&e.uid), n4(px + t.dx), n4(py + t.dy), n4(t.rot), n4(-px), n4(-py), s); }

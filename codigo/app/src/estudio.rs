@@ -145,7 +145,10 @@ impl Vista {
             let r = ui.add(egui::TextEdit::singleline(&mut self.color_txt).desired_width(70.0).id(egui::Id::unique("color_hex")));
             if r.lost_focus() { let t = self.color_txt.trim().to_uppercase(); if t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit()) && t != fill.to_uppercase() { est.color(&t); } }
         });
-        if let Ref::C(i) = est.sel[0] { let e = &est.sc.cajas[i]; ui.label(RichText::new(format!("{} {} · {} px", e.font, e.wt, (e.size * 10.0).round() / 10.0)).weak()); }
+        if let Ref::C(i) = est.sel[0] { let e = &est.sc.cajas[i];
+            // con escala horizontal (la fuente estrechada o ensanchada, como en Photoshop), también su anchura
+            let ancho = if e.esc > 0.0 && (e.esc - 1.0).abs() > 0.005 { format!(" · ancho {} %", (e.esc * 1000.0).round() / 10.0) } else { String::new() };
+            ui.label(RichText::new(format!("{} {} · {} px{}", e.font, e.wt, (e.size * 10.0).round() / 10.0, ancho)).weak()); }
         if ui.button("Borrar").on_hover_text("Supr").clicked() { est.borrar(); }
     }
 

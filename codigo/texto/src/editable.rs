@@ -60,6 +60,9 @@ pub struct Caja {
     /// nativo: el ancho de una línea justificada (al cuerpo de la caja); si es > 0, el espacio entre palabras se ajusta
     /// para que el texto, cambiado o no, ocupe ese ancho (como un párrafo justificado)
     pub justo: f64,
+    /// nativo: escala horizontal de la fuente (1 = tal cual): la caja mide, maqueta y dibuja con la cara estrechada o
+    /// ensanchada, y el SVG la lleva como una transformación del texto (que sigue siendo texto editable)
+    pub esc: f64,
     pub fit: Option<&'static str>, pub min_size: f64, pub max_h: f64, pub valign: Option<&'static str>,
     // lo del documento
     pub sem: Sem, pub edit: Edicion, pub doc_low: bool, pub doc_text: Vec<String>, pub doc_offs: Vec<usize>, pub doc_letters: usize,
@@ -68,15 +71,15 @@ pub struct Caja {
 impl Caja {
     pub fn nueva(x: f64, y: f64, font: &str, wt: u16, size: f64, fill: &str, tracking: f64, text: &str) -> Caja {
         Caja { id: String::new(), uid: String::new(), z: 0.0, layer: CAPA_TEXTOS, by: "ocr", del: false, bb: [0.0; 4], x, y, anchor: "left", max_width: 0.0, lead: 1.2,
-            font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
+            font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, esc: 1.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
             sem: Sem::default(), edit: Edicion::default(), doc_low: false, doc_text: vec![], doc_offs: vec![], doc_letters: 0, doc_room: None, doc_clean: false, doc_sig: String::new(),
             doc_free: false, doc_merged: None, doc_geo: vec![], is_doc: false }
     }
     pub fn plain(&self) -> String { self.segs.concat() }
     /// docSig: lo que, si cambia, hace que la caja deje de ser la línea original
     pub fn sig(&self) -> String {
-        format!("{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.it), (self.size, &self.fill, self.tracking, self.shift, self.ws, self.justo,
-            self.fit, self.min_size, self.max_h, self.valign), (self.del, &self.segs, self.t.as_ref().filter(|t| !is_id(t))))
+        format!("{:?}|{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.it), (self.size, &self.fill, self.tracking, self.shift, self.ws, self.justo,
+            self.fit, self.min_size, self.max_h, self.valign), (self.del, &self.segs, self.t.as_ref().filter(|t| !is_id(t))), self.esc)
     }
 }
 fn is_id(t: &Giro) -> bool { t.dx == 0.0 && t.dy == 0.0 && t.rot == 0.0 }
@@ -85,6 +88,8 @@ fn is_id(t: &Giro) -> bool { t.dx == 0.0 && t.dy == 0.0 && t.rot == 0.0 }
 pub fn cara_de(cat: &Catalogo, font: &str, wt: u16) -> Option<Arc<Cara>> { cara_de_it(cat, font, wt, false) }
 /// La cara con su estilo: la cursiva si la caja es cursiva y la familia la tiene (con el grosor más cercano); si no, la normal.
 pub fn cara_de_it(cat: &Catalogo, font: &str, wt: u16, it: bool) -> Option<Arc<Cara>> { cat.familia(font)?.cara_cerca(wt, it) }
+/// La cara de una caja: su familia, grosor y estilo, con su escala horizontal.
+pub fn cara_caja(cat: &Catalogo, e: &Caja) -> Option<Arc<Cara>> { cara_de_it(cat, &e.font, e.wt, e.it).map(|c| c.escalada(if e.esc > 0.0 { e.esc } else { 1.0 })) }
 
 #[derive(Clone, Copy, Debug)]
 struct Ch { c: char, seg: usize, i: usize }
@@ -98,7 +103,7 @@ pub struct Maq { pub lines: Vec<Lin>, pub n: usize, pub k: f64, pub broke: bool,
 
 struct Medidor { cara: Option<Arc<Cara>>, asc: f64, desc: f64 }
 impl Medidor {
-    fn de(cat: &Catalogo, e: &Caja) -> Medidor { let cara = cara_de_it(cat, &e.font, e.wt, e.it); let (asc, desc) = cara.as_ref().map(|c| c.lineas()).unwrap_or((0.8, 0.2)); Medidor { cara, asc, desc } }
+    fn de(cat: &Catalogo, e: &Caja) -> Medidor { let cara = cara_caja(cat, e); let (asc, desc) = cara.as_ref().map(|c| c.lineas()).unwrap_or((0.8, 0.2)); Medidor { cara, asc, desc } }
     /// tbW: measureText(t).width a ese tamaño (sin espaciado)
     fn w(&self, t: &str, size: f64) -> f64 { match &self.cara { Some(c) => c.ancho(t, size, 0.0), None => 0.5 * size * nch(t) as f64 } }
 }
@@ -285,7 +290,7 @@ impl EscenaDoc {
 /// ocrBox: la caja que reproduce la línea medida
 pub fn ocr_box(f: &crate::analisis::Entrada, text: &str, size: f64, sp: f64, anchor: &'static str, cat: &Catalogo) -> Caja {
     let mut e = Caja::nueva(tf(f.x, 3), tf(f.y, 3), &f.fam, f.wt, tf(size, 3), &f.fill, tf(sp / size * 1000.0, 2), text);
-    e.it = f.it; e.ws = tf(f.ws * size / f.size.max(1e-9), 3);
+    e.it = f.it; e.ws = tf(f.ws * size / f.size.max(1e-9), 3); if f.esc > 0.0 { e.esc = tf(f.esc, 4); }
     if e.ws.abs() > 0.02 * size && std::env::var_os("RECREAR_SIN_JUSTO").is_none() { e.justo = tf(maquetar(&e, cat).lines[0].aw, 3); }
     if anchor != "left" {
         let aw = maquetar(&e, cat).lines[0].aw; let k = if anchor == "right" { 1.0 } else { 0.5 };
@@ -858,7 +863,7 @@ pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>)
     els.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap()));
     for (_, _, i, caja) in els {
         if !caja { pieza(cv, &sc.piezas[i], None); } else {
-            let e = &sc.cajas[i]; let Some(cara) = cara_de_it(cat, &e.font, e.wt, e.it) else { continue; }; let l = maquetar(e, cat);
+            let e = &sc.cajas[i]; let Some(cara) = cara_caja(cat, e) else { continue; }; let l = maquetar(e, cat);
             cv.save();
             if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
                 cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
@@ -878,7 +883,7 @@ pub fn pintar_textos(sc: &EscenaDoc, cat: &Catalogo) -> Vec<u8> {
     let mut s = surfaces::raster_n32_premul((w, h)).expect("lienzo"); let cv = s.canvas(); cv.clear(skia_safe::Color::TRANSPARENT);
     let mut els: Vec<&Caja> = sc.cajas.iter().filter(|e| !e.del && !e.doc_clean).collect(); els.sort_by(|a, b| a.z.partial_cmp(&b.z).unwrap());
     for e in els {
-        let Some(cara) = cara_de_it(cat, &e.font, e.wt, e.it) else { continue; }; let l = maquetar(e, cat);
+        let Some(cara) = cara_caja(cat, e) else { continue; }; let l = maquetar(e, cat);
         cv.save();
         if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
             cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
@@ -900,7 +905,7 @@ pub fn doc_json(sc: &EscenaDoc, cat: &Catalogo) -> Value {
             "semantic": {"role": s.role, "variables": s.variables, "spans": s.spans.iter().map(|t| json!({"role": t.role, "start": t.start, "end": t.end, "variable": t.variable})).collect::<Vec<_>>(), "confidence": s.confidence, "source": s.source,
                 "ocr_confidence": s.ocr_confidence, "font_match": s.font_match, "review": s.review, "low_confidence": e.doc_low},
             "editing": {"editable": e.edit.editable, "preserve_font": e.edit.preserve_font, "preserve_color": e.edit.preserve_color, "preserve_position": e.edit.preserve_position, "overflow_policy": e.edit.overflow_policy, "locked": e.edit.locked, "min_size": e.edit.min_size},
-            "box": {"x": r3(e.x), "y": r3(e.y), "anchor": e.anchor, "maxWidth": r3(e.max_width), "lineHeight": e.lead, "font": e.font, "weight": e.wt, "italic": e.it, "size": r3(e.size), "color": e.fill, "tracking": e.tracking,
+            "box": {"x": r3(e.x), "y": r3(e.y), "anchor": e.anchor, "maxWidth": r3(e.max_width), "lineHeight": e.lead, "font": e.font, "weight": e.wt, "italic": e.it, "size": r3(e.size), "color": e.fill, "tracking": e.tracking, "hscale": r3(if e.esc > 0.0 { e.esc } else { 1.0 }),
                 "rotation": e.t.as_ref().filter(|t| !is_id(t)).map(|t| r3(t.rot)).unwrap_or(0.0)},
             "letters": sc.piezas.iter().filter(|x| x.doc_of.as_deref() == Some(&e.uid)).map(|x| x.uid.clone()).collect::<Vec<_>>(),
             "room": e.doc_room.as_ref().map(|r| json!({"left": r3(r.left), "right": r3(r.right), "below": r3(r.below), "axis_angle": d.th}))}) }).collect();

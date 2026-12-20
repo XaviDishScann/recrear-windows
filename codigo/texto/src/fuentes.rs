@@ -63,7 +63,12 @@ impl PathSink for Sumidero {
 }
 
 /// Una cara: una familia en un grosor, hecha de trozos (como los @font-face con unicode-range de la web).
-pub struct Cara { pub fam: String, pub wt: u16, pub trozos: Vec<Trozo>, formas: Mutex<HashMap<(String, bool), Arc<Corrida>>> }
+/// `esc`: escala horizontal (1 = la fuente tal cual). Nativo: un PDF puede estrechar o ensanchar una fuente (el Tz: el
+/// BOE pone el nombre del ministerio en Arimo al 62,5 % y algunas tablas al 85 %), como la escala horizontal de
+/// Photoshop. La cara escalada comparte los trozos y escala los avances y los contornos a lo ancho; el espaciado entre
+/// letras y palabras va aparte, en píxeles de la imagen.
+pub struct Cara { pub fam: String, pub wt: u16, pub trozos: Arc<Vec<Trozo>>, formas: Mutex<HashMap<(String, bool), Arc<Corrida>>>, pub esc: f64,
+    escaladas: Mutex<Vec<(i64, Arc<Cara>)>> }
 
 /// Un glifo ya colocado, en unidades de la fuente salvo `ch`, que es el índice del carácter (para el espaciado).
 #[derive(Clone, Copy, Debug)]
@@ -74,7 +79,18 @@ pub struct Glifo { pub trozo: u16, pub gid: u32, pub x: f32, pub y: f32, pub ch:
 pub struct Corrida { pub glifos: Vec<Glifo>, pub avance: f32, pub nch: u32 }
 
 impl Cara {
-    pub fn nueva(fam: &str, wt: u16, trozos: Vec<Trozo>) -> Cara { Cara { fam: fam.to_string(), wt, trozos, formas: Mutex::new(HashMap::new()) } }
+    pub fn nueva(fam: &str, wt: u16, trozos: Vec<Trozo>) -> Cara { Cara { fam: fam.to_string(), wt, trozos: Arc::new(trozos), formas: Mutex::new(HashMap::new()), esc: 1.0, escaladas: Mutex::new(vec![]) } }
+    /// La misma cara con escala horizontal `k` (sobre la fuente tal cual: 1 = sin escala). Se guarda: dibujar o medir
+    /// varias veces con la misma escala no vuelve a componer el texto.
+    pub fn escalada(self: &Arc<Cara>, k: f64) -> Arc<Cara> {
+        if !k.is_finite() || k <= 0.0 || (k - self.esc).abs() < 5e-4 { return self.clone(); }
+        let clave = (k * 1e4).round() as i64;
+        let mut v = self.escaladas.lock().unwrap();
+        if let Some((_, c)) = v.iter().find(|(q, _)| *q == clave) { return c.clone(); }
+        let c = Arc::new(Cara { fam: self.fam.clone(), wt: self.wt, trozos: self.trozos.clone(), formas: Mutex::new(HashMap::new()), esc: clave as f64 / 1e4, escaladas: Mutex::new(vec![]) });
+        if v.len() > 64 { v.remove(0); }
+        v.push((clave, c.clone())); c
+    }
     /// Qué trozo pinta cada carácter: el primero cuyo rango lo cubre y que tiene el glifo.
     fn trozo_de(&self, c: u32) -> usize {
         self.trozos.iter().position(|t| t.cubre(c) && t.tiene(c)).or_else(|| self.trozos.iter().position(|t| t.tiene(c))).unwrap_or(0)
@@ -102,11 +118,11 @@ impl Cara {
             buf.guess_segment_properties();
             let sf = ShaperFont::new(&tz.font);
             let _ = harfrust::shape(&sf, &mut buf, ShapeOptions::new().features(&feats));
-            let k1 = 1.0 / tz.upem;
+            let k1 = 1.0 / tz.upem; let kx = k1 * self.esc as f32;
             for (gi, gp) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
                 let ch = i as u32 + offs.partition_point(|&b| b <= gi.cluster as usize).saturating_sub(1) as u32;
-                glifos.push(Glifo { trozo: t as u16, gid: gi.glyph_id, x: pen + gp.x_offset as f32 * k1, y: -(gp.y_offset as f32) * k1, ch });
-                pen += gp.x_advance as f32 * k1;
+                glifos.push(Glifo { trozo: t as u16, gid: gi.glyph_id, x: pen + gp.x_offset as f32 * kx, y: -(gp.y_offset as f32) * k1, ch });
+                pen += gp.x_advance as f32 * kx;
             }
             i = j;
         }
@@ -128,6 +144,20 @@ impl Cara {
         let c = self.componer(texto, sp.abs() > 1e-9);
         c.avance as f64 * size + sp * c.nch as f64
     }
+    /// El contorno de un glifo, con su origen en (gx, gy), añadido al trazo.
+    fn poner(&self, pb: &mut PathBuilder, g: &Glifo, size: f64, gx: f32, gy: f32) {
+        let tz = &self.trozos[g.trozo as usize];
+        let p = tz.contorno(g.gid);
+        let s = size as f32 / tz.upem; let sx = s * self.esc as f32;
+        let t = |x: f32, y: f32| (gx + x * sx, gy + y * s);
+        for o in p.iter() { match *o {
+            Orden::M(a, b) => { pb.move_to(t(a, b)); }
+            Orden::L(a, b) => { pb.line_to(t(a, b)); }
+            Orden::Q(a, b, c, d) => { pb.quad_to(t(a, b), t(c, d)); }
+            Orden::C(a, b, c, d, e, f) => { pb.cubic_to(t(a, b), t(c, d), t(e, f)); }
+            Orden::Z => { pb.close(); }
+        } }
+    }
     /// Como trazo, con espaciado entre palabras (wordSpacing): ws más tras cada espacio.
     pub fn trazo_ws(&self, texto: &str, size: f64, sp: f64, ws: f64, x: f64, y: f64) -> Path {
         if ws.abs() < 1e-12 { return self.trazo(texto, size, sp, x, y); }
@@ -137,44 +167,37 @@ impl Cara {
         for (i, ch) in chars.iter().enumerate() { nsp[i + 1] = nsp[i] + (*ch == ' ') as usize; }
         let mut pb = PathBuilder::new();
         for g in &c.glifos {
-            let tz = &self.trozos[g.trozo as usize];
-            let p = tz.contorno(g.gid);
-            if p.is_empty() { continue; }
-            let s = size as f32 / tz.upem;
             let gx = (x + g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64) as f32;
-            let gy = (y + g.y as f64 * size) as f32;
-            let t = |x: f32, y: f32| (gx + x * s, gy + y * s);
-            for o in p.iter() { match *o {
-                Orden::M(a, b) => { pb.move_to(t(a, b)); }
-                Orden::L(a, b) => { pb.line_to(t(a, b)); }
-                Orden::Q(a, b, c, d) => { pb.quad_to(t(a, b), t(c, d)); }
-                Orden::C(a, b, c, d, e, f) => { pb.cubic_to(t(a, b), t(c, d), t(e, f)); }
-                Orden::Z => { pb.close(); }
-            } }
+            self.poner(&mut pb, g, size, gx, (y + g.y as f64 * size) as f32);
         }
         pb.detach()
+    }
+    /// La línea (origen en 0, 0) sin el carácter `i`, y dónde empieza y acaba ese carácter en ella (su avance, sin el
+    /// espaciado de después): para probar otra letra en su sitio sin mover las demás. None si el carácter no tiene un
+    /// glifo propio (va dentro de una ligadura).
+    pub fn trazo_sin(&self, texto: &str, size: f64, sp: f64, ws: f64, i: usize) -> Option<(Path, f64, f64)> {
+        let c = self.componer(texto, sp.abs() > 1e-9);
+        let chars: Vec<char> = texto.chars().collect();
+        if i >= chars.len() { return None; }
+        let mut nsp = vec![0usize; chars.len() + 1];
+        for (k, ch) in chars.iter().enumerate() { nsp[k + 1] = nsp[k] + (*ch == ' ') as usize; }
+        let pen = |g: &Glifo| g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64;
+        let mias: Vec<&Glifo> = c.glifos.iter().filter(|g| g.ch as usize == i).collect();
+        if mias.len() != 1 { return None; }
+        let xa = pen(mias[0]);
+        let xb = match c.glifos.iter().find(|g| g.ch as usize > i) {
+            Some(g) => { if g.ch as usize != i + 1 { return None; } pen(g) - sp - ws * (nsp[i + 1] - nsp[i]) as f64 }
+            None => c.avance as f64 * size + sp * i as f64 + ws * nsp[i] as f64,
+        };
+        let mut pb = PathBuilder::new();
+        for g in c.glifos.iter().filter(|g| g.ch as usize != i) { self.poner(&mut pb, g, size, pen(g) as f32, (g.y as f64 * size) as f32); }
+        Some((pb.detach(), xa, xb))
     }
     /// El contorno del texto con su línea base en (x, y), como fillText con letterSpacing.
     pub fn trazo(&self, texto: &str, size: f64, sp: f64, x: f64, y: f64) -> Path {
         let c = self.componer(texto, sp.abs() > 1e-9);
         let mut pb = PathBuilder::new();
-        for g in &c.glifos {
-            let tz = &self.trozos[g.trozo as usize];
-            let p = tz.contorno(g.gid);
-            if p.is_empty() { continue; }
-            let s = size as f32 / tz.upem;
-            let gx = x + g.x as f64 * size + sp * g.ch as f64;
-            let gy = y + g.y as f64 * size;
-            let (gx, gy) = (gx as f32, gy as f32);
-            let t = |x: f32, y: f32| (gx + x * s, gy + y * s);
-            for o in p.iter() { match *o {
-                Orden::M(a, b) => { pb.move_to(t(a, b)); }
-                Orden::L(a, b) => { pb.line_to(t(a, b)); }
-                Orden::Q(a, b, c, d) => { pb.quad_to(t(a, b), t(c, d)); }
-                Orden::C(a, b, c, d, e, f) => { pb.cubic_to(t(a, b), t(c, d), t(e, f)); }
-                Orden::Z => { pb.close(); }
-            } }
-        }
+        for g in &c.glifos { self.poner(&mut pb, g, size, (x + g.x as f64 * size + sp * g.ch as f64) as f32, (y + g.y as f64 * size) as f32); }
         pb.detach()
     }
 }
@@ -336,3 +359,32 @@ pub fn carpetas_sistema() -> Vec<PathBuf> {
     v
 }
 #[allow(dead_code)] fn _sync_check() { fn s<T: Send + Sync>() {} s::<Familia>(); }
+
+#[cfg(test)]
+mod pruebas_escala {
+    use super::*;
+    /// Una fuente del sistema cualquiera (las pruebas no traen las del catálogo); sin ninguna, la prueba no mira nada.
+    fn alguna() -> Option<Arc<Cara>> { Catalogo::sistema().into_iter().find_map(|f| f.cara_cerca(400, false)) }
+    #[test]
+    fn la_escala_estrecha_avances_y_contornos() {
+        let Some(c) = alguna() else { return };
+        let k = 0.625; let e = c.escalada(k);
+        assert!((e.esc - k).abs() < 1e-9); assert!(Arc::ptr_eq(&e, &c.escalada(k)), "la misma escala se guarda");
+        let (a, b) = (c.ancho("Ministerio", 50.0, 0.0), e.ancho("Ministerio", 50.0, 0.0));
+        assert!((b - k * a).abs() < 1e-3 * a, "avance {a} → {b}");
+        // el espaciado entre letras va aparte, sin escalar
+        assert!(((e.ancho("Ministerio", 50.0, 2.0) - b) - 2.0 * 10.0).abs() < 1e-6);
+        let (pa, pb) = (c.trazo("Ministerio", 50.0, 0.0, 0.0, 0.0), e.trazo("Ministerio", 50.0, 0.0, 0.0, 0.0)); let (ba, bb) = (pa.bounds(), pb.bounds());
+        assert!((bb.width() - k as f32 * ba.width()).abs() < 0.5 && (bb.height() - ba.height()).abs() < 1e-3);
+        assert!(Arc::ptr_eq(&c.escalada(1.0), &c), "sin escala, la misma cara");
+    }
+    #[test]
+    fn trazo_sin_deja_el_hueco_de_la_letra() {
+        let Some(c) = alguna() else { return };
+        let (p, xa, xb) = c.trazo_sin("hola", 40.0, 1.0, 0.0, 1).unwrap();
+        let w_h = c.ancho("h", 40.0, 0.0);
+        assert!((xa - (w_h + 1.0)).abs() < 1.0, "la «o» empieza tras la «h» y su espaciado: {xa}");
+        assert!(xb > xa && (xb - xa - c.ancho("o", 40.0, 0.0)).abs() < 1.0);
+        assert!(p.bounds().width() > 0.0);
+    }
+}

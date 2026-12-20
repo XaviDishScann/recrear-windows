@@ -21,7 +21,10 @@ fn main() {
     let hechos: std::collections::HashSet<String> = std::fs::read_to_string(out).unwrap_or_default().lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v["id"].as_str().map(|s| s.to_string())).collect();
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(out).unwrap();
-    unsafe { std::env::set_var("RECREAR_SIN_AFINAR", "1"); }
+    // RECREAR_COMO_APP: lo mismo que la app (doc_fit afina cada línea y armoniza el documento); si no, doc_fit sin afinar
+    // y cada línea afinada aparte (sin armonizar), como se midió FontAtlas
+    let como_app = std::env::var_os("RECREAR_COMO_APP").is_some();
+    if !como_app { unsafe { std::env::set_var("RECREAR_SIN_AFINAR", "1"); } }
     let mut cache: Option<(String, Vec<recrear_texto::ocr::Prop>)> = None;
     for x in &m[d0.min(m.len())..d1.min(m.len())] {
         let id = x["image_id"].as_str().unwrap();
@@ -36,6 +39,7 @@ fn main() {
                 "ambos" => { let a = doc::detect_doc(&src, &mut lector, &fams); let b: Vec<_> = recrear_texto::ocr::detect(&src, &mut lector).0.into_iter().map(|mut q| { q.usar = true; q }).collect(); recrear_texto::ocr::merge(a, b) }
                 _ => doc::detect_doc(&src, &mut lector, &fams) };
             cache = Some((archivo.clone(), p.clone())); p } };
+        let t_leer = t0.elapsed().as_millis();
         let mut p: Vec<_> = p.into_iter().filter(|q| q.usar).collect();
         if let Some(obj) = x["objetivo"].as_str() {
             let n = |s: &str| recrear_texto::texto_norm::norm(s);
@@ -52,10 +56,11 @@ fn main() {
         let mut af: Vec<Value> = vec![];
         // lo mismo que hace la app con cada línea (doc::afinar_fila_err): elegir y afinar la fuente, segunda lectura,
         // color, primera letra y letras confundidas
-        for r in rows.iter_mut() { let _ = recrear_texto::doc::afinar_fila_err(&src, r, &fams); if let Some(fu) = r.f.as_ref() {
-            af.push(json!({"text": fu.text, "fam": fu.nombre(), "wt": fu.wt, "it": fu.it, "size": fu.size, "sp": fu.sp, "ws": fu.ws, "fill": fu.fill, "x": fu.x, "y": fu.y, "ang": fu.ang, "w": ancho(fu)}));
+        let t_fit = t0.elapsed().as_millis();
+        for r in rows.iter_mut() { if !como_app { let _ = recrear_texto::doc::afinar_fila_err(&src, r, &fams); } if let Some(fu) = r.f.as_ref() {
+            af.push(json!({"text": fu.text, "fam": fu.nombre(), "wt": fu.wt, "it": fu.it, "size": fu.size, "sp": fu.sp, "ws": fu.ws, "fill": fu.fill, "x": fu.x, "y": fu.y, "ang": fu.ang, "w": ancho(fu), "esc": fu.esc}));
         } }
-        writeln!(f, "{}", json!({"id": id, "base": base, "af": af, "ms": t0.elapsed().as_millis()})).unwrap();
+        writeln!(f, "{}", json!({"id": id, "base": base, "af": af, "ms": t0.elapsed().as_millis(), "ms_leer": t_leer, "ms_fit": t_fit - t_leer})).unwrap();
     }
 }
 
@@ -67,4 +72,4 @@ fn strsim(a: &str, b: &str) -> f64 {
 }
 
 /// El ancho de la línea dibujada (px): avances con su espaciado.
-fn ancho(f: &recrear_texto::ocr::Fuente) -> f64 { f.fam.cara_cerca(f.wt, f.it).map(|c| c.ancho(&f.text, f.size, f.sp)).unwrap_or(0.0) }
+fn ancho(f: &recrear_texto::ocr::Fuente) -> f64 { f.cara().map(|c| c.ancho(&f.text, f.size, f.sp)).unwrap_or(0.0) }
