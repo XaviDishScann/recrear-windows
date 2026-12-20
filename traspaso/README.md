@@ -142,6 +142,20 @@ Puntuación revisada: la lectura de texto sube por el detector (19/20) y el fond
 relleno de lo encerrado (14/40); la fuente exacta se queda en 15/30 porque WhatFontIs mide fotos reales y saca a la luz
 lo que FontAtlas (fondo limpio) no veía. Total ≈ 140/200.
 
+**Fase 2 de benchmarks (20-12): BOE-ES, LICA y batería de documento** (`pruebas/benchmarks-texto/fase2/README.md`).
+Medido en reserva, la app de antes frente a la de ahora (`dac0889`, ya en main):
+- BOE-ES (documentos administrativos españoles con la verdad del PDF, 8 páginas, 436 líneas por pista): pista limpia,
+  líneas exactas 90,4 → 98,4 %, familia 90,8 → 99,3 %, grosor 89,9 → 99,1 %, cursiva 98,4 → 99,8 %, cuerpo 93,9 →
+  99,8 %: todo por encima del 96 %. Pista digital (escaneo o foto mediocre): familia 60,9 → 83,9 %, cuerpo 70,1 → 85,6 %,
+  exactas 87,6 → 93,1 %, cursiva 96,5 %; el grosor (52 %) es lo pendiente.
+- LICA (diseños gráficos reales, 59 de reserva): color 75,3 → 83,8 %, interletraje 76,8 → 79,1 %; familia 72 %, grosor
+  69 %: los diseños (fuentes de exhibición, familias que no trae el catálogo, texto girado) son lo siguiente.
+- Novedades que la web no tiene: escala horizontal (como Photoshop, exportada como texto editable), tramos de estilo
+  dentro de una línea, justificado con espacio entre palabras, espacios de más, guiones por su largo.
+Puntuación revisada: fuente exacta 19/30 (documentos por encima del 96 %; fotos y diseños no), geometría tipográfica y
+fondo 18/40 (cuerpo, comienzo, escala y justificado de documentos al subpíxel; fondo igual), superar a la web 6/10.
+Total ≈ 150/200.
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;

@@ -186,7 +186,15 @@ Interruptores nuevos (todos quitan algo que va por defecto): `RECREAR_CONFUSIONE
 `RECREAR_LECTURA_CRIBA`, `RECREAR_SIN_CRIBA_DOC`; depuración: `RECREAR_DEPURA_CONFUSIONES`, `RECREAR_DEPURA_ARMONIA`,
 `RECREAR_DEPURA_TRAMOS`, `RECREAR_DEPURA_TIEMPOS`.
 
+Resultados (reserva, la app de antes → la de ahora): BOE pista limpia exactas 90,4 → 98,4 %, familia 90,8 → 99,3 %,
+grosor 89,9 → 99,1 %, cuerpo 93,9 → 99,8 %; pista digital familia 60,9 → 83,9 %, cuerpo 70,1 → 85,6 %, grosor 59,7 →
+52,4 % (una página muy degradada lee todo el Arimo 400 como 600/500); LICA color 75,3 → 83,8 %. Detalle en el README de la
+fase 2.
+
 Siguientes pasos que salieron de las pruebas:
+0. Grosor en páginas degradadas: en la página de la tabla de cambios digital todo el Arimo 400 sale 600 o 500 (la tinta
+   borrosa parece más gruesa). Dibujar con el desenfoque de la página lo empeoró; probar a medir el grosor del trazo con la
+   tinta de las letras ya colocadas (su mediana frente a la del 400 y del 700) y un grosor por documento.
 1. Texto girado en diseños (LICA «girados»: la mitad se encuentra): leer con el giro del detector y afinarlo.
 2. Familias casi iguales (Open Sans / Noto Sans) y fuentes que el catálogo no trae (Chewy, Sue Ellen Francisco): el
    catálogo y, para las que no están, la más parecida que dibuje igual.
