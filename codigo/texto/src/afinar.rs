@@ -154,12 +154,34 @@ pub fn fondo_limpio(src: &Img, x0: usize, y0: usize, w: usize, h: usize, fgc: [f
     if dep { eprintln!("  rug50={rug50:.1} rug90={rug90:.1} croma={fcroma:.4} fuera={:.3} n={} d50={:.0} d90={:.0} salto50={:.0} salto80={:.0} salto90={:.0} |v|={:.0}", fuera as f64 / (w * h) as f64, ds.len(), q(&ds, 0.5), q(&ds, 0.9), q(&dd, 0.5), q(&dd, 0.8), q(&dd, 0.9), vv.sqrt()); }
     ok
 }
-/// Máximo (max=true) o mínimo de una ventana cuadrada de radio r, separable (filas y luego columnas).
+/// Máximo (max=true) o mínimo de una ventana cuadrada de radio r, separable (filas y luego columnas). Cada pasada es
+/// el algoritmo de van Herk y Gil-Werman: tres comparaciones por píxel sea cual sea el radio (antes, 2r + 1; con letras
+/// de 335 px el afinado de una línea tardaba minutos). Da exactamente lo mismo que mirar toda la ventana.
 fn filtro(v: &mut [f32], w: usize, h: usize, r: usize, max: bool) {
+    if w == 0 || h == 0 { return; }
+    let (mut g, mut hb) = (Vec::new(), Vec::new());
+    let mut ent = vec![0f32; w.max(h)]; let mut sal = vec![0f32; w.max(h)];
+    for y in 0..h { filtro_1d(&v[y * w..y * w + w], &mut sal[..w], r, max, &mut g, &mut hb); v[y * w..y * w + w].copy_from_slice(&sal[..w]); }
+    for x in 0..w {
+        for y in 0..h { ent[y] = v[y * w + x]; }
+        filtro_1d(&ent[..h], &mut sal[..h], r, max, &mut g, &mut hb);
+        for y in 0..h { v[y * w + x] = sal[y]; }
+    }
+}
+/// Una pasada de `filtro`: sal[x] = máximo (o mínimo) de ent[x − r ..= x + r] (lo que cae dentro del vector).
+fn filtro_1d(ent: &[f32], sal: &mut [f32], r: usize, max: bool, g: &mut Vec<f32>, hb: &mut Vec<f32>) {
+    let n = ent.len(); let k = 2 * r + 1;
+    let id = if max { f32::NEG_INFINITY } else { f32::INFINITY };
     let op = |a: f32, b: f32| if max { a.max(b) } else { a.min(b) };
-    let mut t = vec![0f32; w.max(h)];
-    for y in 0..h { for x in 0..w { let (a, b) = (x.saturating_sub(r), (x + r).min(w - 1)); let mut m = v[y * w + a]; for q in a + 1..=b { m = op(m, v[y * w + q]); } t[x] = m; } v[y * w..y * w + w].copy_from_slice(&t[..w]); }
-    for x in 0..w { for y in 0..h { let (a, b) = (y.saturating_sub(r), (y + r).min(h - 1)); let mut m = v[a * w + x]; for q in a + 1..=b { m = op(m, v[q * w + x]); } t[y] = m; } for y in 0..h { v[y * w + x] = t[y]; } }
+    // el vector con r neutros a cada lado, en bloques de k: g, lo acumulado desde el principio del bloque; hb, hasta su final
+    let m = (n + 2 * r).div_ceil(k) * k;
+    g.clear(); g.resize(m, id); hb.clear(); hb.resize(m, id);
+    let p = |i: usize| if i >= r && i < n + r { ent[i - r] } else { id };
+    for b in (0..m).step_by(k) {
+        let mut acc = id; for i in b..b + k { acc = op(acc, p(i)); g[i] = acc; }
+        let mut acc = id; for i in (b..b + k).rev() { acc = op(acc, p(i)); hb[i] = acc; }
+    }
+    for x in 0..n { sal[x] = op(hb[x], g[x + 2 * r]); }
 }
 pub type Cand = (std::sync::Arc<crate::fuentes::Familia>, u16, bool, f64, f64, f64, f64, f64, f64);
 
@@ -506,3 +528,22 @@ pub fn otra_lectura(src: &Img, f: &mut crate::ocr::Fuente, todas: &[crate::tipog
 /// Una lectura dibuja mejor la tinta si baja la diferencia de verdad: lo que cambia es una letra, así que basta con que
 /// baje más de 1,5 (un píxel y medio entero) y un 0,5 % de la línea.
 fn mejora(ea: f64, eb: f64) -> bool { ea + 1.5 < eb && ea < 0.995 * eb }
+
+#[cfg(test)]
+mod pruebas_filtro {
+    #[test]
+    fn filtro_igual_que_mirar_toda_la_ventana() {
+        let (w, h) = (37usize, 23usize);
+        let mut semilla = 12345u32;
+        let datos: Vec<f32> = (0..w * h).map(|_| { semilla = semilla.wrapping_mul(1664525).wrapping_add(1013904223); (semilla >> 8) as f32 / 65536.0 }).collect();
+        for r in [0usize, 1, 2, 5, 11, 40] { for max in [false, true] {
+            let mut a = datos.clone(); super::filtro(&mut a, w, h, r, max);
+            // la de antes: toda la ventana, filas y luego columnas
+            let op = |x: f32, y: f32| if max { x.max(y) } else { x.min(y) };
+            let mut b = datos.clone(); let mut t = vec![0f32; w.max(h)];
+            for y in 0..h { for x in 0..w { let (lo, hi) = (x.saturating_sub(r), (x + r).min(w - 1)); let mut m = b[y * w + lo]; for q in lo + 1..=hi { m = op(m, b[y * w + q]); } t[x] = m; } b[y * w..y * w + w].copy_from_slice(&t[..w]); }
+            for x in 0..w { for y in 0..h { let (lo, hi) = (y.saturating_sub(r), (y + r).min(h - 1)); let mut m = b[lo * w + x]; for q in lo + 1..=hi { m = op(m, b[q * w + x]); } t[y] = m; } for y in 0..h { b[y * w + x] = t[y]; } }
+            assert_eq!(a, b, "r={r} max={max}");
+        } }
+    }
+}
