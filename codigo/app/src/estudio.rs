@@ -4,7 +4,8 @@
 //! - El lienzo ocupa el resto. Rueda: acercar o alejar alrededor del puntero. Arrastrar con el botón central o con la barra
 //!   espaciadora: mover la vista (sin barras de desplazamiento). Teclas 0 (ajustar), 1 (100 %), + y −. Clic en el porcentaje:
 //!   ajustar; doble clic: escribirlo.
-//! - Elegir: clic en una pieza (Mayús: añade), arrastrarla, flechas (Mayús: 10), Supr para borrar, Esc para soltar. Doble clic en
+//! - Elegir: clic en una pieza (Mayús: añade), arrastrarla, flechas (Mayús: 10), Supr para borrar, Esc para soltar; arrastrar
+//!   desde un sitio vacío elige lo que quede entero dentro del recuadro (Mayús: lo añade). Doble clic en
 //!   un texto del documento: escribir en él (lo de detrás de las letras viejas se reconstruye al parar de escribir).
 //! - Texto: clic en un sitio vacío para un texto nuevo; Esc para terminar (si se queda vacío, se descarta).
 //! - Cuando hay algo elegido, a la derecha: su sitio (x, y), su color y Borrar; si es un texto, además su texto entero, la
@@ -25,7 +26,7 @@ pub enum Herramienta { Elegir, Texto, Cuentagotas, Borrar }
 
 pub enum Accion { Nada, Listo, Cancelar, UsarTexto }
 
-enum Arrastre { Vista { desde: Pos2, vb: (f64, f64) }, Mover { desde: (f64, f64), ini: Vec<(Ref, f64, f64)>, movido: bool }, Zona { desde: (f64, f64), hasta: (f64, f64) } }
+enum Arrastre { Vista { desde: Pos2, vb: (f64, f64) }, Mover { desde: (f64, f64), ini: Vec<(Ref, f64, f64)>, movido: bool }, Zona { desde: (f64, f64), hasta: (f64, f64) }, Marco { desde: (f64, f64), hasta: (f64, f64), mayus: bool } }
 
 pub struct Vista {
     pub herramienta: Herramienta,
@@ -331,6 +332,11 @@ impl Vista {
                 p.rect_filled(r, 0, Color32::from_rgba_unmultiplied(229, 36, 59, 40));
                 p.rect_stroke(r, 0, Stroke::new(1.5, Color32::from_rgb(229, 36, 59)), StrokeKind::Middle);
             }
+            if let Some(Arrastre::Marco { desde, hasta, .. }) = &self.arrastre {
+                let r = Rect::from_two_pos(self.a_pantalla(desde.0, desde.1), self.a_pantalla(hasta.0, hasta.1));
+                p.rect_filled(r, 0, acento.gamma_multiply(0.12));
+                p.rect_stroke(r, 0, Stroke::new(1.0, acento), StrokeKind::Middle);
+            }
             // la nota (cómo fue leer el texto, borrar una zona, reemplazar), abajo a la izquierda durante 12 s
             if self.nota != self.nota_vista { self.nota_vista = self.nota.clone(); self.nota_desde = Some(std::time::Instant::now()); }
             if let (false, Some(t)) = (self.nota_vista.is_empty(), self.nota_desde) {
@@ -366,7 +372,7 @@ impl Vista {
                     if est.tx.is_some() { est.terminar_texto(); }
                     let e = est.elegir_en(pe);
                     if let Some(r) = e { if !est.sel.contains(&r) { let g = est.grupo(r); if mayus { est.sel.extend(g); } else { est.sel = g; } } let ini = est.empezar_mover(); self.arrastre = Some(Arrastre::Mover { desde: pe, ini, movido: false }); }
-                    else if !mayus { est.sel.clear(); }
+                    else { if !mayus { est.sel.clear(); } self.arrastre = Some(Arrastre::Marco { desde: pe, hasta: pe, mayus }); }
                 }
             }
         }
@@ -378,13 +384,19 @@ impl Vista {
                     let (mx, my) = (pe.0 - desde.0, pe.1 - desde.1);
                     if *movido || (mx.abs() + my.abs()) * self.k >= 1.0 { *movido = true; let ini = ini.clone(); est.mover(&ini, mx, my); }
                 }
-                Arrastre::Zona { hasta, .. } => { *hasta = (self.vb.0 + (p.x - self.lienzo.left()) as f64 / self.k, self.vb.1 + (p.y - self.lienzo.top()) as f64 / self.k); }
+                Arrastre::Zona { hasta, .. } | Arrastre::Marco { hasta, .. } => { *hasta = (self.vb.0 + (p.x - self.lienzo.left()) as f64 / self.k, self.vb.1 + (p.y - self.lienzo.top()) as f64 / self.k); }
             }
         }
         let suelto = resp.drag_stopped() || medio_suelto || (self.arrastre.is_some() && !ui.input(|i| i.pointer.any_down()));
         if suelto {
             match self.arrastre.take() {
                 Some(Arrastre::Mover { movido, .. }) => { est.soltar(movido); self.repintar(est, "soltar"); }
+                Some(Arrastre::Marco { desde, hasta, mayus }) => {
+                    if ((hasta.0 - desde.0).abs() + (hasta.1 - desde.1).abs()) * self.k >= 4.0 {
+                        let nuevos = est.elegir_zona([desde.0, desde.1, hasta.0, hasta.1]);
+                        if mayus { for r in nuevos { if !est.sel.contains(&r) { est.sel.push(r); } } } else { est.sel = nuevos; }
+                    }
+                }
                 Some(Arrastre::Zona { desde, hasta }) => {
                     let t0 = std::time::Instant::now(); let n = est.borrar_zona([desde.0, desde.1, hasta.0, hasta.1]);
                     self.tiempos.push(("borrar_zona".into(), t0.elapsed().as_secs_f64() * 1000.0)); self.repintar(est, "borrar_zona");

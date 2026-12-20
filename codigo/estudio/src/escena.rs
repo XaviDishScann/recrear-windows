@@ -325,6 +325,19 @@ impl Estudio {
         Some(mejor)
     }
 
+    /// Lo que cae entero dentro de un recuadro de la escena (elegir arrastrando en un sitio vacío): piezas y textos que se
+    /// ven y no están bloqueados, sin las letras de un texto del documento que también se elige (irían dos veces).
+    pub fn elegir_zona(&mut self, z: [f64; 4]) -> Vec<Ref> {
+        let z = [z[0].min(z[2]), z[1].min(z[3]), z[0].max(z[2]), z[1].max(z[3])];
+        let dentro: Vec<Ref> = self.en(z).into_iter().filter(|&r| self.visible(r) && !self.bloqueada(r) && { let b = self.caja_justa(r); b[0] >= z[0] && b[1] >= z[1] && b[2] <= z[2] && b[3] <= z[3] }).collect();
+        let textos: std::collections::HashSet<String> = dentro.iter().filter_map(|r| if let Ref::C(i) = r { Some(self.sc.cajas[*i].uid.clone()) } else { None }).collect();
+        let mut out: Vec<Ref> = vec![];
+        for r in dentro {
+            if let Ref::P(i) = r { if self.sc.piezas[i].doc_of.as_ref().map_or(false, |u| textos.contains(u)) { continue; } }
+            for q in self.grupo(r) { if !out.contains(&q) { out.push(q); } }
+        }
+        out
+    }
     /// Lo que se elige junto con un elemento: las piezas de una misma zona borrada (su relleno) van juntas.
     pub fn grupo(&self, r: Ref) -> Vec<Ref> {
         if let Ref::P(i) = r { if let Some(t) = self.sc.piezas[i].fondo.as_deref().filter(|t| t.starts_with("zona:")) {
@@ -609,17 +622,18 @@ impl Estudio {
         let (ddx, ddy) = (x.map_or(0.0, |v| v - c[0]), y.map_or(0.0, |v| v - c[1]));
         for r in self.sel.clone() { let (a, b) = self.desplazado(r); self.poner_desplazado(r, a + ddx, b + ddy); if let Ref::C(i) = r { self.hornear(i); } }
     }
+    /// La caja de un elemento movido o girado, sin márgenes (x0, y0, x1, y1): la de su dibujo o la de su texto maquetado.
+    fn caja_justa(&self, r: Ref) -> [f64; 4] {
+        match r {
+            Ref::P(i) => { let e = &self.sc.piezas[i]; esquinas(e.bb, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &self.t_de(i).copied().unwrap_or_default(), 0.0) }
+            Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c.cat()).caja);
+                let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
+        }
+    }
     /// La caja de lo elegido (x, y, ancho, alto), sin márgenes.
     pub fn caja_sel(&self) -> Option<[f64; 4]> {
         let mut b: Option<[f64; 4]> = None;
-        for &r in &self.sel {
-            let c = match r {
-                Ref::P(i) => { let e = &self.sc.piezas[i]; esquinas(e.bb, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &self.t_de(i).copied().unwrap_or_default(), 0.0) }
-                Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c.cat()).caja);
-                    let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
-            };
-            b = Some(une(b, c));
-        }
+        for &r in &self.sel { b = Some(une(b, self.caja_justa(r))); }
         b.map(|b| [b[0], b[1], b[2] - b[0], b[3] - b[1]])
     }
 

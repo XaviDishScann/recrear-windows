@@ -101,18 +101,18 @@ descartado para eso: dibujar con el desenfoque de la página (empeora el grosor 
 | Cuerpo (±5 %) | 93,5 % | 98,9 % |
 | Ministerio estrechado: familia / escala | 0 % / 0 % | 100 % / 100 % |
 
-### LICA (119 diseños: 60 + 59 plantillas)
+### LICA (120 diseños: 60 + 60 plantillas; «nuevo» = el código que va en la app, dac0889)
 
 | Medida | Entren.: main | Entren.: nuevo | Reserva: main | Reserva: nuevo |
 |---|---|---|---|---|
-| Textos encontrados | 94,9 % | 95,1 % | 94,4 % | 94,4 % |
-| Texto exacto | 80,5 % | 80,3 % | 81,2 % | 80,7 % |
-| Familia | 81,0 % | 82,7 % | 71,8 % | 72,3 % |
-| Familia (las que trae el catálogo) | 85,6 % | 87,4 % | 81,8 % | 82,4 % |
-| Grosor | 68,0 % | 71,5 % | 69,6 % | 68,8 % |
-| Cuerpo (±5 %) | 84,0 % | 84,7 % | 78,3 % | 78,8 % |
-| Interletraje | 84,6 % | 84,5 % | 76,8 % | 79,1 % |
-| Color | 68,4 % | **77,1 %** | 75,3 % | **83,8 %** |
+| Textos encontrados | 94,9 % | 94,9 % | 93,7 % | 93,7 % |
+| Texto exacto | 80,5 % | 80,1 % | 80,6 % | 80,8 % |
+| Familia | 81,0 % | 84,0 % | 71,8 % | 72,1 % |
+| Familia (las que trae el catálogo) | 85,6 % | 88,8 % | 81,8 % | 82,1 % |
+| Grosor | 68,0 % | 72,1 % | 69,6 % | 68,1 % |
+| Cuerpo (±5 %) | 84,0 % | 85,5 % | 78,3 % | 79,3 % |
+| Interletraje | 84,6 % | 85,1 % | 76,8 % | **80,1 %** |
+| Color | 68,4 % | **77,5 %** | 75,3 % | **84,3 %** |
 
 Lo aprendido en documentos pasa poco a los diseños, salvo el color: allí faltan otras cosas (fuentes de exhibición,
 familias que el catálogo no trae, texto girado 90°, grosores de fuentes variables).

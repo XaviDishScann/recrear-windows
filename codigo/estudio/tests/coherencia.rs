@@ -182,6 +182,11 @@ fn coherencia_documento() {
             None => fallos.push(format!("{nombre}: no pegó el texto")) }
         e.deshacer(); e.deshacer(); paso(&mut e, "pegar_deshacer");
         if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer lo pegado deja {} px distintos", e.lienzo.n_malo)); }
+        // elegir arrastrando: un recuadro alrededor de la línea la elige (sin sus letras, que irían dos veces)
+        { let b = e.sc.cajas[i].bb; let r = e.elegir_zona([b[0] - 20.0, b[1] - 20.0, b[0] + b[2] + 20.0, b[1] + b[3] + 20.0]);
+          let letras = r.iter().filter(|q| matches!(q, Ref::P(k) if e.sc.piezas[*k].doc_of.as_deref() == Some(e.sc.cajas[i].uid.as_str()))).count();
+          println!("  recuadro alrededor de la línea: {} elegidos (la línea: {}, letras suyas: {letras})", r.len(), r.contains(&Ref::C(i)));
+          if !r.contains(&Ref::C(i)) || letras > 0 { fallos.push(format!("{nombre}: el recuadro no elige la línea sola ({} elementos, {letras} letras suyas)", r.len())); } }
         // buscar y reemplazar: la primera palabra de la línea, en todos los textos, de una vez
         if let Some(pal) = e.sc.cajas[i].plain().split_whitespace().find(|w| w.chars().count() >= 3).map(|w| w.to_lowercase()) {
             let hay = e.buscar(&pal, false); let h0 = e.hist.len();
