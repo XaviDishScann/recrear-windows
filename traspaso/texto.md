@@ -137,6 +137,18 @@ Método, scripts y resultados: `pruebas/benchmarks-texto/fase1/README.md`. Lo qu
 - Herramientas: `prueba_edicion` (borrar o cambiar como la app; RECREAR_VARIANTES compara variantes de la misma
   recreación), `sonda_lectura`, `sonda_det`, `sonda_relleno`, `sonda_tiempos`.
 
+Siguientes pasos que salieron de las pruebas (con el caso que lo demuestra):
+1. **Letras con borde grueso** (OTR_easy_0d5e81e9, «A group of people…»: blancas con borde verde oscuro): el ajuste toma el
+   blanco, el borde queda fuera del hueco y el relleno lo usa de contexto (bloque oscuro). El mapa del detector no sirve
+   para el borde (se concentra en el centro del texto). Hace falta medir el grosor del borde alrededor de las letras
+   ajustadas (anillo de color uniforme distinto del fondo de verdad) y sumarlo al hueco. Probado y retirado: un anillo
+   comparado con lo de 10-15 px (con líneas apiladas, eso también es borde) y «dentro/fuera» del mapa del detector.
+2. **Varias líneas borradas una a una**: cada relleno ve el texto de las vecinas que aún no se han borrado. Probado:
+   volver a rellenar con la red las líneas ya borradas de alrededor junto con la nueva (unifica, pero sin el punto 1 no
+   mejora la medida); hay que medirlo en entrenamiento cuando el 1 esté.
+3. **Fuente en fotos difíciles** (WhatFontIs): con el texto bien leído, la familia acierta ~75 %; en «hard» (sombras,
+   brillos, desenfoque) mucho menos. La criba compara con la tinta limpia; en fotos haría falta la tinta con sus efectos.
+
 Interruptores nuevos: `RECREAR_SIN_DETECTOR_NN`, `RECREAR_SIN_RELLENO_NN`, `RECREAR_SIN_HUECO_DETECTOR`,
 `RECREAR_HUECO_DETECTOR_SIEMPRE`, `RECREAR_SIN_FILTRO_DETECTOR`, `RECREAR_DET_ANGULO_TINTA`, `RECREAR_DEPURA_DETECTOR`,
 `RECREAR_DEPURA_FONDO=carpeta`.
