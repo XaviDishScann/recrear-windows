@@ -944,14 +944,20 @@ pub fn guiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         let es: Vec<bool> = (u0..=u1).map(|u| { let u = u as f64; maxv(u, -0.42, -0.18) >= 0.5 && maxv(u, -0.80, -0.52) < 0.3 && maxv(u, -0.10, 0.10) < 0.3 }).collect();
         let mut tramos: Vec<(f64, f64)> = vec![]; let mut k = 0;
         while k < es.len() { if !es[k] { k += 1; continue; } let st = k; while k < es.len() && es[k] { k += 1; } tramos.push(((u0 + st as i64) as f64, (u0 + k as i64) as f64)); }
-        let Some(&(a, b)) = tramos.iter().filter(|t| t.1 - t.0 >= 0.12 * sz).min_by(|p, q| ((p.0 + p.1) / 2.0 - uc).abs().partial_cmp(&((q.0 + q.1) / 2.0 - uc).abs()).unwrap()) else { continue };
-        let largo = (b - a) / sz;
+        let cerca = |min: f64| tramos.iter().filter(|t| t.1 - t.0 >= min * sz).min_by(|p, q| ((p.0 + p.1) / 2.0 - uc).abs().partial_cmp(&((q.0 + q.1) / 2.0 - uc).abs()).unwrap()).copied();
+        // lo alto de la tinta en el centro de un tramo: un punto medio («·», el de «Nº 123 · María» o «col·legi») es tan
+        // alto como ancho; un guion, mucho más ancho que alto. El punto, más corto que un guion, se busca si no hay guion
+        let alto_de = |a: f64, b: f64| { let u = (a + b) / 2.0; let mut n = 0.0; let mut q = -0.7 * sz; while q <= 0.0 { if en(u, q) >= 0.5 { n += 1.0; } q += 1.0; } n / sz };
+        let es_punto = |a: f64, b: f64| sz >= 16.0 && alto_de(a, b) >= 0.6 * (b - a) / sz && cara.tiene('·' as u32);
+        let (a, b, punto) = match cerca(0.12) { Some((a, b)) => (a, b, es_punto(a, b)), None => match cerca(0.07) { Some((a, b)) if es_punto(a, b) => (a, b, true), _ => continue } };
+        let (largo, alto) = ((b - a) / sz, alto_de(a, b));
         // el largo de la tinta de cada guion en la propia fuente (en Poppins o Montserrat el guion es más largo que en
         // Arial): gana el más cercano; sin la fuente, las proporciones de Arial (1/4, 1/2 y 1 cuerpo de tinta)
         let propio = |g: char| -> Option<f64> { if !cara.tiene(g as u32) { return None; } let b = cara.trazo(&g.to_string(), sz, 0.0, 0.0, 0.0).compute_tight_bounds(); (b.width() > 0.0).then(|| b.width() as f64 / sz) };
-        let refs: Vec<(char, f64)> = [('-', 0.25), ('–', 0.55), ('—', 1.0)].iter().map(|&(g, d)| (g, propio(g).unwrap_or(d))).collect();
+        let mut refs: Vec<(char, f64)> = [('-', 0.25), ('–', 0.55), ('—', 1.0)].iter().map(|&(g, d)| (g, propio(g).unwrap_or(d))).collect();
+        if punto { refs.push(('·', propio('·').unwrap_or(0.12))); }
         let o = refs.iter().min_by(|p, q| (p.1.ln() - largo.max(0.01).ln()).abs().partial_cmp(&(q.1.ln() - largo.max(0.01).ln()).abs()).unwrap()).map(|r| r.0).unwrap_or(c);
-        if std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some() { eprintln!("  guion {i} «{c}»: trazo de {largo:.2} cuerpos → «{o}»"); }
+        if std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some() { eprintln!("  guion {i} «{c}»: trazo de {largo:.2} × {alto:.2} cuerpos → «{o}»"); }
         if o != c && cara.tiene(o as u32) { cur[i] = o; cambio = true; }
     }
     if cambio { Some(cur.into_iter().collect()) } else { None }

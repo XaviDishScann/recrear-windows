@@ -241,6 +241,8 @@ fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
         let recrear_estudio::Ref::C(j) = est.sel[0] else { panic!("un clic en el número eligió una pieza suelta ({:?})", est.sel) };
         let t = est.sc.cajas[j].plain();
         assert!(t.contains("123.456") && t.contains("pez"), "la línea elegida no es la del número y el nombre: {t:?}");
+        // el punto medio no se queda en guion (se mide por su tinta, tan alta como ancha)
+        assert!(t.contains("456 · Mar"), "el punto medio de la línea se leyó mal: {t:?}");
     }
     // doble clic en la M: escribir en el texto, con el cursor donde se pinchó (entre «DOO» y «MSDAY» o justo después de la M)
     let p = h.state().vista_estudio().a_pantalla(m.0, m.1); clic(&mut h, p, 2);
