@@ -150,7 +150,9 @@ fn main() {
             }
             let (w, h, px) = ses.pintar(&rs);
             guardar_png(&od.join(format!("{id}_app.png")), w, h, &px);
-            let zona: Vec<[f64; 4]> = plan.iter().map(|(k, _)| lineas[*k].caja).collect();
+            // la zona tocada: las cajas viejas y, si el texto nuevo ocupa más, también sus cajas nuevas
+            let nuevas = ses.lineas(&rs);
+            let zona: Vec<[f64; 4]> = plan.iter().flat_map(|(k, _)| { let l = &lineas[*k]; std::iter::once(l.caja).chain(nuevas.iter().filter(|n| n.uid == l.uid).map(|n| n.caja)) }).collect();
             let mut v = json!({"id": id, "parte": x["parte"], "modo": if cambio.is_some() { "cambiar" } else { "borrar" }, "lineas": lineas.len(),
                 "hallada": !plan.is_empty(), "coste": coste, "tocadas": tocadas, "fallos": fallos, "zona": union(&zona),
                 "leidas": lineas.iter().map(|l| json!({"texto": l.texto, "caja": l.caja, "fuente": l.fuente})).collect::<Vec<_>>(),

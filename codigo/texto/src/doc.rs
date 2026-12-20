@@ -371,23 +371,59 @@ fn apretar(src: &Img, caja: [f64; 5]) -> Option<(f64, f64, f64, f64)> {
     Some((cx + du * c - dv * s, cy + du * s + dv * c, nw, nh))
 }
 
-/// nativo: las líneas que encuentra el detector de texto (detector_nn, PP-OCRv5) donde no hay ninguna línea leída:
-/// letras con contorno o sombra sobre fotos, rótulos de colores, texto suelto que el análisis de página de Tesseract no
-/// ve. Cada una se lee con el segundo lector (lector_nn) y se queda si lo leído es texto con buena confianza.
+/// Cuántas letras de `p` no casan dentro de `t` en el mejor sitio (distancia de edición de `p` contra un trozo de `t`).
+fn cambios_dentro(p: &[char], t: &[char]) -> usize {
+    if p.is_empty() { return 0; }
+    let mut prev = vec![0usize; t.len() + 1];
+    for (i, &a) in p.iter().enumerate() {
+        let mut cur = vec![i + 1; t.len() + 1];
+        for (j, &b) in t.iter().enumerate() { cur[j + 1] = (prev[j] + (a != b) as usize).min(prev[j + 1] + 1).min(cur[j] + 1); }
+        prev = cur;
+    }
+    prev.into_iter().min().unwrap_or(p.len())
+}
+fn letras_min(s: &str) -> Vec<char> { s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect() }
+
+/// nativo: las líneas que encuentra el detector de texto (detector_nn, PP-OCRv5) y el análisis de página de Tesseract no
+/// ve (letras con contorno o sombra sobre fotos, rótulos de colores, texto suelto) o ve solo a trozos («bathroo», «and»
+/// y «toilet» de «A bathroom with a / toilet and a sink»). Cada caja del detector se lee con el segundo lector:
+///  - si no la tapa ninguna línea leída, se añade si lo leído es texto con confianza (0,5 desde tres letras; dos, 0,7;
+///    una sola, 0,97);
+///  - si la tapan líneas leídas que caen dentro de ella y el detector lee claramente más (y lo de esas líneas está en su
+///    lectura), la línea del detector las sustituye (con confianza 0,8).
 /// RECREAR_SIN_DETECTOR_NN lo quita.
-fn lineas_detector(src: &Img, out: &[Prop]) -> Vec<Prop> {
-    let (Some(det), Some(lec)) = (crate::detector_nn::global(), crate::lector_nn::global()) else { return vec![] };
-    let ya: Vec<[f64; 4]> = out.iter().filter(|q| q.usar).map(|q| caja_recta(q.cx, q.cy, q.w, q.h, q.ang)).collect();
+fn lineas_detector(src: &Img, out: &mut Vec<Prop>) {
+    let (Some(det), Some(lec)) = (crate::detector_nn::global(), crate::lector_nn::global()) else { return };
+    let dep = std::env::var_os("RECREAR_DEPURA_DETECTOR").is_some();
+    let cajas_out: Vec<[f64; 4]> = out.iter().map(|q| caja_recta(q.cx, q.cy, q.w, q.h, q.ang)).collect();
+    let mut quitar: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let mut nuevas: Vec<Prop> = Vec::new();
     for c in det.detectar(&src.rgba, src.w, src.h) {
         let [cx, cy, w, h, ang] = c.caja;
         let b = caja_recta(cx, cy, w, h, ang); let area = ((b[2] - b[0]) * (b[3] - b[1])).max(1.0);
-        if ya.iter().map(|y| inter_cajas(b, *y)).sum::<f64>() / area >= 0.3 { continue; }
-        let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { continue };
-        // una sola letra o cifra (la «a» de una frase partida en dos cajas) solo si el lector está casi seguro: los
-        // trozos de logotipos que parecen una letra se leen con poca confianza
-        let nl = texto.chars().filter(|ch| ch.is_alphanumeric()).count();
-        if conf < 0.8 || nl == 0 || (nl == 1 && conf < 0.97) { continue; }
+        let vivas = || out.iter().enumerate().filter(|(i, q)| q.usar && !quitar.contains(i));
+        let tapada = vivas().map(|(i, _)| inter_cajas(b, cajas_out[i])).sum::<f64>() / area;
+        // las líneas leídas que caen dentro de esta caja (al menos el 60 % de su área)
+        let dentro: Vec<usize> = vivas().filter(|(i, _)| { let y = cajas_out[*i]; inter_cajas(b, y) / ((y[2] - y[0]) * (y[3] - y[1])).max(1.0) >= 0.6 }).map(|(i, _)| i).collect();
+        if tapada >= 0.3 && dentro.is_empty() { if dep { eprintln!("DETECTOR fuera: tapada {:.0} % por líneas leídas, caja {:?}", 100.0 * tapada, c.caja.map(|v| v.round())); } continue; }
+        let Some((texto, conf)) = lec.leer_caja(&src.rgba, src.w, src.h, crate::detector_nn::caja_para_lector(c.caja)) else { if dep { eprintln!("DETECTOR fuera: el lector no lee nada en {:?}", c.caja.map(|v| v.round())); } continue };
+        let ld = letras_min(&texto); let nl = ld.len();
+        let sustituye = tapada >= 0.3;
+        if sustituye {
+            // ¿lee claramente más que las líneas que tapa, y lo de ellas está en su lectura?
+            let suyas: Vec<Vec<char>> = dentro.iter().map(|&i| letras_min(&out[i].text)).collect();
+            let n_suyas: usize = suyas.iter().map(|v| v.len()).sum();
+            let casan = suyas.iter().all(|v| cambios_dentro(v, &ld) * 10 <= 3 * v.len().max(1));
+            if conf < 0.8 || nl < n_suyas + 2 || !casan {
+                if dep { eprintln!("DETECTOR fuera: tapada {:.0} % y «{texto}» ({conf:.2}) no mejora {:?}", 100.0 * tapada, dentro.iter().map(|&i| out[i].text.clone()).collect::<Vec<_>>()); }
+                continue;
+            }
+        } else if nl == 0 || (nl == 1 && conf < 0.97) || (nl == 2 && conf < 0.7) || conf < 0.5 {
+            // una sola letra o cifra (la «a» de una frase partida en dos cajas) solo si el lector está casi seguro: los
+            // trozos de logotipos que parecen una letra se leen con poca confianza
+            if dep { eprintln!("DETECTOR fuera: «{texto}» confianza {conf:.2}"); }
+            continue;
+        }
         let (x, y, ww, hh) = apretar(src, c.caja).unwrap_or((cx, cy, (w - 0.4 * h).max(2.0), h / 1.4));
         let mut q = Prop { text: texto, conf: conf as f64 * 100.0, cx: x, cy: y, w: ww, h: hh, ang, ang_local: ang, found: Some("detector"), sparse: true, ..Default::default() };
         // el giro: el de la tinta afina el del detector si está cerca; si se aleja más de 1°, manda el del detector (que
@@ -396,10 +432,14 @@ fn lineas_detector(src: &Img, out: &[Prop]) -> Vec<Prop> {
         if (a_tinta - ang).abs() <= 0.0175 || std::env::var_os("RECREAR_DET_ANGULO_TINTA").is_some() { q.ang = a_tinta; }
         q.ang_local = q.ang;
         q.usar = doc_use(q.conf, &q.text);
-        if std::env::var_os("RECREAR_DEPURA_DETECTOR").is_some() { eprintln!("DETECTOR «{}» conf {:.2} caja {:?} → [{x:.1}, {y:.1}, {ww:.1}, {hh:.1}, {:.2}°]", q.text, conf, c.caja, q.ang.to_degrees()); }
-        if q.usar { nuevas.push(q); }
+        if !q.usar { if dep { eprintln!("DETECTOR fuera: «{}» no pasa doc_use", q.text); } continue; }
+        if dep { eprintln!("DETECTOR «{}» conf {:.2} caja {:?} → [{x:.1}, {y:.1}, {ww:.1}, {hh:.1}, {:.2}°]{}", q.text, conf, c.caja.map(|v| (v * 10.0).round() / 10.0), q.ang.to_degrees(),
+            if sustituye { format!(" en lugar de {:?}", dentro.iter().map(|&i| out[i].text.clone()).collect::<Vec<_>>()) } else { String::new() }); }
+        if sustituye { quitar.extend(dentro.iter().copied()); }
+        nuevas.push(q);
     }
-    nuevas
+    let mut k = 0; out.retain(|_| { let r = !quitar.contains(&k); k += 1; r });
+    out.extend(nuevas);
 }
 
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
@@ -437,7 +477,7 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
         for q in out.iter_mut() { if (q.ang - ang).abs() > 0.03 && crate::ocr::giro_pagina_vale(src, q, ang) { q.ang = ang; } }
     }
     // nativo: las líneas que solo ve el detector de texto (contorno o sombra sobre fotos, rótulos de colores)
-    out.extend(lineas_detector(src, &out));
+    lineas_detector(src, &mut out);
     if std::env::var_os("RECREAR_SIN_COLORES").is_none() { out = out.into_iter().flat_map(|q| partir_color(src, q)).collect(); }
     for q in out.iter_mut() { let t = crate::ocr::junta_web(&q.text); if t != q.text { q.text = t; q.gaps.clear(); q.narrow.clear(); q.alt = None; } }
     for q in out.iter_mut() { if !q.usar { q.usar = doc_use(q.conf, &q.text); } }

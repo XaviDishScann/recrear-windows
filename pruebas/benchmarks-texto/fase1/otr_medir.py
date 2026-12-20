@@ -48,6 +48,7 @@ def medir(arg):
     G = np.asarray(Image.open(os.path.join(mdir, x["objetivo_img"])).convert("RGB")).astype(float)
     P = np.asarray(Image.open(pa).convert("RGB")).astype(float)
     m0 = np.abs(I - G).max(2) > 0
+    if not m0.any(): c.update(error="sin texto (la entrada es igual a la limpia)"); return c
     m = ndimage.binary_dilation(m0, iterations=2); m6 = ndimage.binary_dilation(m0, iterations=6)
     e = np.abs(gris(P) - gris(G)) > 20
     ce = e & np.roll(e, 1, 0) & np.roll(e, -1, 0) & np.roll(e, 1, 1) & np.roll(e, -1, 1)
@@ -68,10 +69,13 @@ def resumen(C):
     n = len(C)
     if not n: return {}
     med = lambda k: round(float(np.mean([c[k] for c in C])), 4)
+    mediana = lambda k: round(float(np.median([c[k] for c in C])), 4)
     out = {"casos": n, "con_algo_borrado_%": round(100 * sum(1 for c in C if c["borradas"]) / n, 2),
            "cubierta_media": med("cubierta") if all(c.get("cubierta") is not None for c in C) else None,
            "psnr": med("psnr"), "psnr_entrada": med("psnr_entrada"), "psnr_texto": med("psnr_texto"), "psnr_texto_entrada": med("psnr_texto_entrada"),
            "ssim": med("ssim"), "ssim_entrada": med("ssim_entrada"), "peps": med("peps"), "pceps": med("pceps"),
+           "psnr_texto_mediana": mediana("psnr_texto"), "psnr_texto_entrada_mediana": mediana("psnr_texto_entrada"),
+           "texto_mejor_que_entrada_%": round(100 * sum(1 for c in C if c["psnr_texto"] > c["psnr_texto_entrada"] + 0.5) / n, 2),
            "fuera_0px_%": round(100 * sum(1 for c in C if c["fuera"] == 0) / n, 2)}
     if all("palabras_vistas" in c for c in C):
         v = sum(c["palabras_vistas"] for c in C); q = sum(c["palabras_quedan"] for c in C)
@@ -89,6 +93,6 @@ if __name__ == "__main__":
     with Pool(hilos) as p: casos = [c for c in p.map(medir, [(x, MDIR, RDIR) for x in muestra], chunksize=1) if c]
     out = {"holdout": resumen([c for c in casos if c["parte"] == "holdout"]), "train": resumen([c for c in casos if c["parte"] == "train"]),
            "OTR_easy": resumen([c for c in casos if c["conjunto"] == "OTR_easy"]), "OTR_hard": resumen([c for c in casos if c["conjunto"] == "OTR_hard"]),
-           "errores": sum(1 for c in casos if "error" in c)}
+           "errores": sum(1 for c in casos if "error" in c), "sin_texto": sum(1 for c in casos if c.get("error", "").startswith("sin texto"))}
     print(json.dumps(out, ensure_ascii=False, indent=1))
     if sal: json.dump({"resumen": out, "casos": casos}, open(sal, "w"), ensure_ascii=False, indent=1)

@@ -21,8 +21,9 @@ pub struct DetectorNn { plan: Plan }
 pub struct CajaDet { pub caja: [f64; 5], pub prob: f32 }
 
 /// El lado largo con que se mira la imagen: las pequeñas se agrandan hasta él (el texto pequeño se ve mejor) y las
-/// grandes se reducen hasta LADO_MAX (el tiempo crece con el área).
-const LADO: usize = 960;
+/// grandes se reducen hasta LADO_MAX (el tiempo crece con el área). Medido en OTR (entrenamiento, 302 palabras sobre
+/// fotos): a 960 encuentra el 93,1 %, a 1280 el 95,4 % y a 1600 el 96,4 %.
+const LADO: usize = 1600;
 const LADO_MAX: usize = 1920;
 const UMBRAL: f32 = 0.3;
 const UMBRAL_CAJA: f32 = 0.6;
@@ -79,7 +80,10 @@ impl DetectorNn {
     pub fn mapa(&self, rgba: &[u8], iw: usize, ih: usize) -> Option<(Vec<f32>, usize, usize)> {
         if iw < 2 || ih < 2 || rgba.len() < iw * ih * 4 { return None; }
         let largo = iw.max(ih) as f64;
-        let k = if largo < LADO as f64 { LADO as f64 / largo } else if largo > LADO_MAX as f64 { LADO_MAX as f64 / largo } else { 1.0 };
+        // RECREAR_DET_LADO / RECREAR_DET_LADO_MAX: para medir otras escalas (las pruebas)
+        let lado = std::env::var("RECREAR_DET_LADO").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(LADO as f64);
+        let lado_max = std::env::var("RECREAR_DET_LADO_MAX").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(LADO_MAX as f64).max(lado);
+        let k = if largo < lado { lado / largo } else if largo > lado_max { lado_max / largo } else { 1.0 };
         // múltiplos de 32 (las cinco reducciones a la mitad del modelo)
         let a32 = |v: f64| (((v / 32.0).round() as usize).max(1)) * 32;
         let (mw, mh) = (a32(iw as f64 * k), a32(ih as f64 * k));
