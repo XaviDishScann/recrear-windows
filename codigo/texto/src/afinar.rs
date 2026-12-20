@@ -8,7 +8,7 @@ use crate::fuentes::Cara;
 use crate::lienzo::{Img, Tinta};
 use skia_safe::Matrix;
 
-fn rgb(h: &str) -> [f64; 3] { if h.len() < 7 { return [0.0; 3]; } [1, 3, 5].map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f64) }
+pub fn rgb(h: &str) -> [f64; 3] { if h.len() < 7 { return [0.0; 3]; } [1, 3, 5].map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f64) }
 
 /// Lo afinado de una línea: origen, cuerpo, espaciado y giro, y cuánto bajó la diferencia (0..1).
 #[derive(Clone, Debug)]
@@ -232,9 +232,14 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     // vecina): se queda la banda de filas con tinta que contiene la línea base leída y, en ella, el tramo seguido de columnas
     // (con huecos de palabra) con más tinta; lo de fuera no cuenta.
     // la caja leída de la línea (centro, ancho, alto, giro), si se sabe: lo que queda lejos de ella no es de esta línea
-    // (prueba) RECREAR_CAJA_LIMPIA: también con fondo limpio (en un documento, la línea de encima, la de debajo o una raya
-    // entran en el recorte)
-    let caja_limpia = std::env::var_os("RECREAR_CAJA_LIMPIA").is_some();
+    // nativo: también con fondo limpio si el recorte trae algo de otra cosa: en un documento entran la línea de encima, la
+    // de debajo o una raya, y la tinta mide más alto de lo que cabe en una línea (1,45 cuerpos). Con la tinta de una línea
+    // sola no se toca (la caja leída puede dejarse fuera un número del comienzo: «86 files selected»).
+    // RECREAR_CAJA_LIMPIA la aplica siempre; RECREAR_SIN_CAJA_LIMPIA, nunca con fondo limpio.
+    let caja_limpia = std::env::var_os("RECREAR_CAJA_LIMPIA").is_some() || (limpia && std::env::var_os("RECREAR_SIN_CAJA_LIMPIA").is_none() && {
+        let (mut v0, mut v1) = (f64::MAX, f64::MIN);
+        for yy in 0..h { for xx in 0..w { if ink[yy * w + xx] >= 0.5 { let v = -s * xx as f64 + c * yy as f64; v0 = v0.min(v); v1 = v1.max(v + 1.0); } } }
+        v1 > v0 && v1 - v0 > 1.45 * size });
     if let Some(q) = caja.filter(|q| (!limpia || caja_limpia) && q[2] > 2.0 && q[3] > 2.0 && std::env::var_os("RECREAR_SIN_CAJA").is_none()) {
         let (uc, vc) = (c * (q[0] - x0 as f64) + s * (q[1] - y0 as f64), -s * (q[0] - x0 as f64) + c * (q[1] - y0 as f64));
         let (mu, mv) = (q[2] / 2.0 + 0.3 * q[3], q[3] / 2.0 + 0.15 * q[3] + 2.0);
@@ -486,9 +491,42 @@ pub fn color_dentro(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: 
     Some(format!("#{r:02X}{g:02X}{b:02X}"))
 }
 
-/// color_dentro, aceptado solo si sigue siendo el color del texto: al menos al 60 % de la distancia al fondo del color leído.
+/// El color del texto por la cobertura (nativo): con la línea afinada, cada píxel del Original es el fondo más la
+/// cobertura de la letra por (texto − fondo); por mínimos cuadrados sale el color del texto de todos los píxeles con algo
+/// de letra (cobertura de 0,25 o más), también en letra fina o pequeña, donde no hay píxeles del todo dentro y el color
+/// de la lectura se extrapolaba de más («#1C1C1C» leído «#000000»). None con menos de 30 píxeles así, o si el fondo de
+/// alrededor no es parejo (en una foto el fondo de cada píxel es otro). RECREAR_SIN_COLOR_COBERTURA lo quita.
+pub fn color_cobertura(src: &Img, cara: &Cara, f: &crate::ocr::Fuente) -> Option<String> {
+    if std::env::var_os("RECREAR_SIN_COLOR_COBERTURA").is_some() || f.text.trim().is_empty() || f.size < 4.0 { return None; }
+    let (text, size, sp, ws, x, y, ang) = (f.text.as_str(), f.size, f.sp, f.ws, f.x, f.y, f.ang);
+    let w0 = cara.ancho(text, size, sp) + ws * text.trim().chars().filter(|c| *c == ' ').count() as f64; let (c, s) = (ang.cos(), ang.sin());
+    let pts: Vec<(f64, f64)> = [(-0.4 * size, -1.2 * size), (w0 + 0.4 * size, -1.2 * size), (-0.4 * size, 0.5 * size), (w0 + 0.4 * size, 0.5 * size)].iter().map(|&(u, q)| (x + c * u - s * q, y + s * u + c * q)).collect();
+    let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize; let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
+    let x1 = (pts.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil() as usize).min(src.w); let y1 = (pts.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil() as usize).min(src.h);
+    if x1 <= x0 + 2 || y1 <= y0 + 2 { return None; }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut tin = Tinta::nueva(w, h);
+    let mut m = Matrix::new_identity(); m.pre_translate(((x - x0 as f64) as f32, (y - y0 as f64) as f32)); if ang != 0.0 { m.pre_rotate((ang * 180.0 / std::f64::consts::PI) as f32, None); }
+    let a = tin.pintar(&cara.trazo_ws(text, size, sp, ws, 0.0, 0.0).with_transform(&m)).to_vec();
+    let bg = rgb(&f.bg);
+    // el fondo de alrededor (sin letra) tiene que parecerse al fondo leído: si no, la cuenta no vale
+    let (mut nfuera, mut lejos) = (0usize, 0usize);
+    let (mut num, mut den, mut n) = ([0f64; 3], 0f64, 0usize);
+    for yy in 0..h { for xx in 0..w {
+        let al = a[yy * w + xx] as f64 / 255.0; let j = ((y0 + yy) * src.w + x0 + xx) * 4; let p = &src.rgba[j..j + 3];
+        if al == 0.0 { nfuera += 1; if (0..3).map(|q| (p[q] as f64 - bg[q]).powi(2)).sum::<f64>().sqrt() > 40.0 { lejos += 1; } continue; }
+        if al < 0.25 { continue; }
+        for q in 0..3 { num[q] += al * (p[q] as f64 - bg[q]); } den += al * al; n += 1;
+    } }
+    if n < 30 || den <= 0.0 || nfuera == 0 || lejos as f64 > 0.25 * nfuera as f64 { return None; }
+    let col: Vec<u8> = (0..3).map(|q| (bg[q] + num[q] / den).round().clamp(0.0, 255.0) as u8).collect();
+    Some(format!("#{:02X}{:02X}{:02X}", col[0], col[1], col[2]))
+}
+
+/// color_dentro (o, si no hay píxeles del todo dentro de las letras, color_cobertura), aceptado solo si sigue siendo el
+/// color del texto: al menos al 60 % de la distancia al fondo del color leído.
 pub fn color_texto(src: &Img, cara: &Cara, f: &crate::ocr::Fuente) -> Option<String> {
-    let c = color_dentro(src, cara, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang)?;
+    let c = color_dentro(src, cara, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang).or_else(|| color_cobertura(src, cara, f))?;
     let (n, o, b) = (rgb(&c), rgb(&f.fill), rgb(&f.bg));
     let d = |a: [f64; 3], z: [f64; 3]| ((a[0] - z[0]).powi(2) + (a[1] - z[1]).powi(2) + (a[2] - z[2]).powi(2)).sqrt();
     if d(n, b) < 0.6 * d(o, b) { return None; }
@@ -640,6 +678,22 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
         if dep { eprintln!("  confusiones espacio «{}» → «{t}» {:?}", cur.text, e); }
         if let Some((ea, eb)) = e { if mejora(ea, eb) { cur = g; cambio = true; } }
     }
+    // nativo: una «x» suelta entre dos números es el signo de multiplicar («105 × 86 cm», «4 × 18 × 18»): se pone salvo
+    // que el dibujo diga claramente la letra
+    if local && cara.tiene('×' as u32) {
+        let cs: Vec<char> = cur.text.chars().collect();
+        let num = |a: usize, b: usize| -> bool { let t: String = cs[a..b].iter().collect(); let t = t.trim_matches(|c: char| ",.;:()".contains(c)); !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.') && t.chars().any(|c| c.is_ascii_digit()) };
+        let mut cambios = vec![];
+        for i in 2..cs.len().saturating_sub(2) {
+            if (cs[i] == 'x' || cs[i] == 'X') && cs[i - 1] == ' ' && cs[i + 1] == ' ' {
+                let a = cs[..i - 1].iter().rposition(|c| *c == ' ').map_or(0, |p| p + 1); let b = cs[i + 2..].iter().position(|c| *c == ' ').map_or(cs.len(), |p| p + i + 2);
+                if num(a, i - 1) && num(i + 2, b) { cambios.push(i); }
+            }
+        }
+        for i in cambios { let e = errores_letra(src, &cur, i, '×');
+            if dep { eprintln!("  confusiones «{}» {i}: x→× {:?}", cur.text, e); }
+            if e.map_or(true, |(eo, ec)| !mejora_letra(ec, eo)) { cur.text = cur.text.chars().enumerate().map(|(k, x)| if k == i { '×' } else { x }).collect(); cambio = true; } }
+    }
     let chars: Vec<char> = cur.text.chars().collect();
     for i in 0..chars.len() {
         let c = cur.text.chars().nth(i)?;
@@ -696,6 +750,9 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
             // una marca que aparece o desaparece (la misma letra base): la diferencia ha de bajar al menos el 60 % del área
             // de tinta de la marca (lo que dibuja de más o de menos); un roce con otra línea no llega
             let marca = local && base(o) == base(c) && o != c;
+            // una tilde de más sobre una mayúscula no: las de verdad se leen (son grandes) y al comenzar una línea la de
+            // más «explica» los rabos de la línea de encima («Á propuesta», «Álcalá»)
+            if marca && c.is_uppercase() && base(c) == c { continue; }
             let e = if local { errores_letra_area(src, &cur, i, o).and_then(|(eo, ec, ao, ac)| if marca && ec - eo < 0.6 * (ao - ac).abs() { if dep { eprintln!("  confusiones «{}» {i}: {c}→{o} marca sin tinta ({:.1} de {:.1})", cur.text, ec - eo, (ao - ac).abs()); } None } else { Some((eo, ec)) }) } else { errores(src, &g, &cur) };
             if dep && local { eprintln!("  confusiones «{}» {i}: {c}→{o} {:?}", cur.text, e); }
             let gana = |ea: f64, eb: f64| if local { mejora_letra(ea, eb) } else { mejora(ea, eb) };
@@ -851,6 +908,45 @@ pub fn tramos_estilo(src: &Img, f: &crate::ocr::Fuente) -> Option<Vec<(usize, us
     }
     if tramos.len() < 2 { return None; }
     Some(tramos)
+}
+
+/// Guiones (nativo): el guion, la raya corta y la raya larga («-», «–», «—») miden 1/3, 1/2 y 1 cuerpo, y la lectura
+/// los cambia («2026.–El» leído «2026.—El»); con el largo equivocado todo lo que sigue se corre y gana otra fuente. Se mide
+/// en la tinta, sin fuente: cerca de donde la línea pone el guion (a un cuerpo largo), las columnas con un trazo a la
+/// altura del guion y nada encima ni debajo; el tramo seguido más cercano es el guion, y su largo dice cuál es (menos de
+/// 0,40 cuerpos, guion; hasta 0,78, raya corta; más, raya larga). Devuelve el texto corregido. RECREAR_SIN_GUIONES.
+pub fn guiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
+    if std::env::var_os("RECREAR_SIN_GUIONES").is_some() || f.size < 8.0 { return None; }
+    let cara = f.cara()?;
+    let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if vv.sqrt() < 40.0 { return None; }
+    let tinta = |x: f64, y: f64| -> f64 { if x < 0.0 || y < 0.0 { return 0.0; } let (xi, yi) = (x as usize, y as usize); if xi >= src.w || yi >= src.h { return 0.0; }
+        let j = (yi * src.w + xi) * 4; let p = &src.rgba[j..j + 3]; (((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0) };
+    let (cs, sn) = (f.ang.cos(), f.ang.sin()); let sz = f.size;
+    let en = |u: f64, q: f64| tinta(f.x + cs * u - sn * q, f.y + sn * u + cs * q);
+    let maxv = |u: f64, a: f64, b: f64| { let mut m = 0f64; let mut q = a * sz; while q <= b * sz { m = m.max(en(u, q)); q += 1.0; } m };
+    let chars: Vec<char> = f.text.chars().collect();
+    let mut cur = chars.clone(); let mut cambio = false;
+    for (i, &c) in chars.iter().enumerate() {
+        if !"-–—".contains(c) { continue; }
+        let Some((_, xa, xb)) = cara.trazo_sin_tramo(&f.text, f.size, f.sp, f.ws, i, i + 1) else { continue };
+        let uc = (xa + xb) / 2.0;
+        let (u0, u1) = ((uc - 1.3 * sz).floor() as i64, (uc + 1.3 * sz).ceil() as i64);
+        // columnas de guion: trazo a su altura (de 0,18 a 0,42 cuerpos sobre la base) y limpio encima y debajo
+        let es: Vec<bool> = (u0..=u1).map(|u| { let u = u as f64; maxv(u, -0.42, -0.18) >= 0.5 && maxv(u, -0.80, -0.52) < 0.3 && maxv(u, -0.10, 0.10) < 0.3 }).collect();
+        let mut tramos: Vec<(f64, f64)> = vec![]; let mut k = 0;
+        while k < es.len() { if !es[k] { k += 1; continue; } let st = k; while k < es.len() && es[k] { k += 1; } tramos.push(((u0 + st as i64) as f64, (u0 + k as i64) as f64)); }
+        let Some(&(a, b)) = tramos.iter().filter(|t| t.1 - t.0 >= 0.12 * sz).min_by(|p, q| ((p.0 + p.1) / 2.0 - uc).abs().partial_cmp(&((q.0 + q.1) / 2.0 - uc).abs()).unwrap()) else { continue };
+        let largo = (b - a) / sz;
+        // el largo de la tinta de cada guion en la propia fuente (en Poppins o Montserrat el guion es más largo que en
+        // Arial): gana el más cercano; sin la fuente, las proporciones de Arial (1/4, 1/2 y 1 cuerpo de tinta)
+        let propio = |g: char| -> Option<f64> { if !cara.tiene(g as u32) { return None; } let b = cara.trazo(&g.to_string(), sz, 0.0, 0.0, 0.0).compute_tight_bounds(); (b.width() > 0.0).then(|| b.width() as f64 / sz) };
+        let refs: Vec<(char, f64)> = [('-', 0.25), ('–', 0.55), ('—', 1.0)].iter().map(|&(g, d)| (g, propio(g).unwrap_or(d))).collect();
+        let o = refs.iter().min_by(|p, q| (p.1.ln() - largo.max(0.01).ln()).abs().partial_cmp(&(q.1.ln() - largo.max(0.01).ln()).abs()).unwrap()).map(|r| r.0).unwrap_or(c);
+        if std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some() { eprintln!("  guion {i} «{c}»: trazo de {largo:.2} cuerpos → «{o}»"); }
+        if o != c && cara.tiene(o as u32) { cur[i] = o; cambio = true; }
+    }
+    if cambio { Some(cur.into_iter().collect()) } else { None }
 }
 
 /// Letras distintas entre dos textos (inserciones, borrados y cambios).

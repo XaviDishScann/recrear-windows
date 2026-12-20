@@ -826,6 +826,14 @@ pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
         if let Some((fam, wt, it, a)) = medir(0, || crate::afinar::elegir_en(src, f, todas, Some(caja))) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
         // la segunda lectura (lector neuronal): si lee otra cosa, decide el dibujo
         if let Some(e) = medir(1, || crate::afinar::otra_lectura(src, f, todas, caja)) { err = Some(e); r.text = f.text.clone(); }
+        // guiones con su largo (con el equivocado, lo que sigue se corre y gana otra fuente): con ellos, otra vez la fuente
+        if let Some(t) = crate::afinar::guiones(src, f) {
+            let mut g = f.clone(); g.text = t;
+            if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, &g, todas, Some(caja)) {
+                g.fam = fam; g.wt = wt; g.it = it; g.x = a.x; g.y = a.y; g.size = a.size; g.sp = a.sp; g.ang = a.ang; g.ws = a.ws; err = Some(a.err);
+            }
+            *f = g; r.text = f.text.clone();
+        }
         // espacios de más entre dos partes de la línea: con ellos, otra vez la fuente (con un solo espacio no encajaba ninguna)
         if let Some(t) = crate::afinar::espacios_dobles(src, f) {
             let mut g = f.clone(); g.text = t;
@@ -834,7 +842,16 @@ pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
             }
             *f = g; r.text = f.text.clone();
         }
-        if let Some(c) = f.cara() { if let Some(col) = medir(2, || crate::afinar::color_texto(src, &c, f)) { f.fill = col; } }
+        if let Some(c) = f.cara() { if let Some(col) = medir(2, || crate::afinar::color_texto(src, &c, f)) {
+            // nativo: con el color de la lectura más oscuro (o más claro) que el de verdad, la tinta parece más fina (o más
+            // gruesa) y gana otro grosor (un 400 leído 300); si el color medido cambia de verdad, otra vez la fuente con él.
+            // RECREAR_SIN_RECOLOR lo quita.
+            let lejos = { let (a, b) = (crate::afinar::rgb(&f.fill), crate::afinar::rgb(&col)); ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() > 24.0 };
+            f.fill = col;
+            if lejos && std::env::var_os("RECREAR_SIN_RECOLOR").is_none() {
+                if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; err = Some(a.err); }
+            }
+        } }
         if let Some(t) = medir(3, || crate::afinar::primera_letra(src, f)) { f.text = t.clone(); r.text = t; }
         // nativo: la diferencia que queda (si no se midió, la de la línea tal cual), y por píxel de línea (ancho × cuerpo):
         // con una fuente mal elegida la línea dibuja mal y las correcciones letra a letra no son de fiar («–El» → «-e1»),

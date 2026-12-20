@@ -1,8 +1,9 @@
 """LICA (fase 2): lo que lee «Editar texto» en cada diseño (prueba_fontatlas como la app: texto, fuente, grosor, cursiva,
 cuerpo, interletraje y color de cada línea) frente a la verdad del diseño (lica_preparar.py).
 Uso: python3 -I lica_medir.py MUESTRA.json RES.jsonl [--salida X.json] [--catalogo DIR_FUENTES]
-Cada texto del diseño se queda con las líneas leídas cuyo centro cae en su caja (con un margen del 15 %); un texto de
-varias líneas junta las suyas de arriba abajo. Medidas, por parte (entrenamiento, reserva):
+Cada línea leída va al texto del diseño cuya caja (con un margen del 15 %) la cubre más (al menos la mitad de la línea;
+si empatan, la caja más pequeña: un texto dentro de otro); un texto de varias líneas junta las suyas de arriba abajo.
+Medidas, por parte (entrenamiento, reserva):
   - encontrados: textos con alguna línea leída encima;
   - exactos (espacios aparte) y CER del texto; también sin distinguir mayúsculas;
   - de la línea más larga del texto: familia exacta, grosor exacto, cursiva, cuerpo con menos del 5 % de error,
@@ -39,14 +40,33 @@ def centro(r):
     u, v = w / 2, -0.3 * s
     return x + math.cos(a) * u - math.sin(a) * v, y + math.sin(a) * u + math.cos(a) * v
 
+def caja_leida(r):
+    x, y, w, s, a = r["x"], r["y"], max(r.get("w", 0.0), 1.0), r["size"], r.get("ang", 0.0)
+    c, sn = math.cos(a), math.sin(a)
+    pts = [(x + c * u - sn * v, y + sn * u + c * v) for u in (0, w) for v in (-0.75 * s, 0.15 * s)]
+    return [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
+
+def cubre(caja, b):
+    """La parte de la línea (caja) que cae dentro de b."""
+    iw = max(0.0, min(caja[2], b[2]) - max(caja[0], b[0])); ih = max(0.0, min(caja[3], b[3]) - max(caja[1], b[1]))
+    return iw * ih / max(1e-6, (caja[2] - caja[0]) * (caja[3] - caja[1]))
+
 casos = []
 for i, t in M.items():
     v = R.get(i)
     if v is None: continue
     leidas = [(centro(r), r) for r in (v.get("af") or [])]
-    for tx in t["textos"]:
-        b = tx["caja"]; mw, mh = max(4.0, 0.15 * (b[2] - b[0])), max(4.0, 0.15 * (b[3] - b[1]))
-        mias = [(c, r) for c, r in leidas if b[0] - mw <= c[0] <= b[2] + mw and b[1] - mh <= c[1] <= b[3] + mh]
+    # cada línea leída, a un solo texto: el que más la cubre (con su margen), y entre iguales el de caja más pequeña
+    ancha = lambda b: [b[0] - max(4.0, 0.15 * (b[2] - b[0])), b[1] - max(4.0, 0.15 * (b[3] - b[1])), b[2] + max(4.0, 0.15 * (b[2] - b[0])), b[3] + max(4.0, 0.15 * (b[3] - b[1]))]
+    dueno = {}
+    for k, (c, r) in enumerate(leidas):
+        cl = caja_leida(r); mejor = None
+        for ti, tx in enumerate(t["textos"]):
+            b = tx["caja"]; f = cubre(cl, ancha(b)); area = (b[2] - b[0]) * (b[3] - b[1])
+            if f >= 0.5 and (mejor is None or f > mejor[0] + 1e-6 or (abs(f - mejor[0]) <= 1e-6 and area < mejor[1])): mejor = (f, area, ti)
+        if mejor: dueno[k] = mejor[2]
+    for ti, tx in enumerate(t["textos"]):
+        mias = [(c, r) for k, (c, r) in enumerate(leidas) if dueno.get(k) == ti]
         mias.sort(key=lambda m: (round(m[0][1] / max(4.0, 0.5 * (tx["cuerpo"] or 8))), m[0][0]))
         texto = norm(" ".join(r["text"] for _, r in mias)); ver = norm(tx["texto"])
         d = {"id": i, "parte": t["parte"], "categoria": t["categoria"], "girado": bool(tx["giro"]) if tx["giro"] is not None else True,
