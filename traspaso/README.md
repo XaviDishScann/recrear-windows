@@ -184,6 +184,11 @@ Total ≈ 150/200.
 - Volver a medir con el segundo lector: FontAtlas 3000, 25 documentos (corpus de la web, en `recrear-prueba`), GDB, VDE.
 - Estudio: siguientes por valor (alinear y repartir, capas). Lotes: QR en la plantilla y PDF por registro.
 - Leer el texto más deprisa (12,6 s en un cartel de 2 líneas): el detector neuronal y la identificación de la fuente.
+- Confusiones de letras con fuentes con remates: si la línea dibujada no cae justo sobre la tinta, gana la letra más
+  pequeña porque pinta menos de sobra («El Secretario» → «E1 secretariª» en PT Serif, batería de entrenamiento). Exigir
+  que la letra nueva no deje más tinta sin explicar que la leída, y medirlo en la batería de entrenamiento y en el BOE.
+  Ablación en 4 páginas limpias de entrenamiento (40 líneas): sin confusiones, exactas 82,5 → 85,0 %; sin espacios
+  dobles, familia 91,7 → 86,1 %; sin guiones, exactas 82,5 → 77,5 % (estos dos ayudan).
 - Formatos que faltan: AVIF, HEIC, JXL, RAW/DNG. Firma de código del instalador (necesita un certificado: decisión y
   coste de Xavi). Entrega en AMD y Nvidia reales (fase 9).
 - Rendimiento del segundo lector: tract es Rust puro pero más lento que ONNX Runtime; si hace falta, ort con la DLL.
