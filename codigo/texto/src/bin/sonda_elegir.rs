@@ -31,6 +31,8 @@ fn main() {
         let t = std::time::Instant::now();
         match recrear_texto::afinar::probar_escala(&src, &f, &sub) { Some((fm, wt, it, k, a)) => eprintln!("escala: {} {} {} ×{k:.3} err {:.1} size {:.2} x {:.1} y {:.1} ({} ms)", fm.nombre, wt, it, a.err, a.size, a.x, a.y, t.elapsed().as_millis()), None => eprintln!("escala: nada") }
     }
+    // SONDA_ESPACIOS: los espacios de más que ve la tinta (afinar::espacios_dobles)
+    if std::env::var_os("SONDA_ESPACIOS").is_some() { unsafe { std::env::set_var("RECREAR_DEPURA_CONFUSIONES", "1"); } eprintln!("espacios: {:?}", recrear_texto::afinar::espacios_dobles(&src, &f)); }
     unsafe { std::env::set_var("RECREAR_DEPURA_ELEGIR", "1"); }
     // SONDA_CAJA="cx,cy,w,h,giro": la caja leída de la línea (la que pasa afinar_fila_err)
     let caja: Option<[f64; 5]> = std::env::var("SONDA_CAJA").ok().map(|v| { let q: Vec<f64> = v.split(',').map(|x| x.parse().unwrap()).collect(); [q[0], q[1], q[2], q[3], q[4]] });

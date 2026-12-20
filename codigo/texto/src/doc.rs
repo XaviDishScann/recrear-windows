@@ -826,9 +826,30 @@ pub fn afinar_fila_err(src: &Img, r: &mut Fila, todas: &[Fam]) -> Option<f64> {
         if let Some((fam, wt, it, a)) = medir(0, || crate::afinar::elegir_en(src, f, todas, Some(caja))) { err = Some(a.err); if a.ganancia > 0.0 || !std::sync::Arc::ptr_eq(&fam, &f.fam) || wt != f.wt || it != f.it { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; } }
         // la segunda lectura (lector neuronal): si lee otra cosa, decide el dibujo
         if let Some(e) = medir(1, || crate::afinar::otra_lectura(src, f, todas, caja)) { err = Some(e); r.text = f.text.clone(); }
+        // espacios de más entre dos partes de la línea: con ellos, otra vez la fuente (con un solo espacio no encajaba ninguna)
+        if let Some(t) = crate::afinar::espacios_dobles(src, f) {
+            let mut g = f.clone(); g.text = t;
+            if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, &g, todas, Some(caja)) {
+                g.fam = fam; g.wt = wt; g.it = it; g.x = a.x; g.y = a.y; g.size = a.size; g.sp = a.sp; g.ang = a.ang; g.ws = a.ws; err = Some(a.err);
+            }
+            *f = g; r.text = f.text.clone();
+        }
         if let Some(c) = f.cara() { if let Some(col) = medir(2, || crate::afinar::color_texto(src, &c, f)) { f.fill = col; } }
         if let Some(t) = medir(3, || crate::afinar::primera_letra(src, f)) { f.text = t.clone(); r.text = t; }
-        if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() { if let Some(t) = medir(4, || crate::afinar::confusiones(src, f)) { f.text = t.clone(); r.text = t; } }
+        // nativo: la diferencia que queda (si no se midió, la de la línea tal cual), y por píxel de línea (ancho × cuerpo):
+        // con una fuente mal elegida la línea dibuja mal y las correcciones letra a letra no son de fiar («–El» → «-e1»),
+        // así que solo se hacen si la línea dibuja bien (RECREAR_CONFUSIONES_TOPE, 0,03; en el BOE las buenas dan 0,005)
+        if err.is_none() { err = f.cara().and_then(|c| crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg)).map(|a| a.err); }
+        let tope: f64 = std::env::var("RECREAR_CONFUSIONES_TOPE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.03);
+        let dens = f.cara().map(|c| c.ancho(&f.text, f.size, f.sp)).filter(|w| *w > 0.0).and_then(|w| err.map(|e| e / (w * f.size.max(1.0))));
+        let bien = std::env::var_os("RECREAR_CONFUSIONES_LINEA").is_some() || dens.map_or(true, |d| d <= tope);
+        if std::env::var_os("RECREAR_SIN_CONFUSIONES").is_none() && bien { if let Some(t) = medir(4, || crate::afinar::confusiones(src, f)) {
+            // un cambio que mueve lo que sigue (guion, espacio, signo) cambia el dibujo de toda la línea: otra vez la fuente
+            let antes: Vec<char> = f.text.chars().collect(); let nuevo: Vec<char> = t.chars().collect();
+            let mueve = antes.len() != nuevo.len() || antes.iter().zip(nuevo.iter()).any(|(a, b)| a != b && "-–— ×x".contains(*a));
+            f.text = t.clone(); r.text = t;
+            if mueve { if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, todas, Some(caja)) { f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws; err = Some(a.err); } }
+        } }
     }
     err
 }
@@ -882,11 +903,15 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
     if total < 20.0 { return; }
     let mut orden: Vec<(String, f64)> = peso.into_iter().collect(); orden.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
     let dom: Vec<String> = orden.iter().take(3).filter(|(_, w)| *w >= 0.15 * total).map(|(n, _)| n.clone()).collect();
+    if std::env::var_os("RECREAR_DEPURA_ARMONIA").is_some() { eprintln!("  armonía: familias del documento {dom:?} de {orden:?}"); }
     if dom.is_empty() { return; }
     let sub: Vec<Fam> = todas.iter().filter(|f| dom.contains(&f.f.nombre)).cloned().collect();
     if sub.is_empty() { return; }
     rows.par_iter_mut().zip(errs.par_iter()).for_each(|(r, e)| {
-        let (Some(e0), Some(f)) = (e, r.f.as_mut()) else { return };
+        let Some(f) = r.f.as_mut() else { return };
+        // la diferencia de la línea; si el afinado no la dio (no encontró cara mejor), la de la línea tal cual
+        let e0 = match e { Some(v) => *v, None => match f.cara().and_then(|c| crate::afinar::linea(src, &c, &f.text, f.size, f.sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg)) { Some(a) => a.err, None => return } };
+        let e0 = &e0;
         if dom.contains(&f.fam.nombre) { return; }
         let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
         if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, &sub, Some(caja)) {
@@ -900,7 +925,9 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
         // criba, que no escala, elige una condensada): gana si dibuja claramente mejor (un 10 % menos de diferencia).
         // RECREAR_SIN_ESCALA_H lo quita.
         if std::env::var_os("RECREAR_SIN_ESCALA_H").is_none() && f.text.chars().filter(|c| c.is_alphanumeric()).count() >= 4 {
-            if let Some((fam, wt, it, k, a)) = crate::afinar::probar_escala(src, f, &sub) {
+            let pe = crate::afinar::probar_escala(src, f, &sub);
+            if std::env::var_os("RECREAR_DEPURA_ARMONIA").is_some() { eprintln!("  armonía «{}» {} e0 {e0:.1}: escala {:?}", f.text, f.fam.nombre, pe.as_ref().map(|p| (p.0.nombre.clone(), p.1, p.3, p.4.err))); }
+            if let Some((fam, wt, it, k, a)) = pe {
                 if a.err <= 0.9 * e0 {
                     f.fam = fam; f.wt = wt; f.it = it; f.esc = k; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
                     if let Some(c) = f.cara() { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }

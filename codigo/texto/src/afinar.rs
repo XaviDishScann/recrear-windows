@@ -565,8 +565,13 @@ pub fn l_o_i(palabra: &[char], j: usize) -> Option<char> {
     if j < a || j >= b { return None; }
     let w = &palabra[a..b]; let j = j - a;
     if w.len() >= 2 && w.iter().all(|&c| es(c) || c == 'V' || c == 'X') { return Some('I'); }
+    // «I.» sola (un apartado en números romanos: «I. Que…»); «l)» de una lista no lleva punto
+    if w.len() == 1 && palabra.len() == 2 && b == 1 && palabra[1] == '.' { return Some('I'); }
     let otras: Vec<char> = w.iter().enumerate().filter(|(k, c)| *k != j && c.is_alphabetic() && !es(**c)).map(|(_, c)| *c).collect();
-    if !otras.is_empty() && otras.iter().all(|c| c.is_uppercase()) && w.iter().all(|c| c.is_alphabetic() || es(*c)) { return Some('I'); }
+    // entre mayúsculas (al menos dos: «El» con su mayúscula de comienzo es «El», no «EI»)
+    if otras.len() >= 2 && otras.iter().all(|c| c.is_uppercase()) && w.iter().all(|c| c.is_alphabetic() || es(*c)) { return Some('I'); }
+    // detrás de la mayúscula de comienzo de una palabra en minúsculas («El», «AIicia» → «Alicia»)
+    if j > 0 && w[0].is_uppercase() && !es(w[0]) && w.iter().enumerate().all(|(k, c)| k == 0 || k == j || !c.is_alphabetic() || c.is_lowercase()) && (w.len() == 2 || w.iter().enumerate().any(|(k, c)| k != 0 && k != j && c.is_lowercase())) { return Some('l'); }
     if j > 0 && w[j - 1].is_lowercase() && w[j - 1] != 'l' { return Some('l'); }
     if j == 0 && w.len() >= 2 {
         let n = w[1];
@@ -591,7 +596,7 @@ pub fn primera_letra(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
 /// queda el cambio si la línea dibujada cae mejor sobre la tinta (un 2 % menos de diferencia). También el espacio entre
 /// una cifra y una letra («488.5cm» / «488.5 cm»). Devuelve el texto corregido si cambió algo.
 pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
-    const GRUPOS: [&str; 19] = ["=-", "xX", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*oº", "jJ", "mM", "nN", "eE"];
+    const GRUPOS: [&str; 19] = ["=-", "xX×", "kK", "cC", "sS", "oO0", "vV", "wW", "zZ", "uU", "pP", "lI1|", "g9", "yY", "°*oºª", "jJ", "mM", "nN", "eE"];
     // nativo: cada letra se prueba en su sitio (errores_letra) y no con la línea entera dibujada otra vez, que en líneas
     // largas premia las letras más anchas; y la l y la I, si el dibujo no decide, las decide la palabra (l_o_i).
     // RECREAR_CONFUSIONES_LINEA vuelve a lo de antes.
@@ -655,7 +660,7 @@ pub fn confusiones(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
                 let otras: Vec<char> = vecinos.iter().copied().filter(|c| c.is_alphabetic()).collect();
                 if otras.is_empty() { return true; }
                 let todas_may = otras.iter().all(|c| c.is_uppercase()); let todas_min = otras.iter().all(|c| c.is_lowercase());
-                if o.is_uppercase() { return todas_may || (j == 0 && todas_min); } else { return j > 0 && todas_min; }
+                if o.is_uppercase() { return todas_may || (j == 0 && todas_min); } else { return todas_min && (j > 0 || local); }
             }
             true
         };
@@ -709,6 +714,49 @@ pub fn otra_lectura(src: &Img, f: &mut crate::ocr::Fuente, todas: &[crate::tipog
     Some(a.err)
 }
 
+/// Espacios de más entre dos palabras (nativo): una cabecera o una fila de tabla puede separar sus partes con varios
+/// espacios («Sec. III.   Pág. 142582» en el BOE) y la lectura deja uno; con un solo espacio entre palabras igual en toda
+/// la línea, ninguna fuente encaja y gana otra cualquiera. Se mide en la tinta, sin depender de la fuente: los huecos
+/// sin tinta a lo largo de la línea (más de un cuarto de cuerpo) son los espacios; si hay tantos como espacios en el
+/// texto, el que mide claramente más que los demás (un espacio y medio de más) lleva los espacios que le caben. En
+/// líneas cortas (hasta 8 huecos). Devuelve el texto con los espacios puestos. RECREAR_SIN_ESPACIOS_DOBLES lo quita.
+pub fn espacios_dobles(src: &Img, f: &crate::ocr::Fuente) -> Option<String> {
+    if std::env::var_os("RECREAR_SIN_ESPACIOS_DOBLES").is_some() { return None; }
+    let cara = f.cara()?;
+    let chars: Vec<char> = f.text.chars().collect();
+    let huecos: Vec<usize> = (1..chars.len().saturating_sub(1)).filter(|&i| chars[i] == ' ' && chars[i - 1] != ' ' && chars[i + 1] != ' ').collect();
+    if huecos.is_empty() || huecos.len() > 8 || chars.len() != f.text.trim().chars().count() { return None; }
+    let (fgc, bgc) = (rgb(&f.fill), rgb(&f.bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if vv.sqrt() < 40.0 || f.size < 6.0 { return None; }
+    let ns = huecos.len() as f64;
+    let w = cara.ancho(&f.text, f.size, f.sp) + f.ws * ns;
+    let (c, s) = (f.ang.cos(), f.ang.sin());
+    // la tinta de cada columna de la línea (de la altura de las mayúsculas a la base, con algo de margen)
+    let (u0, u1) = ((-0.3 * f.size).floor() as i64, (w + 0.3 * f.size).ceil() as i64);
+    let (va, vb) = ((-0.75 * f.size) as i64, (0.05 * f.size) as i64);
+    let tinta = |x: f64, y: f64| -> f64 { if x < 0.0 || y < 0.0 { return 0.0; } let (xi, yi) = (x as usize, y as usize); if xi >= src.w || yi >= src.h { return 0.0; }
+        let j = (yi * src.w + xi) * 4; let p = &src.rgba[j..j + 3]; (((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0) };
+    let perfil: Vec<f64> = (u0..u1).map(|u| (va..=vb).map(|q| { let (uu, qq) = (u as f64, q as f64); tinta(f.x + c * uu - s * qq, f.y + s * uu + c * qq) }).filter(|t| *t > 0.35).count() as f64).collect();
+    let tinta_en = |k: usize| perfil[k] >= 1.0;
+    let (a, b) = (perfil.iter().position(|&p| p >= 1.0)?, perfil.iter().rposition(|&p| p >= 1.0)?);
+    // los huecos sin tinta entre la primera y la última columna con tinta
+    let minimo = (0.25 * f.size).max(3.0) as usize;
+    let mut tramos: Vec<usize> = vec![]; let mut k = a;
+    while k <= b { if tinta_en(k) { k += 1; continue; } let st = k; while k <= b && !tinta_en(k) { k += 1; } if k - st >= minimo { tramos.push(k - st); } }
+    if tramos.len() != huecos.len() { return None; }
+    let mut orden = tramos.clone(); orden.sort(); let med = orden[orden.len() / 2] as f64;
+    // el avance de un espacio en la línea (con su espaciado y su espacio de más entre palabras)
+    let esp = cara.ancho(" ", f.size, 0.0) + f.sp + f.ws;
+    if esp <= 0.5 { return None; }
+    let mut cur = chars.clone(); let mut cambio = false;
+    for (h, &g) in huecos.iter().zip(tramos.iter()).rev() {
+        let extra = ((g as f64 - med) / esp).round();
+        if g as f64 - med >= 1.5 * esp && extra >= 1.0 { for _ in 0..(extra as usize).min(4) { cur.insert(*h, ' '); } cambio = true; }
+    }
+    if std::env::var_os("RECREAR_DEPURA_CONFUSIONES").is_some() { eprintln!("  espacios «{}»: huecos {tramos:?} (mediana {med}, espacio {esp:.1}) → {}", f.text, cambio); }
+    if cambio { Some(cur.into_iter().collect()) } else { None }
+}
+
 /// Letras distintas entre dos textos (inserciones, borrados y cambios).
 pub fn distancia(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
@@ -757,7 +805,9 @@ mod pruebas_letras {
         // al empezar: delante de vocal (o de ll) es l; delante de consonante es I
         assert_eq!(decide("Ia", 0), Some('l')); assert_eq!(decide("Ios", 0), Some('l')); assert_eq!(decide("lnstituto", 0), Some('I')); assert_eq!(decide("Ilamada", 0), Some('l'));
         // una letra sola no dice nada («l)» de una lista, «I.» de un apartado), ni algo que no es l/I
-        assert_eq!(decide("l)", 0), None); assert_eq!(decide("I.", 0), None); assert_eq!(decide("la", 1), None);
+        assert_eq!(decide("l)", 0), None); assert_eq!(decide("la", 1), None);
+        // «I.» de un apartado; «El» y «Alicia» con su mayúscula de comienzo
+        assert_eq!(decide("l.", 0), Some('I')); assert_eq!(decide("EI", 1), Some('l')); assert_eq!(decide("AIicia", 1), Some('l'));
     }
     #[test]
     fn distancia_de_edicion() {
