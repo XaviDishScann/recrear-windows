@@ -919,8 +919,16 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
     for r in rows.iter() { if let Some(f) = &r.f { let n = f.text.chars().filter(|c| c.is_alphanumeric()).count() as f64; *peso.entry(f.fam.nombre.clone()).or_default() += n; total += n; } }
     if total < 20.0 { return; }
     let mut orden: Vec<(String, f64)> = peso.into_iter().collect(); orden.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
-    let dom: Vec<String> = orden.iter().take(3).filter(|(_, w)| *w >= 0.15 * total).map(|(n, _)| n.clone()).collect();
-    if std::env::var_os("RECREAR_DEPURA_ARMONIA").is_some() { eprintln!("  armonía: familias del documento {dom:?} de {orden:?}"); }
+    // nativo: en una página degradada (escaneo, foto, JPEG: las líneas dibujan peor, la diferencia por píxel de línea
+    // mediana pasa de 0,02; en el BOE limpio es 0,004) las diferencias entre familias parecidas son ruido y la criba de
+    // cada línea se reparte entre muchas (Exo, Raleway, Jost… en una página en Arimo): el documento manda más. Familias
+    // del documento, solo las que llevan un 25 % de las letras, y una línea pasa a una de ellas si dibuja hasta un 12 % peor
+    // (en vez del 15 % y el 3 %). RECREAR_SIN_ARMONIA_FUERTE lo quita.
+    let dens: Vec<f64> = rows.iter().zip(errs.iter()).filter_map(|(r, e)| { let f = r.f.as_ref()?; let w = f.cara()?.ancho(&f.text, f.size, f.sp); let e = (*e)?; (w > 0.0).then(|| e / (w * f.size.max(1.0))) }).collect();
+    let degradada = med(&dens) > 0.02 && std::env::var_os("RECREAR_SIN_ARMONIA_FUERTE").is_none();
+    let (minimo, margen) = if degradada { (0.25, 1.12) } else { (0.15, 1.03) };
+    let dom: Vec<String> = orden.iter().take(3).filter(|(_, w)| *w >= minimo * total).map(|(n, _)| n.clone()).collect();
+    if std::env::var_os("RECREAR_DEPURA_ARMONIA").is_some() { eprintln!("  armonía: familias del documento {dom:?} de {orden:?} (degradada {degradada}, densidad mediana {:.4})", med(&dens)); }
     if dom.is_empty() { return; }
     let sub: Vec<Fam> = todas.iter().filter(|f| dom.contains(&f.f.nombre)).cloned().collect();
     if sub.is_empty() { return; }
@@ -936,7 +944,7 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
             if dep { eprintln!("  armonía «{}» {} e0 {e0:.1}: con las del documento {} {} {} err {:.1}", f.text, f.fam.nombre, fam.nombre, wt, it, a.err); }
             // elegir_en prueba siempre también la cara que ya tenía la línea: solo vale si la elegida es del documento (si
             // no, la línea «cambiaba» a su propia familia y no se probaba la escala: el ministerio en Barlow Condensed)
-            if dom.contains(&fam.nombre) && a.err <= 1.03 * e0 {
+            if dom.contains(&fam.nombre) && a.err <= margen * e0 {
                 f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
                 if let Some(c) = f.cara() { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
                 return;
@@ -1020,10 +1028,11 @@ pub fn doc_fit(src: &Img, rows: &mut Vec<Fila>, todas: &[Fam], d: &mut DocLog) {
     tiempo("weight_check", &mut t);
     variant_pass(src, rows, d, todas);
     tiempo("variant_pass", &mut t);
-    // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro); con la página
-    // claramente borrosa (la sigma de la lectura desde 0,8 px), lo dibujado se desenfoca igual antes de compararlo (menos
-    // el medio píxel que ya pone el suavizado). RECREAR_SIN_DESENFOQUE lo quita.
-    let sigma_doc = d.sigma_px.filter(|s| *s >= 0.8 && std::env::var_os("RECREAR_SIN_DESENFOQUE").is_none()).map(|s| (s * s - 0.25).sqrt()).unwrap_or(0.0);
+    // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro).
+    // (prueba, RECREAR_CON_DESENFOQUE) con la página claramente borrosa (la sigma de la lectura desde 0,8 px), lo dibujado
+    // se desenfoca igual antes de compararlo. Medido en una página digital del BOE: el grosor empeora (83,7 → 62,8 %) y el
+    // tiempo casi se dobla, así que va apagado; RECREAR_DESENFOQUE=sigma fuerza una sigma para probar.
+    let sigma_doc = d.sigma_px.filter(|s| *s >= 0.8 && std::env::var_os("RECREAR_CON_DESENFOQUE").is_some()).map(|s| (s * s - 0.25).sqrt()).unwrap_or(0.0);
     if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { eprintln!("  desenfoque del documento: sigma de la lectura {:?} → {sigma_doc:.2} px", d.sigma_px); }
     if std::env::var_os("RECREAR_SIN_AFINAR").is_none() { crate::lienzo::con_desenfoque(src, sigma_doc, || {
         let errs = afinar_documento(src, rows, todas);

@@ -42,13 +42,29 @@ def caja_leida(r):
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return [min(xs), min(ys), max(xs), max(ys)]
 
+def desgirar(x, y, giro, w, h):
+    """Un punto de la imagen girada (la pista digital gira la página alrededor de su centro, como PIL) en la página sin
+    girar, donde están las cajas de la verdad."""
+    t = np.radians(-giro); cx, cy = w / 2, h / 2
+    return cx + (x - cx) * np.cos(t) + (y - cy) * np.sin(t), cy - (x - cx) * np.sin(t) + (y - cy) * np.cos(t)
+
+def caja_desgirada(r, giro, w, h):
+    """La caja de una línea leída en la página sin girar (y su comienzo)."""
+    x, y, ww, s, a = r["x"], r["y"], max(r.get("w", 0.0), 1.0), r["size"], r.get("ang", 0.0)
+    c, sn = np.cos(a), np.sin(a)
+    pts = [desgirar(x + c * u - sn * v, y + sn * u + c * v, giro, w, h) for u in (0, ww) for v in (-0.8 * s, 0.2 * s)]
+    return [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)], desgirar(x, y, giro, w, h)[0]
+
 casos = []
 for i, t in M.items():
     v = R.get(i)
     if v is None: continue
-    leidas = [(caja_leida(r), r) for r in (v.get("af") or [])]
+    # las leídas, en la página sin girar (la pista digital lleva un giro): ahí están las cajas de la verdad
+    if t.get("giro"): leidas = [(lambda cx: (cx[0], dict(r, x=cx[1])))(caja_desgirada(r, t["giro"], t["w"], t["h"])) for r in (v.get("af") or [])]
+    else: leidas = [(caja_leida(r), r) for r in (v.get("af") or [])]
     for lt in t["lineas"]:
-        b = lt["caja"]; hb = b[3] - b[1]
+        b = lt["caja"]; x0v = b[0]
+        hb = b[3] - b[1]
         mias = [(c, r) for c, r in leidas if b[1] - 0.3 * hb <= (c[1] + c[3]) / 2 <= b[3] + 0.3 * hb and min(c[2], b[2]) - max(c[0], b[0]) > 0.3 * min(c[2] - c[0], b[2] - b[0])]
         mias.sort(key=lambda m: m[0][0])
         texto = norm(" ".join(r["text"] for _, r in mias))
@@ -60,7 +76,7 @@ for i, t in M.items():
             _, r = max(mias, key=lambda m: min(m[0][2], b[2]) - max(m[0][0], b[0]))
             d.update(fam=r["fam"], fam_ok=r["fam"] == lt["fuente"], wt_ok=r["wt"] == lt["grosor"], it_ok=bool(r["it"]) == lt["cursiva"],
                      esc_ok=abs(r.get("esc", 1.0) - lt.get("escala_h", 1.0)) < 0.03,
-                     cuerpo_err=abs(r["size"] - lt["cuerpo"]) / lt["cuerpo"], x_err=abs(min(m[0][0] for m in mias) - b[0]))
+                     cuerpo_err=abs(r["size"] - lt["cuerpo"]) / lt["cuerpo"], x_err=abs(min(m[1]["x"] for m in mias) - x0v))
         casos.append(d)
 
 def resumen(C):

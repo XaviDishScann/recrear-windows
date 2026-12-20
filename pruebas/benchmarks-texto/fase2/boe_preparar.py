@@ -82,27 +82,33 @@ def lineas(pag):
                     "fuente": fam, "grosor": wt, "cursiva": it, "cuerpo": round(l["size"] * K, 2), "escala_h": escala})
     return res
 
+def parametros(semilla):
+    """Los números de la degradación de una página (siempre los mismos para la misma semilla), en el orden en que se usan."""
+    r = random.Random(semilla)
+    return {"luz_x": r.uniform(-0.12, 0.12), "luz_y": r.uniform(-0.12, 0.12), "brillo": r.uniform(0.85, 1.0), "suma": r.uniform(0, 18),
+            "escala": r.uniform(0.55, 0.8), "desenfoque": r.uniform(0.4, 1.1), "giro": r.uniform(-1.2, 1.2), "ruido": r.uniform(2, 6), "jpeg": r.randint(55, 85)}
+
 def degradar(im, semilla):
     """Un escaneo o una foto mediocre, siempre igual para la misma página."""
-    r = random.Random(semilla)
+    q = parametros(semilla)
     w, h = im.size
     # luz desigual: un degradado suave de brillo
     a = np.asarray(im).astype(np.float32)
     gx, gy = np.meshgrid(np.linspace(-1, 1, w), np.linspace(-1, 1, h))
-    luz = 1.0 + r.uniform(-0.12, 0.12) * gx + r.uniform(-0.12, 0.12) * gy
-    a = a * luz[..., None] * r.uniform(0.85, 1.0) + r.uniform(0, 18)
+    luz = 1.0 + q["luz_x"] * gx + q["luz_y"] * gy
+    a = a * luz[..., None] * q["brillo"] + q["suma"]
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     # algo de resolución perdida y desenfoque
-    f = r.uniform(0.55, 0.8)
+    f = q["escala"]
     im = im.resize((int(w * f), int(h * f)), Image.BILINEAR).resize((w, h), Image.BILINEAR)
-    im = im.filter(ImageFilter.GaussianBlur(r.uniform(0.4, 1.1)))
-    # un leve giro (fondo blanco)
-    im = im.rotate(r.uniform(-1.2, 1.2), resample=Image.BICUBIC, expand=False, fillcolor=(255, 255, 255))
+    im = im.filter(ImageFilter.GaussianBlur(q["desenfoque"]))
+    # un leve giro (fondo blanco), alrededor del centro: la verdad de la pista digital lleva este giro («giro», grados)
+    im = im.rotate(q["giro"], resample=Image.BICUBIC, expand=False, fillcolor=(255, 255, 255))
     # ruido del sensor
-    a = np.asarray(im).astype(np.float32) + np.random.default_rng(semilla).normal(0, r.uniform(2, 6), (h, w, 1))
+    a = np.asarray(im).astype(np.float32) + np.random.default_rng(semilla).normal(0, q["ruido"], (h, w, 1))
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     # compresión JPEG
-    b = io.BytesIO(); im.save(b, "JPEG", quality=r.randint(55, 85)); b.seek(0)
+    b = io.BytesIO(); im.save(b, "JPEG", quality=q["jpeg"]); b.seek(0)
     return Image.open(b).convert("RGB")
 
 docs = json.load(open(os.path.join(ENT, "documentos.json")))
@@ -124,7 +130,7 @@ for d in docs:
             muestra.append({"image_id": iid + "_limpia", "archivo": f"img/{iid}.png", "pista": "limpia", **comun})
             if not (SOLO_VERDAD and os.path.exists(base + "_digital.jpg")):
                 degradar(im, zlib.crc32(iid.encode())).save(base + "_digital.jpg", quality=95)
-            muestra.append({"image_id": iid + "_digital", "archivo": f"img/{iid}_digital.jpg", "pista": "digital", **comun})
+            muestra.append({"image_id": iid + "_digital", "archivo": f"img/{iid}_digital.jpg", "pista": "digital", "giro": round(parametros(zlib.crc32(iid.encode()))["giro"], 6), **comun})
 json.dump(muestra, open(os.path.join(SAL, "muestra.json"), "w"), ensure_ascii=False)
 n = len(muestra) // 2
 print(n, "páginas ×2 pistas;", sum(1 for m in muestra if m["parte"] == "train") // 2, "de entrenamiento,", sum(1 for m in muestra if m["parte"] == "holdout") // 2, "de reserva;",
