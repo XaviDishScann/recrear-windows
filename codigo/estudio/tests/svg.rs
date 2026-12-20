@@ -31,4 +31,15 @@ fn svg_con_cambios() {
     let s2 = recrear_estudio::svg::svg(&e); assert!(!s2.contains(&format!("id=\"{id}\"")), "la pieza borrada sigue en el SVG");
     e.deshacer(); assert_eq!(recrear_estudio::svg::svg(&e), s1);
     e.deshacer(); assert_eq!(recrear_estudio::svg::svg(&e), s0, "deshacer no devuelve el SVG de antes");
+    // borrar una zona: su relleno (tramos de píxeles) sale en el SVG como trazados, también movido, y deshacer lo quita
+    let (w, h) = (e.lienzo.w as f64, e.lienzo.h as f64);
+    let n = e.borrar_zona([w * 0.3, h * 0.3, w * 0.6, h * 0.55]);
+    let ids: Vec<String> = e.sel.iter().filter_map(|r| if let Ref::P(k) = r { Some(e.sc.piezas[*k].id.clone()) } else { None }).collect();
+    let s3 = recrear_estudio::svg::svg(&e);
+    println!("zona borrada: {n} piezas; en el SVG: {}", ids.iter().filter(|id| s3.contains(&format!("<path id=\"{id}\""))).count());
+    assert!(n > 0 && n == ids.len() && ids.iter().all(|id| s3.contains(&format!("<path id=\"{id}\""))), "el relleno de la zona borrada no sale en el SVG");
+    let ini = e.empezar_mover(); e.mover(&ini, 5.0, 0.0); e.soltar(true);
+    let s4 = recrear_estudio::svg::svg(&e);
+    assert!(ids.iter().all(|id| s4.contains(&format!("<g id=\"{id}\" transform="))), "el relleno movido no sale con su transformación");
+    e.deshacer(); e.deshacer(); assert_eq!(recrear_estudio::svg::svg(&e), s0, "deshacer el borrado no devuelve el SVG de antes");
 }
