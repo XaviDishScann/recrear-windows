@@ -42,6 +42,10 @@ const fn toca(a: [f64; 4], b: [f64; 4]) -> bool { a[0] < b[2] && a[2] > b[0] && 
 fn une(a: Option<[f64; 4]>, b: [f64; 4]) -> [f64; 4] { match a { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] } }
 fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unwrap_or(v) }
 
+/// Cómo alinear lo elegido (con 2 o más cosas) o repartirlo con el mismo hueco (con 3 o más).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Alinear { Izquierda, CentroH, Derecha, Arriba, CentroV, Abajo, RepartirH, RepartirV }
+
 /// Un cambio de estilo de los textos elegidos (inspector): lo que es None no cambia.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub esc: Option<f64> }
@@ -630,6 +634,49 @@ impl Estudio {
                 let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
         }
     }
+    /// Alinea lo elegido con la caja de todo lo elegido, o lo reparte con el mismo hueco entre una cosa y la siguiente (las
+    /// de los extremos no se mueven). Una zona borrada se mueve entera. Devuelve si movió algo.
+    pub fn alinear(&mut self, como: Alinear) -> bool {
+        // las cosas que se mueven juntas: una zona borrada (su relleno) es una sola
+        let mut unidades: Vec<Vec<Ref>> = vec![];
+        for &r in &self.sel {
+            let tag = if let Ref::P(i) = r { self.sc.piezas[i].fondo.clone().filter(|t| t.starts_with("zona:")) } else { None };
+            match tag.and_then(|t| unidades.iter().position(|u| matches!(u[0], Ref::P(k) if self.sc.piezas[k].fondo.as_deref() == Some(t.as_str())))) {
+                Some(k) => unidades[k].push(r), None => unidades.push(vec![r]),
+            }
+        }
+        let n = unidades.len();
+        if n < 2 || (matches!(como, Alinear::RepartirH | Alinear::RepartirV) && n < 3) { return false; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        let cajas: Vec<[f64; 4]> = unidades.iter().map(|u| u.iter().fold(None, |b, &r| Some(une(b, self.caja_justa(r)))).unwrap()).collect();
+        let t = cajas.iter().fold(None, |b, &c| Some(une(b, c))).unwrap();
+        let mut d = vec![(0.0, 0.0); n];
+        match como {
+            Alinear::Izquierda => for k in 0..n { d[k].0 = t[0] - cajas[k][0]; },
+            Alinear::Derecha => for k in 0..n { d[k].0 = t[2] - cajas[k][2]; },
+            Alinear::CentroH => for k in 0..n { d[k].0 = (t[0] + t[2]) / 2.0 - (cajas[k][0] + cajas[k][2]) / 2.0; },
+            Alinear::Arriba => for k in 0..n { d[k].1 = t[1] - cajas[k][1]; },
+            Alinear::Abajo => for k in 0..n { d[k].1 = t[3] - cajas[k][3]; },
+            Alinear::CentroV => for k in 0..n { d[k].1 = (t[1] + t[3]) / 2.0 - (cajas[k][1] + cajas[k][3]) / 2.0; },
+            Alinear::RepartirH | Alinear::RepartirV => {
+                let h = como == Alinear::RepartirH; let (a, b) = if h { (0, 2) } else { (1, 3) };
+                let mut orden: Vec<usize> = (0..n).collect();
+                orden.sort_by(|&p, &q| (cajas[p][a] + cajas[p][b]).partial_cmp(&(cajas[q][a] + cajas[q][b])).unwrap());
+                let ocupado: f64 = cajas.iter().map(|c| c[b] - c[a]).sum();
+                let hueco = ((t[b] - t[a]) - ocupado) / (n - 1) as f64;
+                let mut x = cajas[orden[0]][a];
+                for &k in &orden { let v = x - cajas[k][a]; if h { d[k].0 = v; } else { d[k].1 = v; } x += cajas[k][b] - cajas[k][a] + hueco; }
+            }
+        }
+        if d.iter().all(|v| v.0.abs() < 1e-9 && v.1.abs() < 1e-9) { return false; }
+        self.guardar();
+        for (u, (dx, dy)) in unidades.iter().zip(d) {
+            if dx.abs() < 1e-9 && dy.abs() < 1e-9 { continue; }
+            for &r in u { let (a, b) = self.desplazado(r); self.poner_desplazado(r, a + dx, b + dy); if let Ref::C(i) = r { self.hornear(i); } }
+        }
+        true
+    }
+
     /// La caja de lo elegido (x, y, ancho, alto), sin márgenes.
     pub fn caja_sel(&self) -> Option<[f64; 4]> {
         let mut b: Option<[f64; 4]> = None;

@@ -12,6 +12,8 @@
 //!   fuente (con buscador), el grosor, la cursiva, el tamaño, el ancho y el interletraje, que cambian al momento.
 //! - Ctrl+C, Ctrl+X y Ctrl+V: copiar, cortar y pegar lo elegido (un texto copiado de otro programa se pega como texto nuevo
 //!   con el estilo del texto elegido). Ctrl+D: duplicar. Cuentagotas (I): el color exacto del Original para lo elegido.
+//! - Con varias cosas elegidas, «Alinear»: a la izquierda, al centro, a la derecha, arriba, en medio, abajo, o repartir con
+//!   el mismo hueco (con 3 o más); una zona borrada se mueve entera.
 //! - Buscar y reemplazar (Ctrl+F) en todos los textos: ir de uno a otro (Intro), cambiar el elegido o todos de una vez
 //!   (un solo deshacer); sin «Aa», sin distinguir mayúsculas y minúsculas.
 //! - Borrar zona (E): arrastrar un rectángulo (un sello, una firma, una mancha) y se rellena con lo de alrededor, como el
@@ -233,6 +235,15 @@ impl Vista {
         ui.horizontal(|ui| {
             if ui.button("Duplicar").on_hover_text("Ctrl+D").clicked() { est.duplicar(); }
             if ui.button("Borrar").on_hover_text("Supr").clicked() { est.borrar(); }
+            if est.sel.len() >= 2 {
+                ui.menu_button("Alinear", |ui| {
+                    use recrear_estudio::Alinear as A;
+                    for (a, n) in [(A::Izquierda, "A la izquierda"), (A::CentroH, "Al centro"), (A::Derecha, "A la derecha"), (A::Arriba, "Arriba"), (A::CentroV, "En medio"), (A::Abajo, "Abajo"), (A::RepartirH, "Repartir en horizontal"), (A::RepartirV, "Repartir en vertical")] {
+                        if matches!(a, A::Arriba | A::RepartirH) { ui.separator(); }
+                        if ui.button(n).clicked() { est.alinear(a); ui.close(); }
+                    }
+                }).response.on_hover_text("Alinear lo elegido entre sí, o repartirlo con el mismo hueco (con 3 o más)");
+            }
         });
     }
 

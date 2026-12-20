@@ -182,6 +182,21 @@ fn coherencia_documento() {
             None => fallos.push(format!("{nombre}: no pegó el texto")) }
         e.deshacer(); e.deshacer(); paso(&mut e, "pegar_deshacer");
         if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer lo pegado deja {} px distintos", e.lienzo.n_malo)); }
+        // alinear y repartir: la línea y dos copias (cada una 10 px más abajo a la derecha)
+        {
+            e.sel = vec![Ref::C(i)]; e.duplicar(); let j1 = e.sel[0]; e.duplicar(); let j2 = e.sel[0];
+            let trio = vec![Ref::C(i), j1, j2];
+            let caja = |e: &mut Estudio, r: Ref| { e.sel = vec![r]; e.caja_sel().unwrap() };
+            e.sel = trio.clone(); e.alinear(recrear_estudio::Alinear::Izquierda); paso(&mut e, "alinear_izquierda");
+            let xs: Vec<f64> = trio.iter().map(|&r| caja(&mut e, r)[0]).collect();
+            e.sel = trio.clone(); e.alinear(recrear_estudio::Alinear::RepartirV); paso(&mut e, "repartir_v");
+            let mut cs: Vec<[f64; 4]> = trio.iter().map(|&r| caja(&mut e, r)).collect(); cs.sort_by(|a, b| a[1].partial_cmp(&b[1]).unwrap());
+            let huecos: Vec<f64> = cs.windows(2).map(|w| w[1][1] - (w[0][1] + w[0][3])).collect();
+            println!("  alinear a la izquierda: x {:?}; repartir en vertical: huecos {:?}", xs.iter().map(|v| (v * 100.0).round() / 100.0).collect::<Vec<_>>(), huecos.iter().map(|v| (v * 100.0).round() / 100.0).collect::<Vec<_>>());
+            if xs.iter().any(|x| (x - xs[0]).abs() > 0.01) || (huecos[0] - huecos[1]).abs() > 0.01 { fallos.push(format!("{nombre}: alinear o repartir quedó mal (x {xs:?}, huecos {huecos:?})")); }
+            for _ in 0..4 { e.deshacer(); } e.sel.clear(); paso(&mut e, "alinear_deshacer");
+            if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer alinear y duplicar deja {} px distintos", e.lienzo.n_malo)); }
+        }
         // elegir arrastrando: un recuadro alrededor de la línea la elige (sin sus letras, que irían dos veces)
         { let b = e.sc.cajas[i].bb; let r = e.elegir_zona([b[0] - 20.0, b[1] - 20.0, b[0] + b[2] + 20.0, b[1] + b[3] + 20.0]);
           let letras = r.iter().filter(|q| matches!(q, Ref::P(k) if e.sc.piezas[*k].doc_of.as_deref() == Some(e.sc.cajas[i].uid.as_str()))).count();

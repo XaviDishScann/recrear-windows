@@ -87,7 +87,7 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
 ## Qué falta
 
 - Más prueba de interfaz (la de `tests/texto.rs` cubre abrir, leer, elegir, escribir y cancelar).
-- Siguientes por valor: buscar y reemplazar en todos los textos, alinear y repartir lo elegido, panel de capas.
+- Hecho después: buscar y reemplazar (Ctrl+F), elegir con recuadro, alinear y repartir. Siguiente por valor: panel de capas.
 - Medida de rendimiento nativa (tiempos de cada tecla, arrastre y zoom; `Vista::tiempos` los guarda) y las cifras de la web
   (pedirlas a la tarea principal, que tiene Chrome 153).
 - Comprobar con Chrome que el SVG con piezas movidas es el de la web (pedirlo a la tarea principal).
