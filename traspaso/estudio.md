@@ -66,9 +66,28 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
   teclas 0/1/+/−, clic/doble clic en el %; inspector x, y, color, Borrar) y en `app.rs` el botón «Estudio» (abrir_estudio), el
   modo Estudio en `ui()` y la exportación con los cambios (`con_estudio`). Compila; falta su prueba (tests/estudio.rs con egui_kittest).
 
+- 20-dic: edición tipo Photoshop, por orden de valor (pedido de Xavi: «editar cualquier documento como si estuviera en
+  Photoshop, con la mayor fluidez posible; más opciones por ROI, no agregar cosas por agregar»):
+  - Al abrir el Estudio sin «Editar texto», el texto se lee solo en segundo plano (la ventana sigue libre; rueda y «Leyendo
+    el texto…» en la barra). Al acabar, si no hay cambios, se pasa a la escena con el texto: un clic en una letra elige el
+    texto entero (palabra, número, nombre, la línea), no la letra suelta; un doble clic escribe en él con el cursor donde se
+    pinchó (`Estudio::letra_en`). Con cambios ya hechos, «Usar el texto leído» pasa a él (avisa de que se pierden).
+  - Inspector de texto: el texto entero editable en un campo, fuente con buscador (las 215 familias y las instaladas),
+    grosor (con su nombre), cursiva, tamaño, ancho (escala horizontal) e interletraje, al momento y para varios textos a la
+    vez. Una línea del documento pasa a ser texto al primer cambio (`tocar_doc`: sus letras se esconden y lo de detrás se
+    reconstruye). Arrastrar un número se deshace de una vez (`guardar_gesto`, 1,5 s).
+  - Arreglo: cambiar el color de una línea del documento no se veía (cambiaba en su caja, que no se pinta).
+  - Ctrl+C / Ctrl+X / Ctrl+V (copiar, cortar, pegar; un texto de otro programa se pega como texto nuevo con el estilo del
+    elegido), Ctrl+D (duplicar), cuentagotas (I: el color exacto del Original) y «Borrar zona» (E: relleno según el
+    contenido; armónico en lo liso, MI-GAN en lo que tiene dibujo; el relleno se elige entero con un clic).
+  - Pruebas: `codigo/estudio/tests/coherencia.rs` (documento: color, estilo, duplicar, pegar, borrar zona; repintado por
+    zonas = todo y deshacer devuelve las letras) y `codigo/app/tests/texto.rs` (ventana real con egui_kittest: el cartel
+    `prueba/fase4/estudio_texto.png`, clic en la «M» = el texto entero, doble clic y escribir; «Detener» del afinado).
+
 ## Qué falta
 
-- Prueba de interfaz de la app (como interfaz.js) en `codigo/app/tests/estudio.rs`.
+- Más prueba de interfaz (la de `tests/texto.rs` cubre abrir, leer, elegir, escribir y cancelar).
+- Siguientes por valor: buscar y reemplazar en todos los textos, alinear y repartir lo elegido, panel de capas.
 - Medida de rendimiento nativa (tiempos de cada tecla, arrastre y zoom; `Vista::tiempos` los guarda) y las cifras de la web
   (pedirlas a la tarea principal, que tiene Chrome 153).
 - Comprobar con Chrome que el SVG con piezas movidas es el de la web (pedirlo a la tarea principal).

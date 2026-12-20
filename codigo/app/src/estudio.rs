@@ -11,6 +11,8 @@
 //!   fuente (con buscador), el grosor, la cursiva, el tamaño, el ancho y el interletraje, que cambian al momento.
 //! - Ctrl+C, Ctrl+X y Ctrl+V: copiar, cortar y pegar lo elegido (un texto copiado de otro programa se pega como texto nuevo
 //!   con el estilo del texto elegido). Ctrl+D: duplicar. Cuentagotas (I): el color exacto del Original para lo elegido.
+//! - Buscar y reemplazar (Ctrl+F) en todos los textos: ir de uno a otro (Intro), cambiar el elegido o todos de una vez
+//!   (un solo deshacer); sin «Aa», sin distinguir mayúsculas y minúsculas.
 //! - Borrar zona (E): arrastrar un rectángulo (un sello, una firma, una mancha) y se rellena con lo de alrededor, como el
 //!   relleno según el contenido de Photoshop; el relleno se elige entero con un clic y se mueve, se borra o se deshace.
 //!
@@ -48,12 +50,20 @@ pub struct Vista {
     /// el inspector de texto: lo que se busca en la lista de fuentes y el texto de la caja elegida mientras se escribe
     buscar_fuente: String,
     texto_caja: Option<(usize, String)>,
+    /// la nota que se enseña abajo y desde cuándo
+    nota_vista: String,
+    nota_desde: Option<std::time::Instant>,
+    /// buscar y reemplazar (Ctrl+F): lo que se busca, por qué se cambia, si distingue mayúsculas y por cuál va
+    pub buscar: Option<Busqueda>,
 }
+
+#[derive(Default, Clone)]
+pub struct Busqueda { pub q: String, pub por: String, pub exacto: bool, pub i: usize, foco: bool }
 
 impl Default for Vista {
     fn default() -> Self {
         Vista { herramienta: Herramienta::Elegir, k: 1.0, vb: (0.0, 0.0), lienzo: Rect::NOTHING, ajustado: false, tex: None, arrastre: None, espacio: false,
-            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None }
+            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None, buscar: None, nota_vista: String::new(), nota_desde: None }
     }
 }
 
@@ -149,12 +159,51 @@ impl Vista {
                 ui.label(RichText::new("Leyendo el texto…").weak()).on_hover_text("Cuando acabe, un clic en un texto lo elige entero (nombre, número, la línea) y un doble clic deja escribir en él. Mientras, las letras son formas.");
             } else if self.texto_listo {
                 if ui.button("Usar el texto leído").on_hover_text("Pasa a texto editable: un clic elige el texto entero y un doble clic deja escribir. Se pierden los cambios hechos desde que abriste el Estudio.").clicked() { acc = Accion::UsarTexto; }
-            } else if !self.nota.is_empty() { ui.label(RichText::new(&self.nota).weak()); }
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new(RichText::new("Listo").color(Color32::WHITE)).fill(acento).min_size(egui::vec2(90.0, 30.0)).corner_radius(15)).on_hover_text("Guardar los cambios en la recreación").clicked() { acc = Accion::Listo; }
             });
         });
         acc
+    }
+
+    /// Lleva la vista a una caja de la escena (centrada, con el zoom que haya).
+    fn ir_a(&mut self, c: [f64; 4]) {
+        let (cw, ch) = (self.lienzo.width() as f64, self.lienzo.height() as f64);
+        self.vb = (c[0] + c[2] / 2.0 - cw / self.k / 2.0, c[1] + c[3] / 2.0 - ch / self.k / 2.0);
+    }
+
+    /// La fila de buscar y reemplazar: en todos los textos, de arriba abajo.
+    fn barra_buscar(&mut self, ui: &mut egui::Ui, est: &mut Estudio) {
+        let mut b = self.buscar.take().unwrap_or_default();
+        let mut cerrar = false;
+        ui.horizontal(|ui| {
+            ui.label("Buscar");
+            let r = ui.add(egui::TextEdit::singleline(&mut b.q).desired_width(170.0).id(egui::Id::unique("buscar_q")));
+            if !b.foco { r.request_focus(); b.foco = true; }
+            ui.label("cambiar por");
+            ui.add(egui::TextEdit::singleline(&mut b.por).desired_width(170.0).id(egui::Id::unique("buscar_por")));
+            ui.toggle_value(&mut b.exacto, "Aa").on_hover_text("Distinguir mayúsculas y minúsculas");
+            let hay = est.buscar(&b.q, b.exacto);
+            if b.i >= hay.len() { b.i = 0; }
+            let ir = |v: &mut Vista, est: &mut Estudio, k: usize| { if let Some(&i) = hay.get(k) { est.sel = vec![Ref::C(i)]; if let Some(c) = est.caja_sel() { v.ir_a(c); } } };
+            let intro = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.add_enabled(!hay.is_empty(), egui::Button::new("◀")).on_hover_text("Anterior").clicked() { b.i = (b.i + hay.len() - 1) % hay.len(); ir(self, est, b.i); }
+            if ui.add_enabled(!hay.is_empty(), egui::Button::new("▶")).on_hover_text("Siguiente (Intro)").clicked() || (intro && !hay.is_empty()) {
+                if est.sel.first().map_or(false, |r| *r == Ref::C(hay[b.i])) { b.i = (b.i + 1) % hay.len(); }
+                ir(self, est, b.i); if intro { r.request_focus(); }
+            }
+            ui.label(RichText::new(if b.q.is_empty() { String::new() } else if hay.is_empty() { "ninguno".into() } else { format!("{} de {}", b.i + 1, hay.len()) }).weak());
+            let actual = hay.get(b.i).copied().filter(|&i| est.sel.first() == Some(&Ref::C(i)));
+            if ui.add_enabled(actual.is_some(), egui::Button::new("Cambiar")).on_hover_text("Solo en el texto elegido").clicked() {
+                let n = est.reemplazar(&b.q, &b.por, b.exacto, actual); self.nota = format!("Cambiado {n} vez(es) en el texto elegido.");
+            }
+            if ui.add_enabled(!hay.is_empty(), egui::Button::new("Cambiar todos")).on_hover_text("En todos los textos, de una vez (Ctrl+Z lo deshace entero)").clicked() {
+                let n = est.reemplazar(&b.q, &b.por, b.exacto, None); self.nota = format!("Cambiado {n} vez(es) en {} textos.", hay.len());
+            }
+            if ui.button("✕").on_hover_text("Cerrar (Esc)").clicked() || (ui.input(|i| i.key_pressed(egui::Key::Escape)) && r.has_focus()) { cerrar = true; }
+        });
+        if !cerrar { self.buscar = Some(b); }
     }
 
     /// El panel de lo elegido: sitio, color y Borrar; con textos, su texto y su estilo.
@@ -177,7 +226,7 @@ impl Vista {
             let v = u32::from_str_radix(fill.get(1..7).unwrap_or("000000"), 16).unwrap_or(0);
             let mut c32 = Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
             if ui.color_edit_button_srgba(&mut c32).changed() { est.color(&format!("#{:02X}{:02X}{:02X}", c32.r(), c32.g(), c32.b())); }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.color_txt).desired_width(70.0).id(egui::Id::unique("color_hex")));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.color_txt).desired_width(84.0).id(egui::Id::unique("color_hex")));
             if r.lost_focus() { let t = self.color_txt.trim().to_uppercase(); if t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit()) && t != fill.to_uppercase() { est.color(&t); } }
         });
         ui.horizontal(|ui| {
@@ -244,7 +293,10 @@ impl Vista {
         let ctx = ui.ctx().clone();
         let acento = if ui.visuals().dark_mode { Color32::from_rgb(0x4F, 0x86, 0xF7) } else { Color32::from_rgb(0x25, 0x63, 0xEB) };
         let mut acc = Accion::Nada;
-        egui::Panel::top("estudio_barra").frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(12, 8))).show(ui, |ui| { acc = self.barra(ui, est, acento); });
+        egui::Panel::top("estudio_barra").frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(12, 8))).show(ui, |ui| {
+            acc = self.barra(ui, est, acento);
+            if self.buscar.is_some() { ui.add_space(4.0); self.barra_buscar(ui, est); }
+        });
         if !est.sel.is_empty() && est.tx.is_none() {
             egui::Panel::right("estudio_inspector").resizable(false).default_size(264.0).frame(egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| self.inspector(ui, est));
         }
@@ -278,6 +330,16 @@ impl Vista {
                 let r = Rect::from_two_pos(self.a_pantalla(desde.0, desde.1), self.a_pantalla(hasta.0, hasta.1));
                 p.rect_filled(r, 0, Color32::from_rgba_unmultiplied(229, 36, 59, 40));
                 p.rect_stroke(r, 0, Stroke::new(1.5, Color32::from_rgb(229, 36, 59)), StrokeKind::Middle);
+            }
+            // la nota (cómo fue leer el texto, borrar una zona, reemplazar), abajo a la izquierda durante 12 s
+            if self.nota != self.nota_vista { self.nota_vista = self.nota.clone(); self.nota_desde = Some(std::time::Instant::now()); }
+            if let (false, Some(t)) = (self.nota_vista.is_empty(), self.nota_desde) {
+                if t.elapsed().as_secs_f32() < 12.0 {
+                    let g = p.layout(self.nota_vista.clone(), egui::FontId::proportional(13.0), ui.visuals().text_color(), zona.width() - 40.0);
+                    let r = Rect::from_min_size(Pos2::new(zona.left() + 12.0, zona.bottom() - 12.0 - g.size().y - 12.0), g.size() + egui::vec2(20.0, 12.0));
+                    p.rect_filled(r, 8, ui.visuals().window_fill.gamma_multiply(0.95)); p.galley(r.min + egui::vec2(10.0, 6.0), g, ui.visuals().text_color());
+                    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                }
             }
             let cursor = if self.espacio || matches!(self.arrastre, Some(Arrastre::Vista { .. })) { egui::CursorIcon::Grab } else if self.herramienta == Herramienta::Texto { egui::CursorIcon::Text }
                 else if matches!(self.herramienta, Herramienta::Cuentagotas | Herramienta::Borrar) { egui::CursorIcon::Crosshair } else { egui::CursorIcon::Default };
@@ -391,6 +453,7 @@ impl Vista {
                         egui::Key::I if !cmd => self.herramienta = Herramienta::Cuentagotas,
                         egui::Key::E if !cmd => self.herramienta = Herramienta::Borrar,
                         egui::Key::D if cmd => { est.duplicar(); }
+                        egui::Key::F if cmd => { if self.buscar.is_none() { self.buscar = Some(Busqueda::default()); } else if let Some(b) = self.buscar.as_mut() { b.foco = false; } }
                         egui::Key::Num0 => self.ajustar(est.sc.w, est.sc.h),
                         egui::Key::Num1 => { let f = 1.0 / self.k; self.zoom(f, None); }
                         egui::Key::Plus | egui::Key::Equals => self.zoom(1.25, None),

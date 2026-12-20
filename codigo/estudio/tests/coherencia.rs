@@ -182,6 +182,15 @@ fn coherencia_documento() {
             None => fallos.push(format!("{nombre}: no pegó el texto")) }
         e.deshacer(); e.deshacer(); paso(&mut e, "pegar_deshacer");
         if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer lo pegado deja {} px distintos", e.lienzo.n_malo)); }
+        // buscar y reemplazar: la primera palabra de la línea, en todos los textos, de una vez
+        if let Some(pal) = e.sc.cajas[i].plain().split_whitespace().find(|w| w.chars().count() >= 3).map(|w| w.to_lowercase()) {
+            let hay = e.buscar(&pal, false); let h0 = e.hist.len();
+            let n = e.reemplazar(&pal, "Zeta", false, None); paso(&mut e, "reemplazar");
+            println!("  buscar «{pal}»: en {} textos; cambiado {n} veces; «{}»", hay.len(), e.sc.cajas[i].plain());
+            if hay.is_empty() || n == 0 || !e.sc.cajas[i].plain().contains("Zeta") || e.hist.len() != h0 + 1 { fallos.push(format!("{nombre}: reemplazar «{pal}» no cambió la línea de una vez")); }
+            e.deshacer(); paso(&mut e, "reemplazar_deshacer");
+            if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer el reemplazo deja {} px distintos", e.lienzo.n_malo)); }
+        }
         // borrar zona: la línea, con relleno según el contenido; se elige entera y se deshace
         let bb = e.sc.cajas[i].bb; let z = [bb[0] - 3.0, bb[1] - 3.0, bb[0] + bb[2] + 3.0, bb[1] + bb[3] + 3.0];
         e.sel.clear(); let t0 = std::time::Instant::now(); let n = e.borrar_zona(z); let ms = t0.elapsed().as_millis(); paso(&mut e, "borrar_zona");

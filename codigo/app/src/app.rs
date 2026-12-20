@@ -531,46 +531,46 @@ impl App {
     /// píxeles que no coinciden, al empezar y ahora), con «Detener» y el tope, que solo pone quien lo usa.
     fn panel_afinado(&mut self, ui: &mut egui::Ui, zona: Rect, ctl: &recrear_nucleo::precision::Control) {
         let p = ctl.progreso();
-        let caja = Rect::from_center_size(zona.center(), egui::vec2(470.0, 182.0));
-        ui.painter().rect_filled(caja, 14, ui.visuals().window_fill.gamma_multiply(0.97));
-        ui.painter().rect_stroke(caja, 14, ui.visuals().window_stroke, StrokeKind::Inside);
         let flojo = ui.visuals().weak_text_color();
-        ui.scope_builder(egui::UiBuilder::new().max_rect(caja.shrink2(egui::vec2(20.0, 16.0))).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                let que = if p.fase == 1 { "Corrección exacta de lo que queda…".to_string() } else if p.parando { "Deteniendo…".to_string() }
-                    else if p.ronda == 0 { "Afinando contornos: preparando…".to_string() } else { format!("Afinando contornos · ronda {} (12 como mucho)", p.ronda) };
-                ui.label(fuerte(&que, 15.0));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(reloj(p.ms)).monospace().color(flojo)); });
-            });
-            ui.add_space(6.0);
-            let texto = match p.falta_ronda_ms() {
-                _ if p.fase == 1 || p.ronda == 0 => String::new(),
-                Some(f) => format!("{} % de la ronda  ·  le falta {} a este ritmo", (100.0 * p.parte()).floor(), falta(f)),
-                None => format!("{} % de la ronda  ·  calculando lo que falta…", (100.0 * p.parte()).floor()),
-            };
-            ui.add(egui::ProgressBar::new(if p.fase == 1 { 1.0 } else { p.parte() as f32 }).text(texto).desired_height(20.0));
-            ui.add_space(6.0);
-            if p.malos0 > 0 {
-                let ahora = p.malos_ahora();
-                let baja = 100.0 * (p.malos0 - ahora.min(p.malos0)) as f64 / p.malos0 as f64;
-                ui.label(format!("Píxeles que no coinciden: {} al empezar → {} ahora (−{} %)", miles(p.malos0), miles(ahora), format!("{baja:.1}").replace('.', ",")));
-                ui.label(RichText::new(format!("{} nodos movidos  ·  {} tandas de {} en esta ronda ({} nodos)", miles(p.movidos), miles(p.hechas), miles(p.tandas), miles(p.nodos))).color(flojo).size(12.5));
-            } else { ui.label(RichText::new("Midiendo lo que no coincide…").color(flojo)); }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let b = egui::Button::new("Detener y quedarme con lo afinado").min_size(egui::vec2(0.0, 30.0));
-                if ui.add_enabled(p.fase == 0 && !p.parando, b).on_hover_text("Lo afinado hasta ahora se queda; la corrección exacta deja igualmente la recreación idéntica al Original (Esc).").clicked()
-                    || (p.fase == 0 && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
-                    ctl.cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+        // un recuadro que mide lo que lleva dentro, centrado en la imagen
+        egui::Area::new(egui::Id::unique("panel_afinado")).order(egui::Order::Foreground).pivot(egui::Align2::CENTER_CENTER).fixed_pos(zona.center()).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(20, 16)).corner_radius(14).show(ui, |ui| {
+                ui.set_width(500.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    let que = if p.fase == 1 { "Corrección exacta de lo que queda…".to_string() } else if p.parando { "Deteniendo…".to_string() }
+                        else if p.ronda == 0 { "Afinando contornos: preparando…".to_string() } else { format!("Afinando contornos · ronda {} (12 como mucho)", p.ronda) };
+                    ui.label(fuerte(&que, 15.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(reloj(p.ms)).color(flojo)); });
+                });
+                ui.add_space(8.0);
+                ui.add(egui::ProgressBar::new(if p.fase == 1 { 1.0 } else { p.parte() as f32 }).desired_height(10.0).corner_radius(5));
+                ui.add_space(4.0);
+                if p.fase == 0 && p.ronda > 0 {
+                    let falta_txt = match p.falta_ronda_ms() { Some(f) => format!("le falta {} a este ritmo", falta(f)), None => "calculando lo que falta…".into() };
+                    ui.label(format!("{} % de la ronda  ·  {falta_txt}", (100.0 * p.parte()).floor()));
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let antes = self.tope_afinado;
-                    egui::ComboBox::from_id_salt("tope_afinado").selected_text(TOPES.iter().find(|t| t.0 == self.tope_afinado).map_or("Sin tope", |t| t.1)).width(96.0).show_ui(ui, |ui| {
-                        for (v, n) in TOPES { ui.selectable_value(&mut self.tope_afinado, v, n); }
-                    }).response.on_hover_text("Parar solo al llegar a este tiempo desde que empezó. Sin tope, sigue hasta acabar o hasta que pulses «Detener».");
-                    ui.label("Tope:");
-                    if self.tope_afinado != antes { ctl.poner_tope(self.tope_afinado.map(|m| m as f64 * 60.0)); }
+                if p.malos0 > 0 {
+                    let ahora = p.malos_ahora();
+                    let baja = 100.0 * (p.malos0 - ahora.min(p.malos0)) as f64 / p.malos0 as f64;
+                    ui.label(format!("Píxeles que no coinciden: {} al empezar → {} ahora (−{} %)", miles(p.malos0), miles(ahora), format!("{baja:.1}").replace('.', ",")));
+                    ui.label(RichText::new(format!("{} nodos movidos  ·  {} de {} tandas de esta ronda ({} nodos)", miles(p.movidos), miles(p.hechas), miles(p.tandas), miles(p.nodos))).color(flojo).size(12.5));
+                } else { ui.label(RichText::new("Midiendo lo que no coincide…").color(flojo)); }
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let b = egui::Button::new("Detener y quedarme con lo afinado").min_size(egui::vec2(0.0, 30.0));
+                    if ui.add_enabled(p.fase == 0 && !p.parando, b).on_hover_text("Lo afinado hasta ahora se queda; la corrección exacta deja igualmente la recreación idéntica al Original (Esc).").clicked()
+                        || (p.fase == 0 && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+                        ctl.cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let antes = self.tope_afinado;
+                        egui::ComboBox::from_id_salt("tope_afinado").selected_text(TOPES.iter().find(|t| t.0 == self.tope_afinado).map_or("Sin tope", |t| t.1)).width(96.0).show_ui(ui, |ui| {
+                            for (v, n) in TOPES { ui.selectable_value(&mut self.tope_afinado, v, n); }
+                        }).response.on_hover_text("Parar solo al llegar a este tiempo desde que empezó. Sin tope, sigue hasta acabar o hasta que pulses «Detener».");
+                        ui.label("Tope:");
+                        if self.tope_afinado != antes { ctl.poner_tope(self.tope_afinado.map(|m| m as f64 * 60.0)); }
+                    });
                 });
             });
         });

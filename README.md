@@ -12,7 +12,9 @@ web: la referencia es su propia calidad, que cada cambio tiene que igualar o mej
 - `codigo/texto`: el texto editable: lectura con Tesseract y un segundo lector neuronal (PP-OCRv5 en ONNX, Rust puro)
   que arbitran por el dibujo, elección de la tipografía exacta entre 215 familias libres y las instaladas, fondo
   reconstruido y SVG con `<text>` editable.
-- `codigo/estudio`: el Estudio (mover, borrar, recolorear piezas y escribir texto, con deshacer).
+- `codigo/estudio`: el Estudio, para editar como en Photoshop: elegir el texto entero con un clic y escribir en él, su
+  fuente, grosor, tamaño, ancho e interletraje; mover, duplicar, copiar y pegar, recolorear (con cuentagotas) y borrar
+  zonas con relleno según el contenido, todo con deshacer.
 - `codigo/gpu`: comparaciones de píxeles en la GPU (wgpu), idénticas a la CPU.
 - `codigo/lotes`: lectura de datos para lotes (CSV, JSON, Excel) y códigos QR.
 - `prueba/`: la prueba real que corre en Windows en cada cambio (GitHub Actions):

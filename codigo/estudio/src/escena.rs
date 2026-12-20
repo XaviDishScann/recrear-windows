@@ -686,6 +686,32 @@ impl Estudio {
         for &r in &nueva { self.cambia_orden(r); }
         self.sel = nueva; self.sel.len()
     }
+    /// Los textos que contienen `q` (con `exacto`, distinguiendo mayúsculas y minúsculas), en orden de lectura.
+    pub fn buscar(&self, q: &str, exacto: bool) -> Vec<usize> {
+        if q.is_empty() { return vec![]; }
+        let mut v: Vec<usize> = (0..self.sc.cajas.len()).filter(|&i| !self.sc.cajas[i].del && cambiar(&self.sc.cajas[i].plain(), q, "", exacto).1 > 0).collect();
+        v.sort_by(|&a, &b| { let (p, q) = (&self.sc.cajas[a].bb, &self.sc.cajas[b].bb); (p[1] + p[3] / 2.0).partial_cmp(&(q[1] + q[3] / 2.0)).unwrap().then(p[0].partial_cmp(&q[0]).unwrap()) });
+        v
+    }
+    /// Cambia `q` por `por` en un texto, o en todos (None), de una vez para deshacer. Devuelve cuántas veces lo cambió.
+    pub fn reemplazar(&mut self, q: &str, por: &str, exacto: bool, solo: Option<usize>) -> usize {
+        let Some(fu) = self.cat.clone() else { return 0 }; let cat = fu.cat();
+        let cuales: Vec<usize> = match solo { Some(i) => vec![i], None => self.buscar(q, exacto) };
+        let cambios: Vec<(usize, String, usize)> = cuales.into_iter().filter(|&i| !self.sc.cajas[i].del).map(|i| { let (s, n) = cambiar(&self.sc.cajas[i].plain(), q, por, exacto); (i, s, n) }).filter(|c| c.2 > 0).collect();
+        if cambios.is_empty() { return 0; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        self.guardar();
+        let mut total = 0;
+        for (i, s, n) in cambios {
+            total += n;
+            if self.sc.cajas[i].is_doc { let uid = self.sc.cajas[i].uid.clone(); ed::set_text(&mut self.sc, &uid, &s, cat); }
+            else { let e = &mut self.sc.cajas[i]; e.segs = vec![s]; e.bb = ed::maquetar(e, cat).caja; self.cambia(Ref::C(i)); }
+        }
+        recrear_texto::fondo::al_dia(&mut self.sc);
+        self.sincronizar();
+        total
+    }
+
     /// Un texto pegado de fuera (Ctrl+V con texto en el portapapeles): un texto nuevo en (x, top) con el estilo del último
     /// texto elegido, si lo hay.
     pub fn pegar_texto(&mut self, s: &str, x: f64, top: f64) -> Option<usize> {
@@ -808,6 +834,19 @@ fn local(p: (f64, f64), bb: [f64; 4], t: &T) -> (f64, f64) {
 fn igual_nodos(a: &[Vec<recrear_nucleo::nucleo::Node>], b: &[Vec<recrear_nucleo::nucleo::Node>]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.len() == q.len() && p.iter().zip(q).all(|(m, n)| m.x == n.x && m.y == n.y && m.ix == n.ix && m.iy == n.iy && m.ox == n.ox && m.oy == n.oy))
 }
+/// `s` con cada `q` cambiado por `por` (sin `exacto`, sin distinguir mayúsculas y minúsculas), y cuántas veces.
+pub fn cambiar(s: &str, q: &str, por: &str, exacto: bool) -> (String, usize) {
+    if q.is_empty() { return (s.to_string(), 0); }
+    if exacto { let n = s.matches(q).count(); return (s.replace(q, por), n); }
+    let (sc, qc): (Vec<char>, Vec<char>) = (s.chars().collect(), q.chars().collect());
+    let igual = |a: char, b: char| a == b || a.to_lowercase().eq(b.to_lowercase());
+    let (mut out, mut n, mut i) = (String::with_capacity(s.len()), 0, 0);
+    while i < sc.len() {
+        if i + qc.len() <= sc.len() && (0..qc.len()).all(|k| igual(sc[i + k], qc[k])) { out.push_str(por); n += 1; i += qc.len(); } else { out.push(sc[i]); i += 1; }
+    }
+    (out, n)
+}
+
 pub fn igual_pieza(a: &Pieza, b: &Pieza) -> bool {
     a.id == b.id && a.uid == b.uid && a.z == b.z && a.fill == b.fill && a.bb == b.bb && a.layer == b.layer && a.doc_of == b.doc_of && a.del == b.del && a.runs == b.runs
         && a.fondo == b.fondo && a.doc_cover == b.doc_cover && a.doc_layer == b.doc_layer && a.by == b.by && a.exacta == b.exacta && igual_nodos(&a.paths, &b.paths)
@@ -815,4 +854,18 @@ pub fn igual_pieza(a: &Pieza, b: &Pieza) -> bool {
 pub fn igual_caja(a: &Caja, b: &Caja) -> bool {
     // Caja no tiene PartialEq: su forma de depuración tiene todos los campos con todos los decimales
     format!("{a:?}") == format!("{b:?}")
+}
+
+#[cfg(test)]
+mod pruebas_reemplazar {
+    use super::cambiar;
+    #[test]
+    fn cambia_sin_distinguir_mayusculas_y_cuenta() {
+        assert_eq!(cambiar("Juan Pérez y JUAN pérez", "juan pérez", "Ana López", false), ("Ana López y Ana López".to_string(), 2));
+        assert_eq!(cambiar("Juan Pérez y JUAN pérez", "Juan Pérez", "Ana", true), ("Ana y JUAN pérez".to_string(), 1));
+        assert_eq!(cambiar("2025-2025", "2025", "2026", false), ("2026-2026".to_string(), 2));
+        assert_eq!(cambiar("Ñandú", "ñ", "n", false), ("nandú".to_string(), 1));
+        assert_eq!(cambiar("abc", "", "x", false), ("abc".to_string(), 0));
+        assert_eq!(cambiar("aaa", "aa", "b", false), ("ba".to_string(), 1));
+    }
 }
