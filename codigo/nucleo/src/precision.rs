@@ -138,7 +138,96 @@ fn pintar_ventana(sc: &Escena, x0: i32, y0: i32, ww: i32, wh: i32, svg: bool, ds
 #[derive(Default, Debug, Clone)]
 pub struct Registro { pub rondas: usize, pub probados: usize, pub movidos: usize, pub malos0: usize, pub malos: usize, pub olas: usize,
     pub pixeles: usize, pub tramos: usize, pub colores: usize, pub piezas_exactas: usize, pub quedan: usize, pub quedan_svg: usize, pub total: usize,
-    pub ms_afinado: u128, pub ms_exacta: u128, pub ms: u128 }
+    pub ms_afinado: u128, pub ms_exacta: u128, pub ms: u128,
+    /// el afinado paró antes de acabar (se pidió o se acabó su tiempo); lo afinado se queda
+    pub parado: bool }
+
+/// Control de un afinado largo (nativo): por dónde va (ronda, tandas de nodos de la ronda, píxeles que no coinciden y
+/// los que lleva arreglados) y si hay que parar, porque se pidió o porque llegó el tope que se puso (sin tope si no se
+/// pone ninguno; se puede poner o quitar con el afinado en marcha). Parar a medias no estropea nada: lo afinado se queda
+/// y la corrección exacta deja igualmente la recreación igual al Original. Sin él, en una foto o un documento grande el
+/// afinado podía pasar de una hora sin decir nada.
+pub struct Control {
+    pub cancelar: AtomicBool,
+    inicio: std::time::Instant,
+    /// tope en ms desde `inicio` (0 = sin tope)
+    tope_ms: AtomicU64,
+    ronda: AtomicUsize,
+    tandas: AtomicUsize,
+    hechas: AtomicUsize,
+    nodos: AtomicUsize,
+    ms_ronda: AtomicU64,
+    malos0: AtomicUsize,
+    malos: AtomicUsize,
+    arreglados: AtomicUsize,
+    movidos: AtomicUsize,
+    /// 0: afinando; 1: la corrección exacta (lo que queda tras parar o acabar)
+    pub fase: AtomicUsize,
+}
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+impl Default for Control {
+    fn default() -> Control {
+        Control { cancelar: AtomicBool::new(false), inicio: std::time::Instant::now(), tope_ms: AtomicU64::new(0), ronda: AtomicUsize::new(0), tandas: AtomicUsize::new(0),
+            hechas: AtomicUsize::new(0), nodos: AtomicUsize::new(0), ms_ronda: AtomicU64::new(0), malos0: AtomicUsize::new(0), malos: AtomicUsize::new(0),
+            arreglados: AtomicUsize::new(0), movidos: AtomicUsize::new(0), fase: AtomicUsize::new(0) }
+    }
+}
+/// Por dónde va un afinado (una foto de su Control).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Progreso {
+    /// ronda en curso (1..=12; 0 antes de empezar)
+    pub ronda: usize,
+    /// tandas de nodos de la ronda y las ya probadas
+    pub tandas: usize, pub hechas: usize,
+    /// nodos candidatos de la ronda
+    pub nodos: usize,
+    /// ms desde el inicio y desde el inicio de la ronda
+    pub ms: u64, pub ms_ronda: u64,
+    /// píxeles que no coincidían al empezar y en la última cuenta exacta (al empezar la ronda y cada 20 s), y los arreglados
+    /// desde esa cuenta (estimado: lo que bajó la zona de cada nodo movido)
+    pub malos0: usize, pub malos: usize, pub arreglados: usize,
+    /// nodos movidos en total
+    pub movidos: usize,
+    /// tope puesto (ms desde el inicio; 0 = sin tope), si se pidió parar y la fase (0 afinando, 1 corrección exacta)
+    pub tope_ms: u64, pub parando: bool, pub fase: usize,
+}
+impl Progreso {
+    /// Lo que va de la ronda, de 0 a 1.
+    pub fn parte(&self) -> f64 { if self.tandas == 0 { 0.0 } else { self.hechas as f64 / self.tandas as f64 } }
+    /// Lo que falta de la ronda en ms al ritmo que lleva (None hasta tener ritmo).
+    pub fn falta_ronda_ms(&self) -> Option<u64> {
+        if self.hechas < 32 || self.ms_ronda < 1500 || self.tandas == 0 { return None; }
+        Some(((self.tandas - self.hechas.min(self.tandas)) as f64 * self.ms_ronda as f64 / self.hechas as f64) as u64)
+    }
+    /// Píxeles que no coinciden ahora: la última cuenta exacta menos lo arreglado desde entonces (como mucho 20 s de estimado).
+    pub fn malos_ahora(&self) -> usize { self.malos.saturating_sub(self.arreglados) }
+}
+impl Control {
+    /// Con un tope de `s` segundos desde ahora.
+    pub fn con_limite(s: f64) -> Control { let c = Control::default(); c.poner_tope(Some(s)); c }
+    /// Pone (Some: segundos desde el inicio) o quita (None) el tope; vale con el afinado en marcha.
+    pub fn poner_tope(&self, s: Option<f64>) { self.tope_ms.store(s.map_or(0, |s| ((s.max(0.0) * 1000.0) as u64).max(1)), Relaxed); }
+    /// ¿Hay que parar? (se pidió o se llegó al tope)
+    pub fn parar(&self) -> bool {
+        if self.cancelar.load(Relaxed) { return true; }
+        let t = self.tope_ms.load(Relaxed); t > 0 && self.inicio.elapsed().as_millis() as u64 >= t
+    }
+    fn ms(&self) -> u64 { self.inicio.elapsed().as_millis() as u64 }
+    fn empezar_ronda(&self, r: usize, malos: usize) {
+        if r == 1 { self.malos0.store(malos, Relaxed); }
+        self.malos.store(malos, Relaxed); self.arreglados.store(0, Relaxed);
+        self.tandas.store(0, Relaxed); self.hechas.store(0, Relaxed); self.nodos.store(0, Relaxed);
+        self.ms_ronda.store(self.ms(), Relaxed); self.ronda.store(r, Relaxed);
+    }
+    /// Por dónde va.
+    pub fn progreso(&self) -> Progreso {
+        let ms = self.ms();
+        Progreso { ronda: self.ronda.load(Relaxed), tandas: self.tandas.load(Relaxed), hechas: self.hechas.load(Relaxed), nodos: self.nodos.load(Relaxed),
+            ms, ms_ronda: ms.saturating_sub(self.ms_ronda.load(Relaxed)), malos0: self.malos0.load(Relaxed), malos: self.malos.load(Relaxed),
+            arreglados: self.arreglados.load(Relaxed), movidos: self.movidos.load(Relaxed), tope_ms: self.tope_ms.load(Relaxed),
+            parando: self.cancelar.load(Relaxed), fase: self.fase.load(Relaxed) }
+    }
+}
 
 const PASOS: [f64; 4] = [0.5, 0.25, 0.125, 0.0625];
 const MG: f64 = 2.0 + 4.0 * 0.5;
@@ -182,13 +271,14 @@ impl Indice {
 struct Tanda { pieza: usize, nodos: Vec<(usize, usize)>, pri: f64 }
 
 /// Una tanda (pmPieza): hasta 16 nodos de una pieza. Devuelve los nodos movidos (subtrazado, índice, nodo nuevo).
-fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32) -> (usize, Vec<(usize, usize, Node)>) {
+/// Devuelve los nodos movidos, sus nuevas posiciones y los píxeles que dejaron de no coincidir en la zona de cada uno.
+fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32) -> (usize, Vec<(usize, usize, Node)>, usize) {
     let pz = &sc.piezas[t.pieza];
     let cajas: Vec<(usize, usize, Caja)> = t.nodos.iter().map(|&(s, i)| (s, i, caja_nodo(&pz.paths[s], i, sc.w, sc.h))).filter(|c| c.2[2] >= 2 && c.2[3] >= 2 && c.2[2] * c.2[3] <= 160000).collect();
-    if cajas.is_empty() { return (0, vec![]); }
+    if cajas.is_empty() { return (0, vec![], 0); }
     let wx = cajas.iter().map(|c| c.2[0]).min().unwrap(); let wy = cajas.iter().map(|c| c.2[1]).min().unwrap();
     let ww = cajas.iter().map(|c| c.2[0] + c.2[2]).max().unwrap() - wx; let wh = cajas.iter().map(|c| c.2[1] + c.2[3]).max().unwrap() - wy;
-    if ww * wh > 4_000_000 { return (0, vec![]); }
+    if ww * wh > 4_000_000 { return (0, vec![], 0); }
     let todas = idx.piezas(sc, wx as f64, wy as f64, ww as f64, wh as f64);
     let (wwi, whi) = (ww as i32, wh as i32);
     // lo de debajo (con el fondo) y lo de encima, pintados una vez
@@ -203,8 +293,17 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
     let base = sb.image_snapshot(); let encima: Image = sa.image_snapshot();
     let mut g = surfaces::raster_n32_premul((wwi, whi)).expect("lienzo");
     let mut paths = pz.paths.clone();
-    let pinta_e = |paths: &[Vec<Node>]| camino(paths, false);
-    let mut movidos = 0usize; let mut cambios = Vec::new();
+    // nativo: cada prueba dibuja solo los trozos (subtrazados) de la pieza que tocan la zona del nodo: uno que no la toca
+    // no cambia ningún píxel de ella (con cualquier regla de relleno), y una pieza con miles de nodos se redibujaba entera
+    // en cada una de las ~30 pruebas de cada nodo. La caja de cada trozo, con margen para lo que se mueven sus nodos.
+    let caja_trozo: Vec<[f64; 4]> = pz.paths.iter().map(|sp| { let (mut a, mut b, mut c, mut d) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for q in sp { for (x, y) in [(q.x, q.y), (q.ix, q.iy), (q.ox, q.oy)] { a = a.min(x); b = b.min(y); c = c.max(x); d = d.max(y); } } [a - 8.0, b - 8.0, c + 8.0, d + 8.0] }).collect();
+    let entera = paths.len() < 2 || std::env::var_os("RECREAR_PM_ENTERA").is_some();
+    let pinta_e = |paths: &[Vec<Node>], zona: [f64; 4]| -> Path {
+        if entera { return camino(paths, false); }
+        let sub: Vec<Vec<Node>> = paths.iter().zip(caja_trozo.iter()).filter(|(_, b)| b[0] < zona[2] && b[2] > zona[0] && b[1] < zona[3] && b[3] > zona[1]).map(|(sp, _)| sp.clone()).collect();
+        camino(&sub, false) };
+    let mut movidos = 0usize; let mut cambios = Vec::new(); let mut arreglados = 0usize;
     let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| u.0 < v.0 || (u.0 == v.0 && (u.1 < v.1 || (u.1 == v.1 && u.2 < v.2)));
     let info = |w: i32, h: i32| ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let mut buf = Vec::new();
@@ -213,11 +312,12 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         let (sx, sy, sw, sh) = ((c[0] - wx) as i32, (c[1] - wy) as i32, c[2] as i32, c[3] as i32);
         let refpx = { let mut v = vec![0u8; (sw * sh * 4) as usize]; for r in 0..sh as usize { let o = ((c[1] as usize + r) * sc.w + c[0] as usize) * 4; v[r * sw as usize * 4..(r + 1) * sw as usize * 4].copy_from_slice(&original[o..o + sw as usize * 4]); } v };
         buf.resize((sw * sh * 4) as usize, 0);
+        let zona = [c[0] as f64, c[1] as f64, (c[0] + c[2]) as f64, (c[1] + c[3]) as f64];
         let mut err = |paths: &[Vec<Node>], g: &mut skia_safe::Surface, buf: &mut Vec<u8>| -> (usize, usize, i64) {
             let cv = g.canvas(); cv.save();
             cv.clip_irect(IRect::from_xywh(sx, sy, sw, sh), ClipOp::Intersect);
             cv.draw_image(&base, (0, 0), None);
-            cv.translate((-wx as f32, -wy as f32)); cv.draw_path(&pinta_e(paths), &pintura(pz.fill)); cv.translate((wx as f32, wy as f32));
+            cv.translate((-wx as f32, -wy as f32)); cv.draw_path(&pinta_e(paths, zona), &pintura(pz.fill)); cv.translate((wx as f32, wy as f32));
             cv.draw_image(&encima, (0, 0), None);
             cv.restore();
             assert!(g.read_pixels(&info(sw, sh), buf, (sw * 4) as usize, (sx, sy)));
@@ -245,23 +345,36 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
                 if !prueba(ux, uy, &mut paths, &mut e0) { prueba(-ux, -uy, &mut paths, &mut e0); }
             }
         }
-        if e0 != ini { movidos += 1; cambios.push((s, i, paths[s][i].clone())); }
+        if e0 != ini { movidos += 1; arreglados += ini.0 - e0.0.min(ini.0); cambios.push((s, i, paths[s][i].clone())); }
     }
-    (movidos, cambios)
+    (movidos, cambios, arreglados)
 }
 
 /// El bucle de afinado y la corrección exacta. `thr`: el umbral de la vista (max(1, tol/100·255)).
-pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro {
+pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro { precision_maxima_con(sc, original, tol, &Control::default()) }
+/// precision_maxima con su control (progreso, parar, tiempo máximo). RECREAR_DEPURA_PM cuenta cada ronda.
+pub fn precision_maxima_con(sc: &mut Escena, original: &[u8], tol: f64, ctl: &Control) -> Registro {
+    let t0 = std::time::Instant::now();
+    let (mut log, cmp) = afinar_contornos_con(sc, original, tol, ctl);
+    corregir(sc, original, &*cmp, &mut log, t0);
+    log
+}
+/// Solo el afinado de los contornos (sin la corrección exacta, para quien la hace aparte, como la app), con su control.
+pub fn afinar_contornos(sc: &mut Escena, original: &[u8], tol: f64, ctl: &Control) -> Registro { afinar_contornos_con(sc, original, tol, ctl).0 }
+fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: &Control) -> (Registro, Box<dyn crate::comparar::Sesion + 'a>) {
     let t0 = std::time::Instant::now(); let mut log = Registro::default();
+    let dep = std::env::var_os("RECREAR_DEPURA_PM").is_some();
     let thr = (tol / 100.0 * 255.0).max(1.0) as i32;
     let (w, h) = (sc.w, sc.h);
     // las comparaciones a tamaño real (en la CPU, o en la GPU si hay un comparador instalado: mismo resultado)
     let cmp = crate::comparar::sesion(original, w, h);
     for r in 1..=12 {
+        if ctl.parar() { log.parado = true; break; }
         // el mapa de lo que no coincide, a tamaño real, y su tabla de sumas
         let px = pintar(sc, false);
         let (m, malos) = cmp.mapa(&px, thr);
         if r == 1 { log.malos0 = malos; } log.malos = malos;
+        ctl.empezar_ronda(r, malos);
         if malos == 0 { break; }
         let mut ii = vec![0u32; (w + 1) * (h + 1)];
         for y in 0..h { let mut f = 0u32; for x in 0..w { f += m[y * w + x] as u32; ii[(y + 1) * (w + 1) + x + 1] = ii[y * (w + 1) + x + 1] + f; } }
@@ -305,26 +418,36 @@ pub fn precision_maxima(sc: &mut Escena, original: &[u8], tol: f64) -> Registro 
             if olas.len() <= o as usize { olas.push(Vec::new()); } olas[o as usize].push(ti);
         }
         log.olas += olas.len();
+        ctl.tandas.store(tandas.len(), Relaxed); ctl.nodos.store(cand.len(), Relaxed);
+        if dep { eprintln!("  afinado ronda {r}: {} píxeles malos, {} nodos candidatos en {} tandas y {} olas ({} ms)", log.malos, cand.len(), tandas.len(), olas.len(), t0.elapsed().as_millis()); }
         let mut movidos = 0usize;
         // un nodo está en una sola tanda por ronda y se mueve como mucho 4 pasos por paso en cada una de dos direcciones
         // perpendiculares: 4·ΣPASOS·√2 ≈ 5,3 px. Con 8 px de margen basta un índice por ronda (antes, uno por ola)
         let idx = Indice::de(sc, 8.0);
+        // cada 20 s, la cuenta exacta de lo que no coincide (para enseñar cómo va; no cambia el afinado)
+        let mut medido = std::time::Instant::now();
         for ola in &olas {
-            let res: Vec<(usize, Vec<(usize, usize, Node)>)> = ola.par_iter().map(|&ti| afinar_tanda(sc, &idx, &tandas[ti], original, thr)).collect();
+            if ctl.parar() { log.parado = true; break; }
+            let res: Vec<(usize, Vec<(usize, usize, Node)>)> = ola.par_iter().map(|&ti| {
+                if ctl.parar() { return (0, vec![]); }
+                let (mv, cambios, arreglados) = afinar_tanda(sc, &idx, &tandas[ti], original, thr);
+                ctl.hechas.fetch_add(1, Relaxed); ctl.arreglados.fetch_add(arreglados, Relaxed); ctl.movidos.fetch_add(mv, Relaxed);
+                (mv, cambios) }).collect();
             for (&ti, (mv, cambios)) in ola.iter().zip(res) {
                 log.probados += tandas[ti].nodos.len();
                 if mv > 0 { movidos += mv; let p = &mut sc.piezas[tandas[ti].pieza]; for (s, i, q) in cambios { p.paths[s][i] = q; } p.bb = caja_pieza(&p.paths); }
             }
+            if medido.elapsed().as_secs() >= 20 { ctl.malos.store(cmp.distintos(&pintar(sc, false), thr), Relaxed); ctl.arreglados.store(0, Relaxed); medido = std::time::Instant::now(); }
         }
         log.movidos += movidos;
-        if movidos == 0 { break; }
+        if log.parado || movidos == 0 { break; }
         let px = pintar(sc, false); let tras = cmp.distintos(&px, thr);
+        ctl.malos.store(tras, Relaxed); ctl.arreglados.store(0, Relaxed);
         if (log.malos - tras.min(log.malos)) as f64 <= 0.01 * log.malos as f64 { log.malos = tras; break; }
     }
     log.malos = cmp.distintos(&pintar(sc, false), thr);
     log.ms_afinado = t0.elapsed().as_millis();
-    corregir(sc, original, &*cmp, &mut log, t0);
-    log
+    (log, cmp)
 }
 
 /// Solo la corrección exacta, sin afinar los contornos: 0 píxeles distintos al momento (la recreación de «Recrear»).
@@ -420,4 +543,38 @@ pub fn svg_con_exacta(svg: &str, exacta: &[([u8; 3], Vec<u32>)]) -> String {
         s.push_str("\"/>\n");
     }
     s.push_str(&svg[fin..]); s
+}
+
+#[cfg(test)]
+mod pruebas_control {
+    use super::*;
+    #[test]
+    fn sin_tope_no_para_y_el_tope_se_pone_y_se_quita_en_marcha() {
+        let c = Control::default();
+        assert!(!c.parar());
+        c.poner_tope(Some(0.0)); // tope ya pasado: para
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(c.parar());
+        c.poner_tope(None); assert!(!c.parar());
+        c.poner_tope(Some(3600.0)); assert!(!c.parar());
+        c.cancelar.store(true, Relaxed); assert!(c.parar());
+    }
+    #[test]
+    fn el_progreso_cuenta_la_ronda_y_lo_que_falta() {
+        let c = Control::default();
+        c.empezar_ronda(1, 1000);
+        c.tandas.store(200, Relaxed); c.hechas.store(50, Relaxed); c.arreglados.store(120, Relaxed);
+        let p = c.progreso();
+        assert_eq!((p.ronda, p.malos0, p.malos, p.malos_ahora()), (1, 1000, 1000, 880));
+        assert!((p.parte() - 0.25).abs() < 1e-9);
+        // a 50 tandas en 2 s, las 150 que faltan son 6 s
+        let p = Progreso { ms_ronda: 2000, ..p };
+        assert_eq!(p.falta_ronda_ms(), Some(6000));
+        // sin ritmo todavía, no se inventa
+        assert_eq!(Progreso { hechas: 3, ..p }.falta_ronda_ms(), None);
+        // la ronda 2 empieza con lo que quedó y no toca lo del principio
+        c.empezar_ronda(2, 700);
+        let q = c.progreso();
+        assert_eq!((q.ronda, q.malos0, q.malos, q.arreglados, q.hechas, q.tandas), (2, 1000, 700, 0, 0, 0));
+    }
 }

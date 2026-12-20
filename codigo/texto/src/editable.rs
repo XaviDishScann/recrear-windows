@@ -98,6 +98,10 @@ pub struct Run { pub t: String, pub seg: usize, pub x: f64, pub w: f64, pub tr: 
 fn n_esp(t: &str) -> usize { t.chars().filter(|c| *c == ' ').count() }
 #[derive(Clone, Debug)]
 pub struct Lin { pub y: f64, pub x0: f64, pub w: f64, pub aw: f64, pub asc: f64, pub desc: f64, pub sz: f64, pub runs: Vec<Run>, q: Vec<Ch>, nl: Option<Ch> }
+impl Lin {
+    /// El índice (en letras del texto entero) de la primera letra de la línea.
+    pub fn primera(&self) -> Option<usize> { self.q.first().map(|c| c.i).or(self.nl.map(|c| c.i)) }
+}
 #[derive(Clone, Debug)]
 pub struct Maq { pub lines: Vec<Lin>, pub n: usize, pub k: f64, pub broke: bool, pub wmax: f64, pub top: f64, pub bot: f64, pub th: f64, pub caja: [f64; 4], pub frame: Option<f64>, pub fit_k: Option<(f64, bool)>, pub texto: String }
 

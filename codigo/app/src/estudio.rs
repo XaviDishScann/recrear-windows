@@ -16,7 +16,7 @@ use recrear_estudio::{Estudio, Ref};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Herramienta { Elegir, Texto }
 
-pub enum Accion { Nada, Listo, Cancelar }
+pub enum Accion { Nada, Listo, Cancelar, UsarTexto }
 
 enum Arrastre { Vista { desde: Pos2, vb: (f64, f64) }, Mover { desde: (f64, f64), ini: Vec<(Ref, f64, f64)>, movido: bool } }
 
@@ -35,12 +35,17 @@ pub struct Vista {
     color_txt: String,
     /// cuánto tardó cada repintado tras un gesto (ms), para la prueba de rendimiento
     pub tiempos: Vec<(String, f64)>,
+    /// el texto del documento leyéndose en segundo plano (rueda en la barra), leído con cambios ya hechos en el Estudio
+    /// (botón para pasar a él) y una nota corta de cómo fue
+    pub leyendo: bool,
+    pub texto_listo: bool,
+    pub nota: String,
 }
 
 impl Default for Vista {
     fn default() -> Self {
         Vista { herramienta: Herramienta::Elegir, k: 1.0, vb: (0.0, 0.0), lienzo: Rect::NOTHING, ajustado: false, tex: None, arrastre: None, espacio: false,
-            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![] }
+            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new() }
     }
 }
 
@@ -49,8 +54,11 @@ pub fn pct_zoom(k: f64) -> String { let z = k * 100.0; if z >= 10.0 { format!("{
 
 impl Vista {
     pub fn lienzo(&self) -> Rect { self.lienzo }
+    /// La escena del Estudio se cambió por otra del mismo tamaño (la del texto leído): se sube entera y se suelta lo que se
+    /// arrastraba; el zoom y el sitio de la vista se quedan.
+    pub fn escena_nueva(&mut self) { self.tex = None; self.arrastre = None; }
     fn a_escena(&self, p: Pos2) -> (f64, f64) { (self.vb.0 + (p.x - self.lienzo.left()) as f64 / self.k, self.vb.1 + (p.y - self.lienzo.top()) as f64 / self.k) }
-    fn a_pantalla(&self, x: f64, y: f64) -> Pos2 { Pos2::new(self.lienzo.left() + ((x - self.vb.0) * self.k) as f32, self.lienzo.top() + ((y - self.vb.1) * self.k) as f32) }
+    pub fn a_pantalla(&self, x: f64, y: f64) -> Pos2 { Pos2::new(self.lienzo.left() + ((x - self.vb.0) * self.k) as f32, self.lienzo.top() + ((y - self.vb.1) * self.k) as f32) }
     /// Ajustar (edFit): la imagen entera con un 6 % de margen.
     pub fn ajustar(&mut self, w: f64, h: f64) {
         let m = 0.06; let (vw, vh) = (w * (1.0 + 2.0 * m), h * (1.0 + 2.0 * m));
@@ -119,6 +127,13 @@ impl Vista {
             let n = est.lienzo.n_malo;
             let txt = if n == 0 { "Idéntica al original".to_string() } else { format!("Coincide {} %  ·  {} px distintos", crate::app::pct(est.lienzo.pct()), crate::app::miles(n)) };
             ui.label(RichText::new(txt).color(if n == 0 { Color32::from_rgb(0x16, 0xA3, 0x4A) } else { ui.visuals().text_color() }));
+            ui.separator();
+            if self.leyendo {
+                ui.spinner();
+                ui.label(RichText::new("Leyendo el texto…").weak()).on_hover_text("Cuando acabe, un clic en un texto lo elige entero (nombre, número, la línea) y un doble clic deja escribir en él. Mientras, las letras son formas.");
+            } else if self.texto_listo {
+                if ui.button("Usar el texto leído").on_hover_text("Pasa a texto editable: un clic elige el texto entero y un doble clic deja escribir. Se pierden los cambios hechos desde que abriste el Estudio.").clicked() { acc = Accion::UsarTexto; }
+            } else if !self.nota.is_empty() { ui.label(RichText::new(&self.nota).weak()); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new(RichText::new("Listo").color(Color32::WHITE)).fill(acento).min_size(egui::vec2(90.0, 30.0)).corner_radius(15)).on_hover_text("Guardar los cambios en la recreación").clicked() { acc = Accion::Listo; }
             });
@@ -241,7 +256,8 @@ impl Vista {
             }
         }
         if resp.double_clicked() {
-            if let Some(p) = resp.interact_pointer_pos() { if let Some(Ref::C(i)) = est.elegir_en(self.a_escena(p)) { est.editar_texto(i, None); } }
+            // doble clic en un texto: escribir en él, con el cursor donde se pinchó
+            if let Some(p) = resp.interact_pointer_pos() { let pe = self.a_escena(p); if let Some(Ref::C(i)) = est.elegir_en(pe) { let k = est.letra_en(i, pe); est.editar_texto(i, k); } }
         }
     }
 

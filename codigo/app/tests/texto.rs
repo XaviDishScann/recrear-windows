@@ -175,3 +175,117 @@ fn editar_texto_y_exportar() {
     assert!(inf.ok(), "la comprobación del equipo tiene fallos");
     captura(&mut h, &salida, "t4-comprobacion");
 }
+
+/// Un clic (o doble clic) en un punto de la ventana: el puntero llega en un fotograma y los botones van en el siguiente.
+fn clic(h: &mut Harness<'_, App>, p: egui::Pos2, veces: usize) {
+    h.input_mut().events.push(egui::Event::PointerMoved(p)); h.step();
+    for _ in 0..veces {
+        for pressed in [true, false] { h.input_mut().events.push(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); }
+    }
+    h.step(); h.run_steps(2);
+}
+fn tecla(h: &mut Harness<'_, App>, key: egui::Key) {
+    h.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
+    h.step(); h.run_steps(2);
+}
+
+/// El Estudio sin pasar por «Editar texto», como lo usó Xavi con un cartel «DOOMSDAY»: al abrirlo lee el texto solo, sin
+/// bloquear la ventana; al acabar, un clic en la «M» elige el texto entero (no la letra), un clic en el número elige su
+/// línea entera (número y nombre) y un doble clic deja escribir con el cursor donde se pinchó. Después, «Afinar
+/// contornos» en la factura enseña por dónde va y «Detener» lo para quedándose con lo afinado (sigue idéntica al Original).
+/// RECREAR_PRUEBA_ESTUDIO_IMG: prueba/fase4/estudio_texto.png (sin ella no se prueba).
+#[test]
+fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
+    let Ok(img) = std::env::var("RECREAR_PRUEBA_ESTUDIO_IMG") else { println!("sin RECREAR_PRUEBA_ESTUDIO_IMG: no se prueba el Estudio con texto"); return };
+    let salida = std::path::PathBuf::from(std::env::var("RECREAR_PRUEBA_SALIDA").expect("RECREAR_PRUEBA_SALIDA"));
+    std::fs::create_dir_all(&salida).unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(100_000).build_eframe(|_cc| App::default());
+    h.ctx.set_theme(egui::ThemePreference::Light);
+    h.run_steps(3);
+    h.input_mut().dropped_files.push(std::sync::Arc::new(Archivo(img.into())));
+    h.step(); esperar(&mut h, 600);
+    h.get_by_label("Recrear").click(); h.step(); esperar(&mut h, 3600);
+    assert_eq!(h.state().distintos(), 0, "la recreación no es idéntica al Original");
+    h.get_by_label("Estudio").click(); h.step(); h.run_steps(3);
+    assert!(h.state().en_estudio(), "no abrió el Estudio");
+    // la «M» de DOOMSDAY, en la imagen: x de 345 a 460 e y de 93 a 241; el número de la línea de abajo, en x 160 e y 328
+    let (m, numero) = ((402.0, 170.0), (200.0, 328.0));
+    if h.state().leyendo_estudio() {
+        let p = h.state().vista_estudio().a_pantalla(m.0, m.1); clic(&mut h, p, 1);
+        println!("ESTUDIO mientras lee el texto, un clic en la M elige {:?}", h.state().estudio().unwrap().sel);
+        tecla(&mut h, egui::Key::Escape);
+    }
+    let t0 = std::time::Instant::now();
+    while h.state().leyendo_estudio() { h.step(); assert!(t0.elapsed().as_secs() < 900, "no terminó de leer el texto en 900 s"); std::thread::sleep(std::time::Duration::from_millis(50)); }
+    h.run_steps(3);
+    println!("ESTUDIO texto leído en {:.1} s · {}", t0.elapsed().as_secs_f64(), h.state().vista_estudio().nota);
+    for c in &h.state().estudio().unwrap().sc.cajas { if !c.del { println!("  [{} {}] {:?}", c.font, c.wt, c.plain()); } }
+    // un clic en la M: el texto entero
+    let p = h.state().vista_estudio().a_pantalla(m.0, m.1); clic(&mut h, p, 1);
+    let i = {
+        let est = h.state().estudio().unwrap();
+        assert_eq!(est.sel.len(), 1, "un clic eligió {:?}", est.sel);
+        let recrear_estudio::Ref::C(i) = est.sel[0] else { panic!("un clic en la M eligió una pieza suelta ({:?}), no el texto", est.sel) };
+        assert_eq!(est.sc.cajas[i].plain().trim(), "DOOMSDAY", "el texto elegido no es la palabra entera");
+        let c = est.caja_sel().unwrap();
+        assert!(c[2] >= 0.9 * 693.0, "la caja elegida no cubre la palabra: {c:?}");
+        i
+    };
+    captura(&mut h, &salida, "estudio_texto_elegido");
+    // un clic en el número: su línea entera, número y nombre
+    let p = h.state().vista_estudio().a_pantalla(numero.0, numero.1); clic(&mut h, p, 1);
+    {
+        let est = h.state().estudio().unwrap();
+        let recrear_estudio::Ref::C(j) = est.sel[0] else { panic!("un clic en el número eligió una pieza suelta ({:?})", est.sel) };
+        let t = est.sc.cajas[j].plain();
+        assert!(t.contains("123.456") && t.contains("pez"), "la línea elegida no es la del número y el nombre: {t:?}");
+    }
+    // doble clic en la M: escribir en el texto, con el cursor donde se pinchó (entre «DOO» y «MSDAY» o justo después de la M)
+    let p = h.state().vista_estudio().a_pantalla(m.0, m.1); clic(&mut h, p, 2);
+    {
+        let est = h.state().estudio().unwrap();
+        let tx = est.tx.as_ref().expect("el doble clic no dejó escribir");
+        assert_eq!(tx.i, i);
+        assert!((3..=4).contains(&tx.cursor), "el cursor no quedó en la M sino en la letra {}", tx.cursor);
+    }
+    h.input_mut().events.push(egui::Event::Text("X".into())); h.step(); h.run_steps(3);
+    let t = h.state().estudio().unwrap().sc.cajas[i].plain();
+    assert!(t == "DOOXMSDAY" || t == "DOOMXSDAY", "lo escrito no entró en el texto entero: {t:?}");
+    tecla(&mut h, egui::Key::Escape);
+    h.run_steps(5);
+    assert!(h.state().estudio().unwrap().tx.is_none());
+    assert!(h.state().estudio().unwrap().hay_cambios());
+    captura(&mut h, &salida, "estudio_texto_escrito");
+    h.get_by_label("Cancelar").click(); h.step(); h.run_steps(3);
+    assert!(!h.state().en_estudio());
+
+    // «Afinar contornos» en la factura: por dónde va y «Detener»
+    let Ok(factura) = std::env::var("RECREAR_PRUEBA_TEXTO_IMG") else { return };
+    h.input_mut().dropped_files.push(std::sync::Arc::new(Archivo(factura.into())));
+    h.step(); esperar(&mut h, 600);
+    h.state_mut().modo = recrear_app::trabajo::Modo::Afinada;
+    h.get_by_label("Recrear").click(); h.step();
+    let t0 = std::time::Instant::now();
+    loop {
+        h.step();
+        match h.state().afinando() {
+            Some(p) if p.ronda >= 1 && p.hechas >= 1 => break,
+            None if !h.state().ocupado() => { println!("AFINAR terminó antes de poder pararlo ({} s)", t0.elapsed().as_secs()); return; }
+            _ => {}
+        }
+        assert!(t0.elapsed().as_secs() < 1200, "el afinado no empezó en 1200 s");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1500)); h.run_steps(3);
+    let p = h.state().afinando().unwrap();
+    println!("AFINAR ronda {} · {}/{} tandas · malos {} → {} · {:?} ms que faltan", p.ronda, p.hechas, p.tandas, p.malos0, p.malos_ahora(), p.falta_ronda_ms());
+    captura(&mut h, &salida, "afinar_progreso");
+    h.get_by_label("Detener y quedarme con lo afinado").click(); h.step();
+    esperar(&mut h, 600);
+    println!("AFINAR detenido: {}", h.state().aviso());
+    assert!(h.state().aviso().contains("Afinado detenido"), "no avisó de que se detuvo: {}", h.state().aviso());
+    assert_eq!(h.state().distintos(), 0, "tras detener el afinado, la recreación no es idéntica al Original");
+    captura(&mut h, &salida, "afinar_detenido");
+}

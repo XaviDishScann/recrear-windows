@@ -293,6 +293,30 @@ impl Estudio {
         }
     }
 
+    /// Dónde poner el cursor en una caja al hacer doble clic en un punto: el hueco entre letras más cercano (en letras del
+    /// texto entero). La línea más cercana en vertical y, en ella, el hueco más cercano, con las anchuras de su cara.
+    pub fn letra_en(&self, i: usize, p: (f64, f64)) -> Option<usize> {
+        let fu = self.cat.clone()?; let cat = fu.cat(); let e = self.sc.cajas.get(i)?;
+        let m = ed::maquetar(e, cat);
+        let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
+        let q = local(p, e.bb, &t);
+        let l = m.lines.iter().min_by(|a, b| (a.y - q.1).abs().partial_cmp(&(b.y - q.1).abs()).unwrap_or(std::cmp::Ordering::Equal))?;
+        let cara = ed::cara_caja(cat, e);
+        let mut k = l.primera()?; let (mut mejor, mut dmin) = (k, f64::INFINITY);
+        for r in &l.runs {
+            let letras: Vec<char> = r.t.chars().collect();
+            let total = cara.as_ref().map_or(letras.len() as f64, |c| c.ancho(&r.t, r.size, 0.0)).max(1e-6);
+            for j in 0..=letras.len() {
+                let pre: String = letras[..j].iter().collect();
+                let a = cara.as_ref().map_or(j as f64, |c| c.ancho(&pre, r.size, 0.0));
+                let x = r.x + r.w * a / total;
+                if (x - q.0).abs() < dmin { dmin = (x - q.0).abs(); mejor = k + j; }
+            }
+            k += letras.len();
+        }
+        Some(mejor)
+    }
+
     /// Un clic con la herramienta de elegir (Mayús: añade o quita). Devuelve lo que hay bajo el puntero.
     pub fn clic(&mut self, p: (f64, f64), mayus: bool) -> Option<Ref> {
         if self.tx.is_some() { self.terminar_texto(); }

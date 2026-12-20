@@ -100,12 +100,15 @@ pub fn pintar_con_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
 
 fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
 
-pub fn recrear(d: &Documento, motor: Motor, modo: Modo) -> Result<Recreacion, String> {
+pub fn recrear(d: &Documento, motor: Motor, modo: Modo) -> Result<Recreacion, String> { recrear_con(d, motor, modo, &precision::Control::default()) }
+
+/// recrear con el control del afinado («Afinar contornos»): por dónde va, parar cuando se pida y el tope que se ponga.
+pub fn recrear_con(d: &Documento, motor: Motor, modo: Modo, ctl: &precision::Control) -> Result<Recreacion, String> {
     let t0 = std::time::Instant::now();
     if motor != Motor::Anterior {
         let o = nucleo::Opts { jpeg: d.im.jpeg, tol_poli: 0.02, nb: 8, planas: motor == Motor::Planas };
         match entrada::recrear(&d.nombre, &d.im, &o) {
-            Ok(r) => return Ok(fiel(d, r, motor, modo, t0)),
+            Ok(r) => return Ok(fiel(d, r, motor, modo, t0, ctl)),
             Err(e) => match anterior(d, modo, t0) {
                 Ok(mut r) => { r.aviso = Some(format!("{e} Usé el motor anterior.")); return Ok(r); }
                 Err(_) if modo != Modo::Formas => return Ok(solo_correccion(d, t0, e)),
@@ -141,7 +144,7 @@ fn solo_correccion(d: &Documento, t0: std::time::Instant, por_que: String) -> Re
         }), escena: None }
 }
 
-fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::time::Instant) -> Recreacion {
+fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::time::Instant, ctl: &precision::Control) -> Recreacion {
     let orig = &d.im.rgba;
     let (tintas, n) = (r.tintas, r.elements.len());
     if modo == Modo::Formas {
@@ -153,15 +156,24 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
     let mut sc = precision::Escena::de(&r);
     let base0 = precision::pintar(&sc, false);
     let nota_formas = pintor::nota(&base0, orig, 0.0, true);
-    // «Afinar contornos»: el afinado de «Precisión máxima» antes de corregir
-    let base = if modo == Modo::Afinada { precision::precision_maxima(&mut sc, orig, 0.0); sc.exacta.clear(); precision::pintar(&sc, false) } else { base0 };
+    // «Afinar contornos»: el afinado de «Precisión máxima» antes de corregir (la corrección exacta, una vez, aquí abajo).
+    // Sin tope: para cuando acaba, cuando se pulsa «Detener» o al llegar al tope que se ponga; lo afinado se queda
+    let mut aviso = None;
+    let base = if modo == Modo::Afinada {
+        let l = precision::afinar_contornos(&mut sc, orig, 0.0, ctl);
+        ctl.fase.store(1, std::sync::atomic::Ordering::Relaxed);
+        let p = ctl.progreso();
+        if l.parado { aviso = Some(format!("Afinado detenido en la ronda {} ({} % de la ronda, {} nodos movidos): lo afinado se queda y la corrección exacta completa el resto.",
+            p.ronda, (100.0 * p.parte()).floor(), crate::app::miles(l.movidos))); }
+        sc.exacta.clear(); precision::pintar(&sc, false)
+    } else { base0 };
     sc.exacta = precision::exacta_robusta(&base, orig, sc.w, sc.h);
     let corregidos = sc.exacta.iter().map(|e| e.1.chunks(3).map(|r| r[2] as usize).sum::<usize>()).sum();
     let (pintado, como_svg) = precision::pintar_ambos(&sc);
     let nota = pintor::nota(&pintado, orig, 0.0, true);
     let (quedan, quedan_svg) = (distintos(&pintado, orig), distintos(&como_svg, orig));
     Recreacion { svg: sc.svg().into_bytes(), pintado, nota, nota_formas, tintas, piezas: sc.piezas.len(), corregidos, ms: t0.elapsed().as_millis(), modo, motor,
-        quedan, quedan_svg, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))), exacta: Some(Arc::new(sc)) }
+        quedan, quedan_svg, aviso, escena: Some(Escena::Fiel(Arc::new(r))), exacta: Some(Arc::new(sc)) }
 }
 
 fn anterior(d: &Documento, modo: Modo, t0: std::time::Instant) -> Result<Recreacion, String> {

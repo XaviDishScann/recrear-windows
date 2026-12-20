@@ -121,13 +121,14 @@ jobs:
             & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
             if ($LASTEXITCODE) { exit 1 }
           }
-      - name: Prueba de la edición de texto en la ventana (factura, «2025» → «2026», SVG con texto editable)
+      - name: Prueba de la edición de texto en la ventana (factura «2025» → «2026»; Estudio con el texto entero; «Detener» del afinado)
         if: (success() || failure()) && !inputs.solo_arranque
         shell: pwsh
         working-directory: codigo/app
         env:
           WGPU_BACKEND: dx12
           RECREAR_PRUEBA_TEXTO_IMG: ${{ github.workspace }}/prueba/fase4/factura_0_003.png
+          RECREAR_PRUEBA_ESTUDIO_IMG: ${{ github.workspace }}/prueba/fase4/estudio_texto.png
           RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/texto
         run: |
           # las fuentes y los idiomas, en una carpeta con «ñ» y tildes (como C:\Users\José\…, donde se instala la app)

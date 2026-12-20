@@ -78,6 +78,13 @@ pub struct App {
     progreso: Option<(std::sync::Arc<std::sync::atomic::AtomicUsize>, usize)>,
     /// el informe de «Comprobar este equipo» (se enseña en su ventana hasta cerrarla)
     informe: Option<crate::comprobar::Informe>,
+    /// «Afinar contornos» en marcha: su control (por dónde va, «Detener», tope) y el tope elegido (minutos; None = sin tope)
+    afinado: Option<std::sync::Arc<recrear_nucleo::precision::Control>>,
+    tope_afinado: Option<u32>,
+    /// el texto del documento que se lee al abrir el Estudio (para elegir y escribir textos enteros, no letra a letra) y el
+    /// leído que espera porque ya había cambios en el Estudio
+    lectura_estudio: Option<mpsc::Receiver<Result<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion), String>>>,
+    texto_estudio: Option<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion)>,
 }
 
 impl Default for App {
@@ -86,7 +93,7 @@ impl Default for App {
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false,
-            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None }
+            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None, afinado: None, tope_afinado: None, lectura_estudio: None, texto_estudio: None }
     }
 }
 
@@ -106,6 +113,11 @@ pub fn miles(n: usize) -> String {
 }
 /// 97.25 → «97,25»; nunca redondea a 100 algo que no lo es
 pub fn pct(p: f64) -> String { let t = (p * 100.0).floor() / 100.0; format!("{t:.2}").replace('.', ",") }
+/// Un tiempo largo como reloj: «45 s», «2:05», «1:02:03».
+fn reloj(ms: u64) -> String { let s = ms / 1000; if s < 60 { format!("{s} s") } else if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } }
+/// Lo que falta, redondeado como se dice: «menos de 1 min», «unos 7 min», «1 h 20 min».
+fn falta(ms: u64) -> String { let m = (ms as f64 / 60000.0).round() as u64; if ms < 60000 { "menos de 1 min".into() } else if m < 60 { format!("unos {m} min") } else { format!("{} h {} min", m / 60, m % 60) } }
+const TOPES: [(Option<u32>, &str); 7] = [(None, "Sin tope"), (Some(5), "5 min"), (Some(15), "15 min"), (Some(30), "30 min"), (Some(60), "1 h"), (Some(120), "2 h"), (Some(240), "4 h")];
 fn segundos(ms: u128) -> String { if ms < 1000 { format!("{ms} ms") } else { format!("{:.1} s", ms as f64 / 1000.0).replace('.', ",") } }
 
 /// Inter (licencia OFL, en fuentes/) para toda la ventana.
@@ -186,19 +198,22 @@ impl App {
         let Some(d) = self.doc.clone() else { return };
         if self.ocupado.is_some() { return; }
         let (m, o) = (self.motor, self.modo);
-        self.en_segundo_plano(ctx, if o == Modo::Afinada { "Afinando contornos…" } else { "Recreando…" }, move || Msg::Recreado(trabajo::recrear(&d, m, o)));
+        let ctl = std::sync::Arc::new(recrear_nucleo::precision::Control::default());
+        if let Some(min) = self.tope_afinado { ctl.poner_tope(Some(min as f64 * 60.0)); }
+        self.afinado = (o == Modo::Afinada).then(|| ctl.clone());
+        self.en_segundo_plano(ctx, if o == Modo::Afinada { "Afinando contornos…" } else { "Recreando…" }, move || Msg::Recreado(trabajo::recrear_con(&d, m, o, &ctl)));
     }
 
     fn recibir(&mut self, ctx: &egui::Context) {
         let Some(rx) = &self.rx else { return };
         let Ok(m) = rx.try_recv() else { return };
-        self.rx = None; self.ocupado = None;
+        self.rx = None; self.ocupado = None; self.afinado = None;
         match m {
             Msg::Abierto(Ok(d)) => {
                 self.tex_orig = Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba));
                 self.tex_rec = None; self.tex_dif = None; self.aviso.clear();
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
-                self.estudio = None; self.en_estudio = false;
+                self.estudio = None; self.en_estudio = false; self.olvidar_lectura_estudio();
                 self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
             }
             Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
@@ -209,7 +224,7 @@ impl App {
                 self.tex_dif = Some(textura(ctx, "diferencias", d.im.w, d.im.h, &dif));
                 self.distintos = n; self.aviso = r.aviso.clone().unwrap_or_default(); self.corte = 0.5;
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
-                self.estudio = None; self.en_estudio = false;
+                self.estudio = None; self.en_estudio = false; self.olvidar_lectura_estudio();
                 self.rec = Some(r);
             }
             Msg::Leido(Err(e)) => self.aviso = e,
@@ -287,10 +302,14 @@ impl App {
         if self.estudio.is_none() {
             let (Some(d), Some(r)) = (self.doc.clone(), self.rec.as_ref()) else { return };
             let orig = std::sync::Arc::new(d.im.rgba.clone());
+            let mut leer = false;
             let est = if let (Some(ses), Some(rs)) = (self.texto.take(), self.recursos.clone()) {
                 self.lineas.clear(); self.escrito.clear();
                 recrear_estudio::Estudio::nuevo(ses.sc, orig, Some(rs as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>))
+            } else if let Some((rs, ses)) = self.texto_estudio.take() {
+                recrear_estudio::Estudio::nuevo(ses.sc, orig, Some(rs as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>))
             } else {
+                leer = true;
                 let Some(trabajo::Escena::Fiel(e)) = &r.escena else { self.aviso = "El Estudio necesita la recreación del motor fiel.".into(); return };
                 let mut sc = recrear_texto::editable::EscenaDoc::de(e);
                 if let Some(pe) = &r.exacta { sc.poner_exacta(pe); }
@@ -300,10 +319,69 @@ impl App {
             };
             self.estudio = Some(est);
             self.vista_estudio = Default::default();
+            // sin el texto leído, cada letra es una forma suelta: se lee ahora, sin esperar, y al acabar un clic elige el
+            // texto entero (nombre, número, la línea) y un doble clic deja escribir en él
+            if leer { self.leer_para_estudio(); }
+        } else if let (Some(est), true) = (self.estudio.as_ref(), self.texto_estudio.is_some()) {
+            // lo leído esperaba a que no hubiera cambios (se cancelaron): ya se puede usar
+            if !est.hay_cambios() { let (rs, ses) = self.texto_estudio.take().unwrap(); self.poner_estudio_texto(rs, ses); }
         }
         self.en_estudio = true;
     }
+
+    /// Lee el texto del documento para el Estudio en segundo plano (como «Editar texto», sin bloquear la ventana).
+    fn leer_para_estudio(&mut self) {
+        let (Some(d), Some(r)) = (self.doc.clone(), self.rec.as_ref()) else { return };
+        let Some(trabajo::Escena::Fiel(e)) = &r.escena else { return };
+        if !trabajo::carpetas_texto().0.is_dir() { return; }
+        let (e, exacta, rs0) = (e.clone(), r.exacta.clone(), self.recursos.clone());
+        let (tx, rx) = mpsc::channel(); let c = self.ctx.clone();
+        std::thread::spawn(move || {
+            let res = recrear_nucleo::entrada::atrapar(move || -> Result<_, String> {
+                let rs = match rs0 { Some(rs) => rs, None => std::sync::Arc::new(trabajo::recursos_texto()?) };
+                let ses = trabajo::Sesion::abrir(&e, exacta.as_deref(), &d.im.rgba, d.im.w, d.im.h, &rs)?;
+                Ok((rs, ses))
+            }).unwrap_or_else(|p| Err(format!("falló un paso interno: {}", recrear_nucleo::entrada::texto_panico(&*p))));
+            let _ = tx.send(res); if let Some(c) = c { c.request_repaint(); }
+        });
+        self.lectura_estudio = Some(rx); self.vista_estudio.leyendo = true; self.vista_estudio.texto_listo = false; self.vista_estudio.nota.clear();
+    }
+
+    fn olvidar_lectura_estudio(&mut self) {
+        self.lectura_estudio = None; self.texto_estudio = None;
+        self.vista_estudio.leyendo = false; self.vista_estudio.texto_listo = false; self.vista_estudio.nota.clear();
+    }
+
+    /// Lo leído para el Estudio: si no hay cambios en él, pasa a la escena con el texto (sin que se note más que en que un
+    /// clic elige el texto entero); si los hay, espera a que se pida con «Usar el texto leído».
+    fn recibir_lectura_estudio(&mut self) {
+        let Some(rx) = &self.lectura_estudio else { return };
+        let Ok(res) = rx.try_recv() else { return };
+        self.lectura_estudio = None; self.vista_estudio.leyendo = false;
+        match res {
+            Err(e) => self.vista_estudio.nota = format!("No pude leer el texto ({e}): las letras se editan como formas."),
+            Ok((rs, ses)) => {
+                self.recursos = Some(rs.clone());
+                if ses.sc.cajas.iter().all(|c| c.del) { self.vista_estudio.nota = "No encontré texto: las letras se editan como formas.".into(); return; }
+                let libre = self.estudio.as_ref().map_or(true, |e| !e.hay_cambios() && e.tx.is_none());
+                if libre { self.poner_estudio_texto(rs, ses); } else { self.texto_estudio = Some((rs, ses)); self.vista_estudio.texto_listo = true; }
+            }
+        }
+    }
+
+    fn poner_estudio_texto(&mut self, rs: std::sync::Arc<trabajo::Recursos>, ses: trabajo::Sesion) {
+        let Some(d) = self.doc.clone() else { return };
+        let n = ses.sc.cajas.iter().filter(|c| !c.del).count();
+        let est = recrear_estudio::Estudio::nuevo(ses.sc, std::sync::Arc::new(d.im.rgba.clone()), Some(rs as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>));
+        self.estudio = Some(est); self.vista_estudio.escena_nueva(); self.vista_estudio.texto_listo = false;
+        self.vista_estudio.nota = format!("{n} textos: un clic elige el texto entero y un doble clic escribe en él.");
+    }
     pub fn estudio(&self) -> Option<&recrear_estudio::Estudio> { self.estudio.as_ref() }
+    /// ¿Se está leyendo el texto para el Estudio? (para la prueba)
+    pub fn leyendo_estudio(&self) -> bool { self.lectura_estudio.is_some() }
+    pub fn vista_estudio(&self) -> &crate::estudio::Vista { &self.vista_estudio }
+    /// Por dónde va «Afinar contornos», si está en marcha.
+    pub fn afinando(&self) -> Option<recrear_nucleo::precision::Progreso> { self.afinado.as_ref().map(|c| c.progreso()) }
     pub fn estudio_mut(&mut self) -> Option<&mut recrear_estudio::Estudio> { self.estudio.as_mut() }
     pub fn vista_estudio(&self) -> &crate::estudio::Vista { &self.vista_estudio }
     pub fn vista_estudio_mut(&mut self) -> &mut crate::estudio::Vista { &mut self.vista_estudio }
@@ -450,6 +528,55 @@ impl App {
         }
     }
 
+    /// «Afinar contornos» en marcha: por dónde va (ronda, parte de la ronda y lo que le falta a ese ritmo) y cómo va (los
+    /// píxeles que no coinciden, al empezar y ahora), con «Detener» y el tope, que solo pone quien lo usa.
+    fn panel_afinado(&mut self, ui: &mut egui::Ui, zona: Rect, ctl: &recrear_nucleo::precision::Control) {
+        let p = ctl.progreso();
+        let caja = Rect::from_center_size(zona.center(), egui::vec2(470.0, 182.0));
+        ui.painter().rect_filled(caja, 14, ui.visuals().window_fill.gamma_multiply(0.97));
+        ui.painter().rect_stroke(caja, 14, ui.visuals().window_stroke, StrokeKind::Inside);
+        let flojo = ui.visuals().weak_text_color();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(caja.shrink2(egui::vec2(20.0, 16.0))).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                let que = if p.fase == 1 { "Corrección exacta de lo que queda…".to_string() } else if p.parando { "Deteniendo…".to_string() }
+                    else if p.ronda == 0 { "Afinando contornos: preparando…".to_string() } else { format!("Afinando contornos · ronda {} (12 como mucho)", p.ronda) };
+                ui.label(fuerte(&que, 15.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(reloj(p.ms)).monospace().color(flojo)); });
+            });
+            ui.add_space(6.0);
+            let texto = match p.falta_ronda_ms() {
+                _ if p.fase == 1 || p.ronda == 0 => String::new(),
+                Some(f) => format!("{} % de la ronda  ·  le falta {} a este ritmo", (100.0 * p.parte()).floor(), falta(f)),
+                None => format!("{} % de la ronda  ·  calculando lo que falta…", (100.0 * p.parte()).floor()),
+            };
+            ui.add(egui::ProgressBar::new(if p.fase == 1 { 1.0 } else { p.parte() as f32 }).text(texto).desired_height(20.0));
+            ui.add_space(6.0);
+            if p.malos0 > 0 {
+                let ahora = p.malos_ahora();
+                let baja = 100.0 * (p.malos0 - ahora.min(p.malos0)) as f64 / p.malos0 as f64;
+                ui.label(format!("Píxeles que no coinciden: {} al empezar → {} ahora (−{} %)", miles(p.malos0), miles(ahora), format!("{baja:.1}").replace('.', ",")));
+                ui.label(RichText::new(format!("{} nodos movidos  ·  {} tandas de {} en esta ronda ({} nodos)", miles(p.movidos), miles(p.hechas), miles(p.tandas), miles(p.nodos))).color(flojo).size(12.5));
+            } else { ui.label(RichText::new("Midiendo lo que no coincide…").color(flojo)); }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let b = egui::Button::new("Detener y quedarme con lo afinado").min_size(egui::vec2(0.0, 30.0));
+                if ui.add_enabled(p.fase == 0 && !p.parando, b).on_hover_text("Lo afinado hasta ahora se queda; la corrección exacta deja igualmente la recreación idéntica al Original (Esc).").clicked()
+                    || (p.fase == 0 && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+                    ctl.cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let antes = self.tope_afinado;
+                    egui::ComboBox::from_id_salt("tope_afinado").selected_text(TOPES.iter().find(|t| t.0 == self.tope_afinado).map_or("Sin tope", |t| t.1)).width(96.0).show_ui(ui, |ui| {
+                        for (v, n) in TOPES { ui.selectable_value(&mut self.tope_afinado, v, n); }
+                    }).response.on_hover_text("Parar solo al llegar a este tiempo desde que empezó. Sin tope, sigue hasta acabar o hasta que pulses «Detener».");
+                    ui.label("Tope:");
+                    if self.tope_afinado != antes { ctl.poner_tope(self.tope_afinado.map(|m| m as f64 * 60.0)); }
+                });
+            });
+        });
+    }
+
     /// El menú «•••»: lo que no hace falta a cada rato.
     fn menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let libre = self.ocupado.is_none();
@@ -578,6 +705,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         if !self.preparado { fuentes(&ctx); estilo(&ctx); self.preparado = true; self.ctx = Some(ctx.clone()); }
         self.recibir(&ctx);
+        self.recibir_lectura_estudio();
         if let Some(p) = self.inicial.take() { self.abrir_ruta(&ctx, p); }
         // soltar un archivo en cualquier sitio de la ventana
         if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())) { self.abrir_ruta(&ctx, p); }
@@ -592,6 +720,7 @@ impl eframe::App for App {
 
         if self.en_estudio {
             if let Some(mut est) = self.estudio.take() {
+                let mut usar_texto = false;
                 let acc = self.vista_estudio.ui(ui, &mut est);
                 match acc {
                     crate::estudio::Accion::Nada => {}
@@ -601,8 +730,10 @@ impl eframe::App for App {
                         self.aviso = if est.hay_cambios() { "Cambios del Estudio guardados: «Exportar» ya los lleva.".into() } else { String::new() };
                     }
                     crate::estudio::Accion::Cancelar => { est.cancelar(); est.repintar(); self.en_estudio = false; }
+                    crate::estudio::Accion::UsarTexto => { usar_texto = true; }
                 }
                 self.estudio = Some(est);
+                if usar_texto { if let Some((rs, ses)) = self.texto_estudio.take() { self.poner_estudio_texto(rs, ses); } }
             }
             return;
         }
@@ -660,7 +791,10 @@ impl eframe::App for App {
             let zona = Rect::from_min_max(total.min, Pos2::new(total.max.x, total.max.y - alto_pie));
             self.vista(ui, zona);
             if encima { ui.painter().rect_stroke(zona, 14, Stroke::new(2.0, acento), StrokeKind::Inside); }
-            if let Some((t, t0)) = &self.ocupado {
+            if let (Some(_), Some(ctl)) = (&self.ocupado, self.afinado.clone()) {
+                self.panel_afinado(ui, zona, &ctl);
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            } else if let Some((t, t0)) = &self.ocupado {
                 let caja = Rect::from_center_size(zona.center(), egui::vec2(240.0, 56.0));
                 ui.painter().rect_filled(caja, 14, ui.visuals().window_fill.gamma_multiply(0.96));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(caja.shrink2(egui::vec2(18.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
