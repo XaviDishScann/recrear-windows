@@ -73,8 +73,40 @@ prueba_fontatlas FUENTES TESSDATA SALIDA_WFI res.jsonl && python3 ../fontatlas/f
 | pEPs (menos es mejor) | 0,042 | 0,057 | 0,057 | **0,039** | 0,040 |
 | casos con el texto mejor que la entrada | 47,5 % | 92,5 % | 87,5 % | **90,0 %** | 80,0 % |
 
-Decisiones: el hueco del detector, solo cuando el ajuste de las letras no cubre el núcleo del texto (todo mejora a
-la vez: más texto borrado y menos fondo tocado). MI-GAN de punta a punta queda por detrás de los parches aunque con la
-misma máscara (huecos finos con forma de letra) gane: con huecos grandes inventa objetos («Bears and Birds»: osos y
-manchas). Siguiente ronda (v10): lo encerrado por el hueco también es hueco (letras con contorno) y variantes de MI-GAN
-(sin dar por desconocidas las otras líneas; solo en los trozos finos del hueco).
+Decisión: el hueco del detector, solo cuando el ajuste de las letras no cubre el núcleo del texto (todo mejora a
+la vez: más texto borrado y menos fondo tocado).
+
+Segunda ronda, mismas 40 fotos: lo encerrado por el hueco también es hueco (letras con contorno: «Bears and Birds in
+the Hills» dejaba el interior blanco de las letras) y cómo usar MI-GAN:
+
+| variante (todas con detector y hueco condicional) | PSNR en el texto, mediana | media | PSNR imagen | SSIM | pEPs |
+|---|---|---|---|---|---|
+| app de antes | 12,12 dB | 12,66 | 25,46 | 0,939 | 0,042 |
+| + encerrado + parches | 15,10 | 16,30 | 28,76 | 0,943 | 0,039 |
+| + encerrado + MI-GAN con las otras líneas por desconocidas | 14,72 | 15,77 | 28,31 | 0,942 | 0,039 |
+| **+ encerrado + MI-GAN viendo las otras líneas** | **15,66** | 16,21 | 28,78 | **0,946** | **0,035** |
+| + encerrado + MI-GAN solo en trozos finos | 15,34 | 16,18 | 28,65 | 0,942 | 0,039 |
+| + encerrado + MI-GAN solo en trozos finos, viendo las otras | 15,24 | 16,31 | 28,80 | 0,943 | 0,039 |
+
+Decisión: MI-GAN viendo las otras líneas (darlas por desconocidas le quitaba el contexto e inventaba). Es lo que hace
+ahora la app; la medida final es la de reserva (abajo), que no se miró al afinar.
+
+### OTR, medida final en reserva (OTR-easy y OTR-hard: 80 fotos no vistas al afinar; 5 sin texto visible, fuera)
+
+La app de antes frente a la de ahora (la misma recreación de cada foto, editada con cada una):
+
+| medida | reserva: antes | **reserva: ahora** | OTR-easy: antes → ahora | OTR-hard: antes → ahora |
+|---|---|---|---|---|
+| casos | 75 | 75 | 36 | 39 |
+| parte de las cajas del texto borrada | 0,41 | **0,84** | 0,45 → 0,80 | 0,37 → 0,88 |
+| PSNR en el texto, mediana | 11,08 dB | **14,95 dB** | 13,15 → 16,56 | 10,05 → 13,12 |
+| PSNR en el texto, media | 11,87 dB | **16,27 dB** | 13,85 → 17,85 | 10,04 → 14,81 |
+| PSNR de la imagen, media | 25,01 dB | **29,05 dB** | 28,75 → 32,58 | 21,56 → 25,79 |
+| SSIM de la imagen | 0,931 | **0,943** | 0,936 → 0,946 | 0,926 → 0,939 |
+| pEPs / pCEPs (menos es mejor) | 0,049 / 0,036 | **0,037 / 0,024** | 0,045 → 0,034 | 0,052 → 0,040 |
+| casos con el texto mejor que la entrada | 40,0 % | **89,3 %** | 47,2 → 83,3 % | 33,3 → 94,9 % |
+| palabras que Tesseract sigue leyendo (de las que lee en la entrada) | 10,5 % | **1,8 %** | 6,1 → 3,0 % | 16,7 → 0 % |
+| 0 px cambiados fuera del texto (con 6 px de margen) | 41,3 % | 29,3 % | 50,0 → 47,2 % | 33,3 → 12,8 % |
+
+(Entrada sin tocar: 9,04 dB de mediana en el texto.) Lo único que empeora es «0 px fuera»: el hueco cubre ahora el
+texto entero con su contorno y alguna vez la caja del detector, y lo reconstruido nunca es idéntico al original.
