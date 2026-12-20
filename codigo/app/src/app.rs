@@ -85,6 +85,8 @@ pub struct App {
     /// leído que espera porque ya había cambios en el Estudio
     lectura_estudio: Option<mpsc::Receiver<Result<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion), String>>>,
     texto_estudio: Option<(std::sync::Arc<trabajo::Recursos>, trabajo::Sesion)>,
+    /// «Editar texto» se pulsó mientras el texto ya se leía en segundo plano: sigue en cuanto llega
+    editar_al_leer: bool,
 }
 
 impl Default for App {
@@ -93,7 +95,7 @@ impl Default for App {
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false,
-            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None, afinado: None, tope_afinado: None, lectura_estudio: None, texto_estudio: None }
+            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None, afinado: None, tope_afinado: None, lectura_estudio: None, texto_estudio: None, editar_al_leer: false }
     }
 }
 
@@ -225,7 +227,10 @@ impl App {
                 self.distintos = n; self.aviso = r.aviso.clone().unwrap_or_default(); self.corte = 0.5;
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
                 self.estudio = None; self.en_estudio = false; self.olvidar_lectura_estudio();
+                let fiel = matches!(r.escena, Some(trabajo::Escena::Fiel(_)));
                 self.rec = Some(r);
+                // el texto se empieza a leer ya, en segundo plano: al abrir el Estudio o «Editar texto» suele estar listo
+                if fiel { self.leer_para_estudio(); }
             }
             Msg::Leido(Err(e)) => self.aviso = e,
             Msg::Leido(Ok((rs, ses, px))) => {
@@ -273,6 +278,14 @@ impl App {
     pub fn editar_texto(&mut self, ctx: &egui::Context) {
         let (Some(d), Some(r)) = (self.doc.clone(), self.rec.as_ref()) else { return };
         if self.ocupado.is_some() || self.texto.is_some() { return; }
+        // lo que ya se leyó al acabar «Recrear» (si no se usó en el Estudio): solo falta pintarlo
+        if let Some((rs, ses)) = self.texto_estudio.take() {
+            self.vista_estudio.texto_listo = false;
+            self.en_segundo_plano(ctx, "Preparando el texto…", move || { let (_, _, px) = ses.pintar(&rs); Msg::Leido(Ok((rs, ses, px))) });
+            return;
+        }
+        // se está leyendo: se espera a que llegue (sin leerlo dos veces)
+        if self.lectura_estudio.is_some() { self.editar_al_leer = true; self.ocupado = Some(("Leyendo el texto…".into(), std::time::Instant::now())); return; }
         let rs0 = self.recursos.clone();
         let (escena, exacta) = (match &r.escena { Some(trabajo::Escena::Fiel(e)) => Some(e.clone()), _ => None }, r.exacta.clone());
         self.en_segundo_plano(ctx, "Leyendo el texto…", move || Msg::Leido((|| {
@@ -321,7 +334,8 @@ impl App {
             self.vista_estudio = Default::default();
             // sin el texto leído, cada letra es una forma suelta: se lee ahora, sin esperar, y al acabar un clic elige el
             // texto entero (nombre, número, la línea) y un doble clic deja escribir en él
-            if leer { self.leer_para_estudio(); }
+            if leer && self.lectura_estudio.is_none() { self.leer_para_estudio(); }
+            if self.lectura_estudio.is_some() { self.vista_estudio.leyendo = true; }
         } else if let (Some(est), true) = (self.estudio.as_ref(), self.texto_estudio.is_some()) {
             // lo leído esperaba a que no hubiera cambios (se cancelaron): ya se puede usar
             if !est.hay_cambios() { let (rs, ses) = self.texto_estudio.take().unwrap(); self.poner_estudio_texto(rs, ses); }
@@ -348,7 +362,7 @@ impl App {
     }
 
     fn olvidar_lectura_estudio(&mut self) {
-        self.lectura_estudio = None; self.texto_estudio = None;
+        self.lectura_estudio = None; self.texto_estudio = None; self.editar_al_leer = false;
         self.vista_estudio.leyendo = false; self.vista_estudio.texto_listo = false; self.vista_estudio.nota.clear();
     }
 
@@ -358,13 +372,24 @@ impl App {
         let Some(rx) = &self.lectura_estudio else { return };
         let Ok(res) = rx.try_recv() else { return };
         self.lectura_estudio = None; self.vista_estudio.leyendo = false;
+        let editar = std::mem::take(&mut self.editar_al_leer);
+        if editar { self.ocupado = None; }
         match res {
-            Err(e) => self.vista_estudio.nota = format!("No pude leer el texto ({e}): las letras se editan como formas."),
+            Err(e) => { self.vista_estudio.nota = format!("No pude leer el texto ({e}): las letras se editan como formas."); if editar { self.aviso = e; } }
             Ok((rs, ses)) => {
                 self.recursos = Some(rs.clone());
+                if editar {
+                    // «Editar texto» esperaba: sigue con lo leído (el Estudio, si se abre luego, lo vuelve a leer)
+                    if let Some(c) = self.ctx.clone() { self.texto_estudio = Some((rs, ses)); self.editar_texto(&c); }
+                    return;
+                }
                 if ses.sc.cajas.iter().all(|c| c.del) { self.vista_estudio.nota = "No encontré texto: las letras se editan como formas.".into(); return; }
-                let libre = self.estudio.as_ref().map_or(true, |e| !e.hay_cambios() && e.tx.is_none());
-                if libre { self.poner_estudio_texto(rs, ses); } else { self.texto_estudio = Some((rs, ses)); self.vista_estudio.texto_listo = true; }
+                match self.estudio.as_ref() {
+                    // sin Estudio abierto todavía: se guarda para cuando se abra (o para «Editar texto»)
+                    None => self.texto_estudio = Some((rs, ses)),
+                    Some(e) if !e.hay_cambios() && e.tx.is_none() => self.poner_estudio_texto(rs, ses),
+                    Some(_) => { self.texto_estudio = Some((rs, ses)); self.vista_estudio.texto_listo = true; }
+                }
             }
         }
     }

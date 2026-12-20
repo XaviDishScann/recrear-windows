@@ -47,7 +47,7 @@ detectando el hardware y adaptándose a él. Salida en capas, con el texto edita
 | 4 | Texto editable | cerrada; afinando hacia > 96 % | `pruebas/fase-4`, `pruebas/benchmarks-texto`, `codigo/app/tests/texto.rs` |
 | 5 | GPU (wgpu, igual que la CPU) | cerrada y **dentro de la app** (autoprueba al arrancar) | `prueba/gpu.py` |
 | 6 | Formatos | PNG, JPG, TIFF, PSD, **PDF, SVG, WebP, GIF, BMP, ICO** en la app; falta AVIF, HEIC, JXL, RAW/DNG | `prueba/formatos` (1:1), `tests/archivos_rotos.rs` |
-| 7 | Estudio | en la app (botón Estudio); falta su prueba de interfaz (egui_kittest) | `codigo/estudio/tests` (trabajo `estudio` de CI) |
+| 7 | Estudio | en la app, con edición tipo Photoshop (20-12): texto entero con un clic, inspector de texto, copiar/pegar/duplicar, cuentagotas, borrar zona con relleno, buscar y reemplazar, recuadro | `codigo/estudio/tests` (trabajo `estudio`), `codigo/app/tests/texto.rs` (ventana) |
 | 8 | Lotes y QR | lectura de datos y QR hechos (`codigo/lotes`); falta la generación por registro y su interfaz | `pruebas/fase-8` |
 | 9 | Entrega en AMD y Nvidia reales | pendiente (PC de Xavi) | — |
 | 10 | Solo la lista de limitaciones | al final | — |
@@ -121,7 +121,7 @@ Chrome for Testing 153.0.8010.12 (headless shell) es la referencia aprobada por 
 | Recreación 1:1 (0 píxeles distintos) | 100 % en todo lo probado (2 motores, 10 formatos) | 25 / 25 |
 | Robustez | 2.800 de 2.800 archivos dañados sin cierre | 20 / 20 |
 | Instalador completo y app gráfica | hecho y probado en Windows real; falta firma de código | 22 / 25 |
-| Funciones (Estudio, Lotes, GPU, PDF…) | integradas; faltan prueba de interfaz del Estudio, QR/PDF en lotes, AVIF/HEIC/RAW | 20 / 30 |
+| Funciones (Estudio, Lotes, GPU, PDF…) | integradas; Estudio tipo Photoshop con prueba de ventana; faltan QR/PDF en lotes, AVIF/HEIC/RAW | 22 / 30 |
 | Lectura de texto | 97,3 % FontAtlas 3000 | 18 / 20 |
 | Fuente exacta | 93,9 % FontAtlas, 88 % batería | 15 / 30 |
 | Geometría tipográfica y fondo (batería) | 69–89 % tipografía; 20–28 % fondo con PSNR ≥ 40 dB | 10 / 40 |
@@ -148,13 +148,29 @@ Medido en reserva, la app de antes frente a la de ahora (`dac0889`, ya en main):
   líneas exactas 90,4 → 98,4 %, familia 90,8 → 99,3 %, grosor 89,9 → 99,1 %, cursiva 98,4 → 99,8 %, cuerpo 93,9 →
   99,8 %: todo por encima del 96 %. Pista digital (escaneo o foto mediocre): familia 60,9 → 83,9 %, cuerpo 70,1 → 85,6 %,
   exactas 87,6 → 93,1 %, cursiva 96,5 %; el grosor (52 %) es lo pendiente.
-- LICA (diseños gráficos reales, 59 de reserva): color 75,3 → 83,8 %, interletraje 76,8 → 79,1 %; familia 72 %, grosor
-  69 %: los diseños (fuentes de exhibición, familias que no trae el catálogo, texto girado) son lo siguiente.
+- LICA (diseños gráficos reales, 60 de reserva, con el código de la app): color 75,3 → 84,3 %, interletraje 76,8 →
+  80,1 %, cuerpo 78,3 → 79,3 %; familia 72 %, grosor 68 %: los diseños (fuentes de exhibición, familias que no trae el
+  catálogo, texto girado) son lo siguiente.
 - Novedades que la web no tiene: escala horizontal (como Photoshop, exportada como texto editable), tramos de estilo
   dentro de una línea, justificado con espacio entre palabras, espacios de más, guiones por su largo.
 Puntuación revisada: fuente exacta 19/30 (documentos por encima del 96 %; fotos y diseños no), geometría tipográfica y
 fondo 18/40 (cuerpo, comienzo, escala y justificado de documentos al subpíxel; fondo igual), superar a la web 6/10.
 Total ≈ 150/200.
+
+**Afinar contornos y Estudio (20-12, noche)**, pedidos de Xavi:
+- «Afinar contornos» pasaba de 3000 s sin acabar ni decir nada (en una página de 1654 × 2339 degradada, la ronda 1 tiene
+  2,16 millones de nodos). Ahora enseña por dónde va (ronda, % de la ronda, lo que le falta a ese ritmo, píxeles que no
+  coinciden al empezar y ahora, contados de verdad cada 20 s) y tiene «Detener y quedarme con lo afinado» (o Esc). Sin
+  tope por defecto: el tope lo pone Xavi si quiere (5 min a 4 h, también con el afinado en marcha). La corrección exacta
+  se hacía dos veces: ahora una. Cada prueba de un nodo dibuja solo los trozos de su pieza que tocan su zona.
+- Estudio: al abrirlo se lee el texto solo (sin bloquear); un clic en una letra elige el texto entero (palabra, número,
+  nombre) y un doble clic escribe con el cursor donde se pinchó. Inspector de texto (texto entero, fuente con buscador,
+  grosor, cursiva, tamaño, ancho, interletraje), Ctrl+C/X/V/D, cuentagotas, «Borrar zona» con relleno según el
+  contenido, buscar y reemplazar (Ctrl+F) y elegir con recuadro. Detalle en `traspaso/estudio.md`. Funciones: 22/30;
+  total ≈ 152/200.
+- Lectura del texto de un cartel de 2 líneas: 12,6 s (detector neuronal 3,5 s, identificar la fuente 4,3 s, afinar
+  3,9 s). En Linux, el Tesseract del sistema con OpenMP y la máquina ocupada tarda 100 veces más (29,6 s frente a 0,19 s):
+  las pruebas en Linux van con OMP_THREAD_LIMIT=1; el de Windows se compila sin OpenMP.
 
 ## Pendientes globales (19-12-2026, noche)
 
@@ -163,7 +179,8 @@ Total ≈ 150/200.
   87,7 % y lejos en grosor (≈70 %), fondo (PSNR ≥ 40 dB ≈ 20-28 %) y texto en fondos difíciles (≈80-85 %).
   Detalle y siguientes pasos en `traspaso/texto.md` («Siguiente»).
 - Volver a medir con el segundo lector: FontAtlas 3000, 25 documentos (corpus de la web, en `recrear-prueba`), GDB, VDE.
-- Estudio: prueba de interfaz con egui_kittest. Lotes: QR en la plantilla y PDF por registro.
+- Estudio: siguientes por valor (alinear y repartir, capas). Lotes: QR en la plantilla y PDF por registro.
+- Leer el texto más deprisa (12,6 s en un cartel de 2 líneas): el detector neuronal y la identificación de la fuente.
 - Formatos que faltan: AVIF, HEIC, JXL, RAW/DNG. Firma de código del instalador (necesita un certificado: decisión y
   coste de Xavi). Entrega en AMD y Nvidia reales (fase 9).
 - Rendimiento del segundo lector: tract es Rust puro pero más lento que ONNX Runtime; si hace falta, ort con la DLL.
