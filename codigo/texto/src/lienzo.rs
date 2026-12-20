@@ -13,6 +13,49 @@ fn sk_guardada(i: &Img) -> Option<skia_safe::Image> {
     let k = clave_sk(i); let c = SK_CACHE.read().ok()?;
     c.iter().find(|e| (e.0, e.1, e.2, e.3) == k).map(|e| e.5.clone())
 }
+/// El desenfoque de cada imagen mientras se mide (nativo): un escaneo o una foto mediocre tiene los bordes de las letras
+/// blandos, y comparar con ellos letras dibujadas nítidas premia las caras más gruesas o más anchas (la tinta borrosa
+/// ocupa más). doc_fit lo pone con `con_desenfoque` (el que mide la lectura en las líneas de referencia) y el afinado y
+/// la criba desenfocan cada dibujo igual antes de compararlo. Misma clave que la copia de Skia.
+static DESENFOQUE: std::sync::RwLock<Vec<((usize, usize, usize, usize), f64)>> = std::sync::RwLock::new(Vec::new());
+/// El desenfoque (sigma gaussiana, en píxeles) que hay que aplicar a lo dibujado para compararlo con `src`; 0 si ninguno.
+pub fn desenfoque(src: &Img) -> f64 {
+    if let Ok(v) = std::env::var("RECREAR_DESENFOQUE") { return v.parse().unwrap_or(0.0); }
+    let k = clave_sk(src); DESENFOQUE.read().ok().and_then(|c| c.iter().find(|e| e.0 == k).map(|e| e.1)).unwrap_or(0.0)
+}
+/// Ejecuta `f` con el desenfoque `sigma` puesto para `src` (y lo quita al acabar).
+pub fn con_desenfoque<R>(src: &Img, sigma: f64, f: impl FnOnce() -> R) -> R {
+    if !(sigma > 0.0) { return f(); }
+    let k = clave_sk(src);
+    DESENFOQUE.write().unwrap().push((k, sigma));
+    struct Quita((usize, usize, usize, usize));
+    impl Drop for Quita { fn drop(&mut self) { let mut c = DESENFOQUE.write().unwrap_or_else(|e| e.into_inner()); if let Some(j) = c.iter().position(|e| e.0 == self.0) { c.swap_remove(j); } } }
+    let _g = Quita(k);
+    f()
+}
+/// Desenfoque gaussiano aproximado (tres pasadas de caja, coste fijo por píxel) de un alfa de 0 a 255, en 0..1.
+pub fn desenfocar(a: &[u8], w: usize, h: usize, sigma: f64, out: &mut Vec<f32>) {
+    out.clear(); out.extend(a.iter().map(|&v| v as f32 / 255.0));
+    if sigma < 0.3 || w == 0 || h == 0 { return; }
+    // el radio de cada caja para que tres seguidas den esa sigma: sigma² = 3 · ((2r+1)² − 1) / 12
+    let r = (((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round().max(1.0) as usize;
+    let mut tmp = vec![0f32; w.max(h)];
+    let caja = |v: &mut [f32], n: usize, paso: usize, tmp: &mut [f32]| {
+        for _ in 0..3 {
+            let mut suma = 0f32; let k = (2 * r + 1) as f32;
+            for i in 0..=r.min(n - 1) { suma += v[i * paso]; }
+            for i in 0..n {
+                tmp[i] = suma / k;
+                if i + r + 1 < n { suma += v[(i + r + 1) * paso]; }
+                if i >= r { suma -= v[(i - r) * paso]; }
+            }
+            for i in 0..n { v[i * paso] = tmp[i]; }
+        }
+    };
+    for y in 0..h { caja(&mut out[y * w..(y + 1) * w], w, 1, &mut tmp); }
+    for x in 0..w { let col = &mut out[x..]; caja(col, h, w, &mut tmp); }
+}
+
 /// Ejecuta `f` con la copia de Skia de `src` guardada (solo si es grande: desde 1 Mpx).
 pub fn con_sk<R>(src: &Img, f: impl FnOnce() -> R) -> R {
     if src.w * src.h < 1_000_000 || std::env::var_os("RECREAR_SIN_CACHE_SK").is_some() { return f(); }

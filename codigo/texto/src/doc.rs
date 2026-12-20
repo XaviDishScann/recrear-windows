@@ -927,12 +927,16 @@ pub fn armonizar_nativo(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Opt
     rows.par_iter_mut().zip(errs.par_iter()).for_each(|(r, e)| {
         let Some(f) = r.f.as_mut() else { return };
         // la diferencia de la línea; si el afinado no la dio (no encontró cara mejor), la de la línea tal cual
-        let e0 = match e { Some(v) => *v, None => match crate::afinar::error_tal_cual(src, f) { Some(v) => v, None => return } };
+        let dep = std::env::var_os("RECREAR_DEPURA_ARMONIA").is_some();
+        let e0 = match e { Some(v) => *v, None => match crate::afinar::error_tal_cual(src, f) { Some(v) => v, None => { if dep { eprintln!("  armonía «{}»: sin diferencia que medir", f.text); } return } } };
         let e0 = &e0;
         if dom.contains(&f.fam.nombre) { return; }
         let caja = [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang];
         if let Some((fam, wt, it, a)) = crate::afinar::elegir_en(src, f, &sub, Some(caja)) {
-            if a.err <= 1.03 * e0 {
+            if dep { eprintln!("  armonía «{}» {} e0 {e0:.1}: con las del documento {} {} {} err {:.1}", f.text, f.fam.nombre, fam.nombre, wt, it, a.err); }
+            // elegir_en prueba siempre también la cara que ya tenía la línea: solo vale si la elegida es del documento (si
+            // no, la línea «cambiaba» a su propia familia y no se probaba la escala: el ministerio en Barlow Condensed)
+            if dom.contains(&fam.nombre) && a.err <= 1.03 * e0 {
                 f.fam = fam; f.wt = wt; f.it = it; f.x = a.x; f.y = a.y; f.size = a.size; f.sp = a.sp; f.ang = a.ang; f.ws = a.ws;
                 if let Some(c) = f.cara() { if let Some(col) = crate::afinar::color_texto(src, &c, f) { f.fill = col; } }
                 return;
@@ -1016,15 +1020,19 @@ pub fn doc_fit(src: &Img, rows: &mut Vec<Fila>, todas: &[Fam], d: &mut DocLog) {
     tiempo("weight_check", &mut t);
     variant_pass(src, rows, d, todas);
     tiempo("variant_pass", &mut t);
-    // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro)
-    if std::env::var_os("RECREAR_SIN_AFINAR").is_none() {
+    // nativo: cada línea, afinada al subpíxel con su fuente ya elegida (origen, cuerpo, espaciado y giro); con la página
+    // claramente borrosa (la sigma de la lectura desde 0,8 px), lo dibujado se desenfoca igual antes de compararlo (menos
+    // el medio píxel que ya pone el suavizado). RECREAR_SIN_DESENFOQUE lo quita.
+    let sigma_doc = d.sigma_px.filter(|s| *s >= 0.8 && std::env::var_os("RECREAR_SIN_DESENFOQUE").is_none()).map(|s| (s * s - 0.25).sqrt()).unwrap_or(0.0);
+    if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { eprintln!("  desenfoque del documento: sigma de la lectura {:?} → {sigma_doc:.2} px", d.sigma_px); }
+    if std::env::var_os("RECREAR_SIN_AFINAR").is_none() { crate::lienzo::con_desenfoque(src, sigma_doc, || {
         let errs = afinar_documento(src, rows, todas);
         tiempo("afinar", &mut t);
         if std::env::var_os("RECREAR_SIN_ARMONIA").is_none() { armonizar_nativo(src, rows, todas, &errs); }
         tiempo("armonizar_nativo", &mut t);
         partir_estilos(src, rows);
         tiempo("tramos de estilo", &mut t);
-    }
+    }) }
     if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { let v: Vec<u64> = T_AFINAR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed) / 1000).collect(); eprintln!("  tiempo afinar por paso (ms): elegir {} lectura {} color {} primera {} confusiones {}", v[0], v[1], v[2], v[3], v[4]);
         let e: Vec<u64> = crate::afinar::T_ELEGIR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect();
         eprintln!("  tiempo elegir_en (ms): candidatas {} ({}) criba {} ({}) cortos {} ({}) largos {} ({})", e[0] / 1000, e[4], e[1] / 1000, e[5], e[2] / 1000, e[6], e[3] / 1000, e[7]); }

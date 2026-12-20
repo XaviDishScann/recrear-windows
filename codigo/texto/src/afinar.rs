@@ -57,11 +57,14 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     let ws_de = |size: f64, wl: f64, sp: f64| if ns > 0 { (wl - cara.ancho(text, size, 0.0) - sp * n.saturating_sub(1) as f64) / ns as f64 } else { 0.0 };
     let reparto = |p: &[f64; 6]| -> (f64, f64) { if justo { (p[5], ws_de(p[2], p[3], p[5])) } else { (sp_de(p[2], p[3], p[5]), p[5]) } };
     let mut cache: Option<(f64, f64, f64, skia_safe::Path)> = None;
+    // con la imagen borrosa, lo dibujado se desenfoca igual antes de compararlo (lienzo::desenfoque)
+    let sgd = crate::lienzo::desenfoque(src); let mut borroso: Vec<f32> = Vec::new();
     let mut coste = |p: &[f64; 6], tin: &mut Tinta| -> f64 {
         let (px, py, ps, pa) = (p[0], p[1], p[2], p[4]); let (psp, pws) = reparto(p);
         let path = match &cache { Some((a, b, cw, pp)) if *a == ps && *b == psp && *cw == pws => pp.clone(), _ => { let pp = cara.trazo_ws(text, ps, psp, pws, 0.0, 0.0); cache = Some((ps, psp, pws, pp.clone())); pp } };
         let mut m = Matrix::new_identity(); m.pre_translate(((px - x0 as f64) as f32, (py - y0 as f64) as f32)); if pa != 0.0 { m.pre_rotate((pa * 180.0 / std::f64::consts::PI) as f32, None); }
         let a = tin.pintar(&path.with_transform(&m));
+        if sgd > 0.0 { crate::lienzo::desenfocar(a, w, h, sgd, &mut borroso); let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - borroso[i] as f64; e += d * d; } return e; }
         let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - a[i] as f64 / 255.0; e += d * d; } e
     };
     let mut p = [x, y, size, wl0, ang, if justo { sp } else { ws0 }];
@@ -317,7 +320,8 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
     let mut caras: Vec<(Arc<crate::fuentes::Familia>, u16, bool)> = vec![];
     for fm in todas { for &wt in &fm.f.pesos { caras.push((fm.f.clone(), wt, false)); } for &wt in &fm.f.pesos_it { caras.push((fm.f.clone(), wt, true)); } }
     use rayon::prelude::*;
-    let mut res: Vec<Cand> = caras.par_iter().map_init(|| Tinta::nueva(wq, hq), |tin, (fm, wt, it)| -> Option<Cand> {
+    let sgd = crate::lienzo::desenfoque(src) * q;
+    let mut res: Vec<Cand> = caras.par_iter().map_init(|| (Tinta::nueva(wq, hq), Vec::<f32>::new()), |(tin, borroso), (fm, wt, it)| -> Option<Cand> {
         let cara = fm.cara_estilo(*wt, *it)?.escalada(f.esc);
         if !text.chars().all(|ch| ch.is_whitespace() || cara.tiene(ch as u32)) { return None; }
         let p100 = cara.trazo(text, 100.0, 0.0, 0.0, 0.0); let b = p100.bounds();
@@ -338,7 +342,9 @@ pub fn cribar(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam
             let mut m = Matrix::new_identity(); if q < 1.0 { m.pre_scale((q as f32, q as f32), None); } if f.ang != 0.0 { m.pre_rotate((f.ang * 180.0 / std::f64::consts::PI) as f32, None); } m.pre_translate((du as f32, dv as f32));
             let (tx, ty) = (c * du - s * dv, s * du + c * dv);
             let a = tin.pintar(&pth.with_transform(&m));
-            let (mut e, mut sa) = (0f64, 0f64); for i in 0..ink.len() { let al = a[i] as f64 / 255.0; let d = ink[i] as f64 - al; e += d * d; sa += al; }
+            let (mut e, mut sa) = (0f64, 0f64);
+            if sgd > 0.0 { crate::lienzo::desenfocar(a, wq, hq, sgd, borroso); for i in 0..ink.len() { let al = borroso[i] as f64; let d = ink[i] as f64 - al; e += d * d; sa += al; } }
+            else { for i in 0..ink.len() { let al = a[i] as f64 / 255.0; let d = ink[i] as f64 - al; e += d * d; sa += al; } }
             let nota = e / (suma_ink + sa).max(1.0);
             // el espacio entre palabras solo gana si dibuja claramente mejor (un texto mal leído no lo necesita)
             let umbral = if ws > 0.0 { 0.92 } else { 1.0 };
@@ -593,8 +599,10 @@ pub fn errores_letra_area(src: &Img, f: &crate::ocr::Fuente, i: usize, o: char) 
         ink[yy * w + xx] = ((((p[0] as f64 - bgc[0]) * v[0] + (p[1] as f64 - bgc[1]) * v[1] + (p[2] as f64 - bgc[2]) * v[2]) / vv).clamp(0.0, 1.0)) as f32; } }
     let mut m0 = Matrix::new_identity(); m0.pre_translate((-(x0 as f32), -(y0 as f32))); m0.pre_concat(&m);
     let resto = resto.with_transform(&m0);
-    let mut tin = Tinta::nueva(w, h);
-    let mut err = |p: &skia_safe::Path| { let al = tin.pintar_varios(&[resto.clone(), p.with_transform(&m0)]); let mut e = 0f64; for k in 0..ink.len() { let d = ink[k] as f64 - al[k] as f64 / 255.0; e += d * d; } e };
+    let mut tin = Tinta::nueva(w, h); let sgd = crate::lienzo::desenfoque(src); let mut borroso: Vec<f32> = Vec::new();
+    let mut err = |p: &skia_safe::Path| { let al = tin.pintar_varios(&[resto.clone(), p.with_transform(&m0)]);
+        if sgd > 0.0 { crate::lienzo::desenfocar(al, w, h, sgd, &mut borroso); return (0..ink.len()).map(|k| { let d = ink[k] as f64 - borroso[k] as f64; d * d }).sum::<f64>(); }
+        let mut e = 0f64; for k in 0..ink.len() { let d = ink[k] as f64 - al[k] as f64 / 255.0; e += d * d; } e };
     let ec = err(&pc); let eo = err(&po);
     let mut area = |p: &skia_safe::Path| -> f64 { tin.pintar(&p.with_transform(&m0)).iter().map(|&a| a as f64 / 255.0).sum() };
     let (ao, ac) = (area(&po), area(&pc));

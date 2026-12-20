@@ -46,15 +46,37 @@ def lineas(pag):
             l["pal"].append(w); l["x1"] = w["x1"]; l["bottom"] = max(l["bottom"], w["bottom"])
         else:
             out.append({"pal": [w], "x0": w["x0"], "x1": w["x1"], "top": w["top"], "bottom": w["bottom"], "size": w["size"]})
+    # los volados (un «3» de «m³», una llamada): palabras sueltas de cuerpo menor dentro de una línea, que el PDF escribe
+    # aparte y quedaban como otra línea; van con su línea, sin espacio si están pegadas, y en cifras voladas si suben
+    for l in sorted(out, key=lambda q: q["size"]):
+        if len(l["pal"]) != 1 or l not in out: continue
+        w = l["pal"][0]
+        hosts = [h for h in out if h is not l and h["size"] >= 1.25 * w["size"] and h["x0"] - 0.2 * h["size"] <= w["x0"] <= h["x1"] + 0.3 * h["size"]
+                 and w["top"] >= h["top"] - 0.6 * h["size"] and w["bottom"] <= h["bottom"] + 0.3 * h["size"]]
+        if not hosts: continue
+        h = min(hosts, key=lambda q: abs((q["top"] + q["bottom"]) / 2 - (w["top"] + w["bottom"]) / 2))
+        w = dict(w); w["volado"] = w["bottom"] < h["bottom"] - 0.2 * h["size"]
+        h["pal"] = sorted(h["pal"] + [w], key=lambda q: q["x0"]); h["x1"] = max(h["x1"], w["x1"]); out.remove(l)
+    SUP = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
+    def unir(pal, size):
+        """Las palabras de la línea, con un espacio solo donde hay hueco (las partes de una palabra con otro cuerpo, como
+        «m» y su «³», van juntas)."""
+        t = ""
+        for k, w in enumerate(pal):
+            s = w["text"].translate(SUP) if w.get("volado") else w["text"]
+            if k and w["x0"] - pal[k - 1]["x1"] > 0.15 * size: t += " "
+            t += s
+        return t
     res = []
     letras = [c for c in pag.chars if c.get("upright") and c["matrix"][3]]
     for l in out:
-        texto = " ".join(w["text"] for w in l["pal"])
+        texto = unir(l["pal"], l["size"])
         # la escala horizontal: el ancho de la letra sobre su alto en la matriz de texto (mediana de las letras de la línea)
         mias = [c["matrix"][0] / c["matrix"][3] for c in letras if l["x0"] - 0.5 <= c["x0"] and c["x1"] <= l["x1"] + 0.5 and abs(c["top"] - l["top"]) <= 0.35 * c["size"]]
         escala = round(float(np.median(mias)), 3) if mias else 1.0
         cuenta = {}
-        for w in l["pal"]: cuenta[w["fontname"]] = cuenta.get(w["fontname"], 0) + len(w["text"])
+        for w in l["pal"]:
+            if not w.get("volado"): cuenta[w["fontname"]] = cuenta.get(w["fontname"], 0) + len(w["text"])
         fam, wt, it = fuente(max(cuenta, key=cuenta.get))
         res.append({"texto": texto, "caja": [round(l["x0"] * K, 1), round(l["top"] * K, 1), round(l["x1"] * K, 1), round(l["bottom"] * K, 1)],
                     "fuente": fam, "grosor": wt, "cursiva": it, "cuerpo": round(l["size"] * K, 2), "escala_h": escala})
