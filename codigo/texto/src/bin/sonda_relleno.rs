@@ -22,7 +22,8 @@ fn migan(plan: &Plan, img: &[u8], w: usize, h: usize, m: &[u8]) -> Vec<f32> {
     for y in 0..h { for x in 0..w { if m[y * w + x] != 0 { x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x); y1 = y1.max(y); } } }
     if x1 < x0 { return out; }
     // lado: el del hueco con la mitad más de contexto por cada lado, al menos 256
-    let lado = (((x1 - x0 + 1).max(y1 - y0 + 1)) as f64 * 2.0).max(256.0).min(w.max(h) as f64) as usize;
+    let minimo = std::env::var("RECREAR_RELLENO_LADO_MIN").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(256.0);
+    let lado = (((x1 - x0 + 1).max(y1 - y0 + 1)) as f64 * 2.0).max(minimo).min(w.max(h) as f64) as usize;
     let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
     let rx = (cx as isize - lado as isize / 2).clamp(0, (w as isize - lado as isize).max(0)) as usize;
     let ry = (cy as isize - lado as isize / 2).clamp(0, (h as isize - lado as isize).max(0)) as usize;
@@ -58,7 +59,8 @@ fn lama(plan: &Plan, img: &[u8], w: usize, h: usize, m: &[u8]) -> Vec<f32> {
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
     for y in 0..h { for x in 0..w { if m[y * w + x] != 0 { x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x); y1 = y1.max(y); } } }
     if x1 < x0 { return out; }
-    let lado = (((x1 - x0 + 1).max(y1 - y0 + 1)) as f64 * 2.0).max(256.0).min(w.max(h) as f64) as usize;
+    let minimo = std::env::var("RECREAR_RELLENO_LADO_MIN").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(256.0);
+    let lado = (((x1 - x0 + 1).max(y1 - y0 + 1)) as f64 * 2.0).max(minimo).min(w.max(h) as f64) as usize;
     let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
     let rx = (cx as isize - lado as isize / 2).clamp(0, (w as isize - lado as isize).max(0)) as usize;
     let ry = (cy as isize - lado as isize / 2).clamp(0, (h as isize - lado as isize).max(0)) as usize;

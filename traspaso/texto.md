@@ -113,8 +113,33 @@ un fondo cuenta como limpio), `RECREAR_SIN_ARMONIA` (sin «una familia por docum
 2. Grosor: los fallos que quedan en FontAtlas son grosores vecinos en textos cortos; medir el grosor del trazo (mediana
    de la transformada de distancia) frente al de cada candidato antes de decidir.
 3. Caligráficas (Allura, Dancing Script) tomadas por sans finas cursivas: la tinta de los trazos enlazados.
-4. Detección de líneas con PP-OCR (det.onnx) para escenas y fotos donde Tesseract no ve las líneas (VDE, PureDocBench
-   real_degraded).
+4. ~~Detección de líneas con PP-OCR (det.onnx)~~ hecho el 20-12 (fase 1 de benchmarks, abajo). Queda medir VDE y
+   PureDocBench real_degraded con el detector.
+
+## Fase 1 de benchmarks (20-12-2026): OTR, TextEdit y WhatFontIs
+
+Método, scripts y resultados: `pruebas/benchmarks-texto/fase1/README.md`. Lo que añadió a la app:
+
+- `detector_nn.rs`: detector de texto PP-OCRv5 mobile det (ONNX oficial de PaddlePaddle, Apache-2.0) con tract; posproceso
+  DB como PaddleOCR; mira la imagen con el lado largo a 1600 px (RECREAR_DET_LADO para medir otras escalas). Su mapa de
+  probabilidad se guarda (`Mapa`, en la escena: `EscenaDoc::prob_texto`) y sirve también al borrar.
+- `doc.rs::lineas_detector`: las cajas del detector que Tesseract no ve se leen con el segundo lector y se añaden (0,5
+  de confianza desde tres letras); si Tesseract solo leyó trozos de esa línea y el detector lee claramente más, la del
+  detector los sustituye. `quitar_sin_texto`: fuera las líneas cortas de Tesseract donde el detector no ve texto.
+- `relleno_nn.rs`: MI-GAN (Picsart AI Research, MIT) rellena lo que tiene dibujo o textura detrás de las letras borradas;
+  lo liso sigue con la continuación armónica. `fondo.rs::contexto` le da un cuadrado de contexto alrededor del hueco.
+- `fondo.rs::linea_prep`: si las letras ajustadas no cubren el núcleo del texto que ve el detector (el ajuste falló),
+  el hueco suma lo que el detector marca como texto en la caja.
+- `lector_nn::limpiar_avx`: VZEROUPPER tras cada ejecución de tract (sin él, la recreación siguiente iba hasta 10 veces
+  más lenta).
+- `afinar::filtro` en tiempo constante por píxel (van Herk/Gil-Werman): el afinado con letras de 335 px pasó de 223 s a
+  39 s con la misma salida.
+- Herramientas: `prueba_edicion` (borrar o cambiar como la app; RECREAR_VARIANTES compara variantes de la misma
+  recreación), `sonda_lectura`, `sonda_det`, `sonda_relleno`, `sonda_tiempos`.
+
+Interruptores nuevos: `RECREAR_SIN_DETECTOR_NN`, `RECREAR_SIN_RELLENO_NN`, `RECREAR_SIN_HUECO_DETECTOR`,
+`RECREAR_HUECO_DETECTOR_SIEMPRE`, `RECREAR_SIN_FILTRO_DETECTOR`, `RECREAR_DET_ANGULO_TINTA`, `RECREAR_DEPURA_DETECTOR`,
+`RECREAR_DEPURA_FONDO=carpeta`.
 
 ## Historial reciente
 

@@ -419,7 +419,7 @@ pub fn hueco_letra(sc: &EscenaDoc, g: &Geo) -> Option<Box<dyn Fn(&[[f64; 2]]) ->
 
 // ------------------------------------------------------------------------------------------------ una línea
 /// Lo que prepara fondoLineaPrepPasos para reconstruir una línea.
-pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8>,
+pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8>, size: f64,
     /// lo que se ve sin las letras viejas y sin la corrección exacta (Vv de la web): lo que queda al quitar la corrección del hueco
     vsin: Vec<u8> }
 fn bb_de(sc: &EscenaDoc, k: usize) -> [f64; 4] { sc.piezas[k].bb }
@@ -473,14 +473,46 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     // nativo: lo que el detector de texto marca como texto dentro de la caja de la línea, agrandado como el unclip de
     // PaddleOCR, también es hueco: el borrado no depende de que el ajuste de la fuente haya acertado (letras con contorno
     // o sombra sobre fotos, o un ajuste desplazado dejaban las letras viejas a la vista). RECREAR_SIN_HUECO_DETECTOR lo quita.
+    // Solo si hace falta: si las letras ajustadas ya cubren el núcleo del texto que ve el detector (probabilidad > 0,5),
+    // el hueco se queda ajustado a ellas (se reconstruye menos fondo); si no lo cubren (el ajuste falló), se suma.
+    // RECREAR_HUECO_DETECTOR_SIEMPRE=1 lo suma siempre.
     if let (Some(pm), true) = (&sc.prob_texto, std::env::var_os("RECREAR_SIN_HUECO_DETECTOR").is_none()) {
         let r = 2f64.max(0.4 * p[3]);
         let lado = |xx: f64, yy: f64, mu: f64, mv: f64| { let u = c * (xx - p[0]) - s * (yy - p[1]); let v = s * (xx - p[0]) + c * (yy - p[1]); u.abs() <= p[2] / 2.0 + mu && v.abs() <= p[3] / 2.0 + mv };
-        let mut tx = vec![0u8; n];
-        for y in 0..h { for x in 0..w { let (xx, yy) = (x0 as f64 + x as f64 + 0.5, y0 as f64 + y as f64 + 0.5); if lado(xx, yy, 0.5 * r, 0.5 * r) && pm.en(xx, yy) > 0.3 { tx[y * w + x] = 1; } } }
-        if tx.iter().any(|&v| v != 0) {
+        let mut tx = vec![0u8; n]; let mut nucleo = vec![0u8; n];
+        for y in 0..h { for x in 0..w { let (xx, yy) = (x0 as f64 + x as f64 + 0.5, y0 as f64 + y as f64 + 0.5); if lado(xx, yy, 0.5 * r, 0.5 * r) { let pr = pm.en(xx, yy); if pr > 0.3 { tx[y * w + x] = 1; } if pr > 0.5 { nucleo[y * w + x] = 1; } } } }
+        let hace_falta = std::env::var_os("RECREAR_HUECO_DETECTOR_SIEMPRE").is_some() || {
+            let dh = dt(&hueco, w, h, true);
+            let (nn, cub) = (0..n).filter(|&i| nucleo[i] != 0).fold((0usize, 0usize), |(a, b), i| (a + 1, b + (dh[i] <= 9.0) as usize));
+            nn > 0 && (cub as f64) < 0.6 * nn as f64
+        };
+        if hace_falta && tx.iter().any(|&v| v != 0) {
             let d = dt(&tx, w, h, true);
             for y in 0..h { for x in 0..w { let i = y * w + x; if d[i] <= r * r && lado(x0 as f64 + x as f64 + 0.5, y0 as f64 + y as f64 + 0.5, r, r) { hueco[i] = 1; } } }
+        }
+    }
+    // nativo: lo que el hueco encierra también es hueco: el relleno de unas letras con contorno (letras blancas con
+    // borde oscuro: el hueco sale del color del borde y el interior blanco quedaba a la vista) y el ojo de la «o».
+    // Solo trozos que no tocan el borde de la ventana, dentro de la caja de la línea y no mayores que unos pocos altos
+    // de letra al cuadrado. RECREAR_SIN_ENCERRADO lo quita.
+    if std::env::var_os("RECREAR_SIN_ENCERRADO").is_none() {
+        let (hwz, hhz) = (p[2] / 2.0 + 3.0, p[3].max(1.15 * size) / 2.0 + 3.0);
+        let max_area = (4.0 * size * size).max(64.0) as usize;
+        let mut visto = vec![false; n]; let mut cola = Vec::new();
+        for i0 in 0..n {
+            if hueco[i0] != 0 || visto[i0] { continue; }
+            let mut comp = vec![i0]; visto[i0] = true; cola.clear(); cola.push(i0); let mut toca = false;
+            while let Some(i) = cola.pop() {
+                let (x, y) = (i % w, i / w);
+                if x == 0 || y == 0 || x + 1 == w || y + 1 == h { toca = true; }
+                for j in [if x > 0 { i - 1 } else { usize::MAX }, if x + 1 < w { i + 1 } else { usize::MAX }, if y > 0 { i - w } else { usize::MAX }, if y + 1 < h { i + w } else { usize::MAX }] {
+                    if j != usize::MAX && hueco[j] == 0 && !visto[j] { visto[j] = true; cola.push(j); comp.push(j); }
+                }
+                if comp.len() > max_area { toca = true; }
+            }
+            if toca || comp.len() > max_area { continue; }
+            let dentro_caja = comp.iter().all(|&i| { let (xx, yy) = (x0 as f64 + (i % w) as f64 + 0.5, y0 as f64 + (i / w) as f64 + 0.5); let u = c * (xx - p[0]) - s * (yy - p[1]); let v = s * (xx - p[0]) + c * (yy - p[1]); u.abs() <= hwz && v.abs() <= hhz });
+            if dentro_caja { for &i in &comp { hueco[i] = 1; } }
         }
     }
     for y in 0..h { for x in 0..w { let i = y * w + x; if hueco[i] != 0 && (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) { hueco[i] = 0; } } }
@@ -534,7 +566,7 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     let mut kk = vw.clone(); let mut vuelve = vec![0u8; n];
     for i in 0..n { if hueco[i] != 0 || propia[i] != 0 { continue; } let k = 4 * i; if bw[k] == vw[k] && bw[k + 1] == vw[k + 1] && bw[k + 2] == vw[k + 2] { continue; } vuelve[i] = 1; kk[k..k + 3].copy_from_slice(&bw[k..k + 3]); }
     let aparte = modelo.clone(); for i in 0..n { if vetado[i] != 0 { modelo[i] = 1; } }
-    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte, vsin })
+    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte, size, vsin })
 }
 /// fondoLisoGrano: el hueco continuado desde el borde y, si alrededor hay grano, con su misma fuerza
 fn liso_grano(c: &Prep, k: &[u8], hueco: &[u8]) -> Vec<f32> {
@@ -616,22 +648,43 @@ pub fn linea_relleno_ctx(c: &Prep, ctx: Option<&Ventana>) -> Vec<f32> {
         // la ventana con lo ya sabido de la línea (lo liso, ya continuado); no se sabe lo que tiene dibujo ni lo de las
         // otras líneas (que la red no alargue sus letras dentro del hueco)
         let mut rgba = v.rgba.clone(); let mut hue = vec![0u8; v.w * v.h];
+        // RECREAR_RELLENO_SIN_MODELO=1: la red ve las otras líneas (no las da por desconocidas)
+        let con_modelo = std::env::var_os("RECREAR_RELLENO_SIN_MODELO").is_none();
         for y in 0..c.h { for x in 0..c.w {
             let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);
             if xx < 0 || yy < 0 || xx >= v.w as i64 || yy >= v.h as i64 { continue; }
             let (i, j) = (y * c.w + x, yy as usize * v.w + xx as usize);
             rgba[4 * j..4 * j + 3].copy_from_slice(&k2[4 * i..4 * i + 3]);
-            if pl.copia[i] != 0 || c.modelo[i] != 0 { hue[j] = 1; }
+            if pl.copia[i] != 0 || (con_modelo && c.modelo[i] != 0) { hue[j] = 1; }
         } }
-        if let Some(r) = red.rellenar(&rgba, v.w, v.h, &hue) {
+        // RECREAR_RELLENO_NN_FINO=1: la red solo rellena los trozos finos del hueco (forma de letra: medio grosor ≤ 0,25
+        // del cuerpo); los gruesos (un rectángulo entero) van con la copia de parches, que no inventa objetos
+        let suya: Vec<u8> = if std::env::var_os("RECREAR_RELLENO_NN_FINO").is_some() {
+            let d = dt(&pl.copia, c.w, c.h, false); let lim = (0.25 * c.size).max(3.0); let lim2 = lim * lim;
+            let mut lab = vec![usize::MAX; n]; let mut out = vec![0u8; n]; let mut pila = Vec::new();
+            for i0 in 0..n { if pl.copia[i0] == 0 || lab[i0] != usize::MAX { continue; }
+                let mut comp = vec![i0]; lab[i0] = i0; pila.clear(); pila.push(i0); let mut maxd = 0f64;
+                while let Some(i) = pila.pop() { maxd = maxd.max(d[i]); let (x, y) = (i % c.w, i / c.w);
+                    for j in [if x > 0 { i - 1 } else { usize::MAX }, if x + 1 < c.w { i + 1 } else { usize::MAX }, if y > 0 { i - c.w } else { usize::MAX }, if y + 1 < c.h { i + c.w } else { usize::MAX }] {
+                        if j != usize::MAX && pl.copia[j] != 0 && lab[j] == usize::MAX { lab[j] = i0; pila.push(j); comp.push(j); } } }
+                if maxd <= lim2 { for &i in &comp { out[i] = 1; } } }
+            out
+        } else { pl.copia.clone() };
+        if suya.iter().any(|&v| v != 0) { if let Some(r) = red.rellenar(&rgba, v.w, v.h, &hue) {
             for y in 0..c.h { for x in 0..c.w {
-                let i = y * c.w + x; if pl.copia[i] == 0 { continue; }
+                let i = y * c.w + x; if suya[i] == 0 { continue; }
                 let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);
                 if xx < 0 || yy < 0 || xx >= v.w as i64 || yy >= v.h as i64 { continue; }
                 let j = yy as usize * v.w + xx as usize; for q in 0..3 { t0[3 * i + q] = r[3 * j + q]; }
             } }
+            let resto: Vec<u8> = (0..n).map(|i| (pl.copia[i] != 0 && suya[i] == 0) as u8).collect();
+            if !resto.iter().any(|&v| v != 0) { return t0; }
+            // lo grueso, con parches, sabiendo ya lo que puso la red
+            for i in 0..n { if suya[i] != 0 { for q in 0..3 { k2[4 * i + q] = jsm::round(t0[3 * i + q] as f64).clamp(0.0, 255.0) as u8; } } }
+            let t = rellena(&k2, &resto, Some(&c.modelo), c.w, c.h, Some(&c.aparte), 8000.0).unwrap_or_else(|| liso_grano(c, &k2, &resto));
+            for i in 0..n { if resto[i] != 0 { for q in 0..3 { t0[3 * i + q] = t[3 * i + q]; } } }
             return t0;
-        }
+        } }
     }
     if pl.resto > 400000 { return t0; }
     let t = rellena(&k2, &pl.copia, Some(&c.modelo), c.w, c.h, Some(&c.aparte), 8000.0).unwrap_or_else(|| liso_grano(c, &k2, &pl.copia));
