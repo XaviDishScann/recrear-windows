@@ -52,6 +52,67 @@ Cada fallo se miró en páginas de entrenamiento con la sonda hasta dar con su c
   parte en tramos, cada uno con su cara.
 - **Velocidad**: el detector ya no relee lo que Tesseract cubre de punta a punta (49 → 13 s por página).
 
+- **Armonía del documento**: la elección «con las familias del documento» dejaba entrar la familia que ya tenía la
+  línea (la cara leída es siempre candidata), así que nunca cambiaba ni se probaba la escala; ya pasaba antes de la fase 2.
+  En páginas degradadas el documento manda más (familias con un 25 % de las letras, hasta un 12 % peor).
+- **Signos fuera de la caja de Tesseract** («1 euro» por «1 euro =» en la tabla de cambios del euro): el detector los
+  trae.
+- **Color en letra fina** (LICA): por mínimos cuadrados con la cobertura de la línea afinada; si cambia, otra vez la
+  fuente (con la tinta más fina se leía un 400 como 300).
+- **Probado y descartado**: dibujar las letras con el desenfoque que mide la página (para la pista digital): el grosor
+  empeora (83,7 → 62,8 % en una página digital de entrenamiento) y el tiempo casi se dobla; queda tras un interruptor.
+
+Dos fallos de la propia prueba, corregidos antes de medir: el «3» volado de «m³» salía como otra línea en la verdad (ya
+va con la suya), y la pista digital gira la página hasta 1,2° sin girar la verdad (ahora las líneas leídas se desgiran
+al marco del PDF antes de emparejarlas; sin eso, las de los bordes caían en la vecina).
+
 ## Resultados
 
-(se completan con la medida final)
+Todo como la app (`RECREAR_COMO_APP`), «main» es la app antes de la fase 2 (`243026f`) y «nuevo», con la fase 2. Los
+porcentajes de fuente son sobre las líneas encontradas sin escala horizontal; el ministerio (escalado) va aparte.
+
+### BOE-ES, reserva (8 páginas de días impares, nunca miradas para afinar; 436 líneas por pista)
+
+| Medida | Limpia: main | Limpia: nuevo | Digital: main | Digital: nuevo |
+|---|---|---|---|---|
+| Líneas exactas | 90,4 % | **98,4 %** | 87,6 % | 93,1 % |
+| CER | 0,0036 | 0,0017 | 0,0147 | 0,0118 |
+| Familia | 90,8 % | **99,3 %** | 60,9 % | 83,9 % |
+| Grosor | 89,9 % | **99,1 %** | 59,7 % | 52,4 % |
+| Cursiva | 98,4 % | **99,8 %** | 92,9 % | **96,5 %** |
+| Cuerpo (±5 %) | 93,9 % | **99,8 %** | 70,1 % | 85,6 % |
+| Error del comienzo de línea (mediana) | 0,19 px | 0,15 px | 0,27 px | 0,23 px |
+| Ministerio estrechado: familia / escala bien medida | 0 % / 0 % | 90,9 % / 72,7 % | 0 % / 0 % | 63,6 % / 63,6 % |
+
+«nuevo» es `dac0889`, el código de la fase 2 que va en la app. En la pista limpia todo pasa del 96 %. En la digital todo
+mejora menos el grosor: 56 de las ~100 líneas con grosor mal son una sola página muy degradada (la tabla de cambios del
+euro), donde todo el Arimo regular se lee 600 o 500; en las otras siete páginas digitales falla en pocas líneas. Probado y
+descartado para eso: dibujar con el desenfoque de la página (empeora el grosor también en entrenamiento).
+
+### BOE-ES, entrenamiento (4 de las páginas de desarrollo, pista limpia, 191 líneas)
+
+| Medida | main | nuevo |
+|---|---|---|
+| Líneas exactas | 92,2 % | 99,0 % |
+| CER | 0,0021 | 0,0002 |
+| Familia | 87,6 % | 99,5 % |
+| Grosor | 86,5 % | 99,5 % |
+| Cursiva | 96,8 % | 100 % |
+| Cuerpo (±5 %) | 93,5 % | 98,9 % |
+| Ministerio estrechado: familia / escala | 0 % / 0 % | 100 % / 100 % |
+
+### LICA (119 diseños: 60 + 59 plantillas)
+
+| Medida | Entren.: main | Entren.: nuevo | Reserva: main | Reserva: nuevo |
+|---|---|---|---|---|
+| Textos encontrados | 94,9 % | 95,1 % | 94,4 % | 94,4 % |
+| Texto exacto | 80,5 % | 80,3 % | 81,2 % | 80,7 % |
+| Familia | 81,0 % | 82,7 % | 71,8 % | 72,3 % |
+| Familia (las que trae el catálogo) | 85,6 % | 87,4 % | 81,8 % | 82,4 % |
+| Grosor | 68,0 % | 71,5 % | 69,6 % | 68,8 % |
+| Cuerpo (±5 %) | 84,0 % | 84,7 % | 78,3 % | 78,8 % |
+| Interletraje | 84,6 % | 84,5 % | 76,8 % | 79,1 % |
+| Color | 68,4 % | **77,1 %** | 75,3 % | **83,8 %** |
+
+Lo aprendido en documentos pasa poco a los diseños, salvo el color: allí faltan otras cosas (fuentes de exhibición,
+familias que el catálogo no trae, texto girado 90°, grosores de fuentes variables).
