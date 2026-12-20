@@ -325,15 +325,86 @@ impl Estudio {
         Some(mejor)
     }
 
+    /// Lo que se elige junto con un elemento: las piezas de una misma zona borrada (su relleno) van juntas.
+    pub fn grupo(&self, r: Ref) -> Vec<Ref> {
+        if let Ref::P(i) = r { if let Some(t) = self.sc.piezas[i].fondo.as_deref().filter(|t| t.starts_with("zona:")) {
+            return (0..self.sc.piezas.len()).filter(|&k| !self.sc.piezas[k].del && self.sc.piezas[k].fondo.as_deref() == Some(t)).map(Ref::P).collect();
+        } }
+        vec![r]
+    }
     /// Un clic con la herramienta de elegir (Mayús: añade o quita). Devuelve lo que hay bajo el puntero.
     pub fn clic(&mut self, p: (f64, f64), mayus: bool) -> Option<Ref> {
         if self.tx.is_some() { self.terminar_texto(); }
         let e = self.elegir_en(p);
         match e {
-            Some(r) => { if mayus { if let Some(k) = self.sel.iter().position(|q| *q == r) { self.sel.remove(k); } else { self.sel.push(r); } } else if !self.sel.contains(&r) { self.sel = vec![r]; } }
+            Some(r) => {
+                let g = self.grupo(r);
+                if mayus { if self.sel.contains(&r) { self.sel.retain(|q| !g.contains(q)); } else { for q in g { if !self.sel.contains(&q) { self.sel.push(q); } } } }
+                else if !self.sel.contains(&r) { self.sel = g; }
+            }
             None => { if !mayus { self.sel.clear(); } }
         }
         e
+    }
+
+    /// Borra una zona de la imagen con relleno según el contenido (como en Photoshop): lo de dentro de la zona (x0, y0,
+    /// x1, y1 en la escena) se rellena con lo de alrededor tal como se ve ahora: continuación armónica si lo de alrededor
+    /// es liso (exacta en papel, fondos planos y degradados), la red MI-GAN si tiene dibujo (o la copia de parches sin
+    /// ella). Queda como piezas nuevas encima de todo, que se eligen juntas y se pueden mover, borrar o deshacer.
+    /// Devuelve cuántas piezas puso (0 si la zona es demasiado pequeña o no se pudo rellenar).
+    pub fn borrar_zona(&mut self, z: [f64; 4]) -> usize {
+        let (iw, ih) = (self.lienzo.w as i64, self.lienzo.h as i64);
+        let x0 = (z[0].min(z[2]).floor() as i64).clamp(0, iw); let x1 = (z[0].max(z[2]).ceil() as i64).clamp(0, iw);
+        let y0 = (z[1].min(z[3]).floor() as i64).clamp(0, ih); let y1 = (z[1].max(z[3]).ceil() as i64).clamp(0, ih);
+        if x1 - x0 < 2 || y1 - y0 < 2 { return 0; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        self.repintar();
+        let v = recrear_texto::relleno_nn::ventana([x0, y0, x1, y1], iw as usize, ih as usize);
+        let (vw, vh) = ((v[2] - v[0]) as usize, (v[3] - v[1]) as usize);
+        let mut win = vec![0u8; vw * vh * 4];
+        for y in 0..vh { let o = ((v[1] as usize + y) * iw as usize + v[0] as usize) * 4; win[y * vw * 4..(y + 1) * vw * 4].copy_from_slice(&self.lienzo.px[o..o + vw * 4]); }
+        let mut hueco = vec![0u8; vw * vh];
+        for y in (y0 - v[1]) as usize..(y1 - v[1]) as usize { for x in (x0 - v[0]) as usize..(x1 - v[0]) as usize { hueco[y * vw + x] = 1; } }
+        // ¿lo de alrededor es liso? (el anillo de 4 px fuera de la zona, en la ventana)
+        let (mut s, mut s2, mut n) = ([0f64; 3], [0f64; 3], 0f64);
+        for y in (y0 - 4).max(v[1])..(y1 + 4).min(v[3]) { for x in (x0 - 4).max(v[0])..(x1 + 4).min(v[2]) {
+            if x >= x0 && x < x1 && y >= y0 && y < y1 { continue; }
+            let i = ((y - v[1]) as usize * vw + (x - v[0]) as usize) * 4; for c in 0..3 { let q = win[i + c] as f64; s[c] += q; s2[c] += q * q; } n += 1.0;
+        } }
+        let liso = n > 0.0 && (0..3).all(|c| (s2[c] / n - (s[c] / n).powi(2)).max(0.0).sqrt() < 6.0);
+        let t: Vec<f32> = if liso {
+            let mut val: Vec<f32> = (0..vw * vh).flat_map(|i| [win[4 * i] as f32, win[4 * i + 1] as f32, win[4 * i + 2] as f32]).collect();
+            recrear_texto::fondo::armonico(&mut val, &hueco, vw, vh); val
+        } else if let Some(t) = recrear_texto::relleno_nn::global().and_then(|red| red.rellenar(&win, vw, vh, &hueco)) { t }
+        else { match recrear_texto::fondo::rellena(&win, &hueco, None, vw, vh, None, 2000.0) { Some(t) => t, None => return 0 } };
+        let Some((pal, idx)) = recrear_texto::fondo::paleta(&t, &hueco, vw, vh, 256) else { return 0 };
+        // un tramo de píxeles por color (x, y, largo), como el fondo de los textos
+        let mut runs: Vec<Vec<i32>> = vec![vec![]; pal.len()];
+        for y in 0..vh { for x in 0..vw {
+            let i = y * vw + x; if hueco[i] == 0 || idx[i] < 0 { continue; }
+            let (xx, yy) = (v[0] as i32 + x as i32, v[1] as i32 + y as i32); let a = &mut runs[idx[i] as usize]; let l = a.len();
+            if l > 0 && a[l - 2] == yy && a[l - 3] + a[l - 1] == xx { a[l - 1] += 1; } else { a.extend([xx, yy, 1]); }
+        } }
+        self.guardar();
+        let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
+        let mut mid = self.sc.piezas.iter().map(|x| num(&x.id)).chain(self.sc.cajas.iter().map(|x| num(&x.id))).fold(0.0, f64::max) as u64;
+        let mut mz = self.sc.piezas.iter().map(|x| x.z).chain(self.sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);
+        let nz = 1 + self.sc.piezas.iter().filter_map(|p| p.fondo.as_deref().and_then(|t| t.strip_prefix("zona:")).and_then(|t| t.parse::<u64>().ok())).max().unwrap_or(0);
+        let tag = format!("zona:{nz}");
+        let mut nuevas = vec![];
+        for (j, rr) in runs.into_iter().enumerate() {
+            if rr.is_empty() { continue; }
+            let (mut bx0, mut by0, mut bx1, mut by1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+            for q in rr.chunks_exact(3) { bx0 = bx0.min(q[0]); bx1 = bx1.max(q[0] + q[2]); by0 = by0.min(q[1]); by1 = by1.max(q[1] + 1); }
+            mid += 1; mz += 1.0; let c = pal[j];
+            self.sc.piezas.push(Pieza { id: format!("e{mid}"), uid: format!("u{mid}"), z: mz, fill: format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), paths: vec![],
+                bb: [bx0 as f64, by0 as f64, (bx1 - bx0) as f64, (by1 - by0) as f64], layer: CAPA_TEXTOS, doc_of: None, del: false, runs: Some(rr), fondo: Some(tag.clone()),
+                doc_cover: None, doc_layer: None, by: "mano", exacta: false });
+            nuevas.push(Ref::P(self.sc.piezas.len() - 1));
+        }
+        self.ajustar_largos();
+        for &r in &nuevas { self.cambia_orden(r); }
+        self.sel = nuevas; self.sel.len()
     }
 
     // ------------------------------------------------------------------------------------------------ deshacer

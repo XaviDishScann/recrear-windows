@@ -182,6 +182,23 @@ fn coherencia_documento() {
             None => fallos.push(format!("{nombre}: no pegó el texto")) }
         e.deshacer(); e.deshacer(); paso(&mut e, "pegar_deshacer");
         if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer lo pegado deja {} px distintos", e.lienzo.n_malo)); }
+        // borrar zona: la línea, con relleno según el contenido; se elige entera y se deshace
+        let bb = e.sc.cajas[i].bb; let z = [bb[0] - 3.0, bb[1] - 3.0, bb[0] + bb[2] + 3.0, bb[1] + bb[3] + 3.0];
+        e.sel.clear(); let t0 = std::time::Instant::now(); let n = e.borrar_zona(z); let ms = t0.elapsed().as_millis(); paso(&mut e, "borrar_zona");
+        {
+            let (w, px) = (e.lienzo.w, &e.lienzo.px);
+            let (x0, y0, x1, y1) = (z[0].floor().max(0.0) as usize, z[1].floor().max(0.0) as usize, (z[2].ceil() as usize).min(w), (z[3].ceil() as usize).min(e.lienzo.h));
+            let (mut s, mut nr) = ([0f64; 3], 0f64);
+            for y in y0.saturating_sub(4)..(y1 + 4).min(e.lienzo.h) { for x in x0.saturating_sub(4)..(x1 + 4).min(w) { if x >= x0 && x < x1 && y >= y0 && y < y1 { continue; } for c in 0..3 { s[c] += px[(y * w + x) * 4 + c] as f64; } nr += 1.0; } }
+            let m = s.map(|v| v / nr.max(1.0));
+            let mut dmax = 0f64; for y in y0..y1 { for x in x0..x1 { for c in 0..3 { dmax = dmax.max((px[(y * w + x) * 4 + c] as f64 - m[c]).abs()); } } }
+            println!("  borrar zona {:?}: {n} piezas en {ms} ms, elegidas {}; dentro, lo más lejos del color de alrededor: {dmax:.0}", z.map(|v| v.round()), e.sel.len());
+            if n == 0 || e.sel.len() != n { fallos.push(format!("{nombre}: borrar zona puso {n} piezas y eligió {}", e.sel.len())); }
+            // en el cartel, el fondo es liso: lo borrado queda del color del papel
+            if nombre == "estudio_texto.png" && dmax > 3.0 { fallos.push(format!("{nombre}: en fondo liso, lo borrado se aparta {dmax:.0} del papel")); }
+        }
+        e.deshacer(); paso(&mut e, "borrar_zona_deshacer");
+        if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer el borrado deja {} px distintos", e.lienzo.n_malo)); }
         fallos.extend(fp.into_inner());
     }
     for f in &fallos { println!("FALLO {f}"); }

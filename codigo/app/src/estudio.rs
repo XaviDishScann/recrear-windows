@@ -11,17 +11,19 @@
 //!   fuente (con buscador), el grosor, la cursiva, el tamaño, el ancho y el interletraje, que cambian al momento.
 //! - Ctrl+C, Ctrl+X y Ctrl+V: copiar, cortar y pegar lo elegido (un texto copiado de otro programa se pega como texto nuevo
 //!   con el estilo del texto elegido). Ctrl+D: duplicar. Cuentagotas (I): el color exacto del Original para lo elegido.
+//! - Borrar zona (E): arrastrar un rectángulo (un sello, una firma, una mancha) y se rellena con lo de alrededor, como el
+//!   relleno según el contenido de Photoshop; el relleno se elige entero con un clic y se mueve, se borra o se deshace.
 //!
 //! Lo pinta y lo mide `recrear_estudio` por zonas; aquí solo se sube a la GPU la zona que cambió.
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 use recrear_estudio::{Estudio, Ref};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Herramienta { Elegir, Texto, Cuentagotas }
+pub enum Herramienta { Elegir, Texto, Cuentagotas, Borrar }
 
 pub enum Accion { Nada, Listo, Cancelar, UsarTexto }
 
-enum Arrastre { Vista { desde: Pos2, vb: (f64, f64) }, Mover { desde: (f64, f64), ini: Vec<(Ref, f64, f64)>, movido: bool } }
+enum Arrastre { Vista { desde: Pos2, vb: (f64, f64) }, Mover { desde: (f64, f64), ini: Vec<(Ref, f64, f64)>, movido: bool }, Zona { desde: (f64, f64), hasta: (f64, f64) } }
 
 pub struct Vista {
     pub herramienta: Herramienta,
@@ -115,6 +117,7 @@ impl Vista {
             ui.selectable_value(&mut self.herramienta, Herramienta::Elegir, "Elegir").on_hover_text("Elegir y mover piezas (V)");
             ui.selectable_value(&mut self.herramienta, Herramienta::Texto, "Texto").on_hover_text("Un texto nuevo: clic donde quieras (T)");
             ui.selectable_value(&mut self.herramienta, Herramienta::Cuentagotas, "Cuentagotas").on_hover_text("Clic en la imagen: lo elegido toma el color exacto del Original en ese punto (I)");
+            ui.selectable_value(&mut self.herramienta, Herramienta::Borrar, "Borrar zona").on_hover_text("Arrastra un rectángulo sobre lo que quieras quitar (un sello, una firma, una mancha): se rellena con lo de alrededor (E)");
             ui.separator();
             if ui.add_enabled(!est.hist.is_empty(), egui::Button::new("Deshacer")).on_hover_text("Ctrl+Z").clicked() { est.deshacer(); }
             if ui.add_enabled(!est.fut.is_empty(), egui::Button::new("Rehacer")).on_hover_text("Ctrl+Mayús+Z").clicked() { est.rehacer(); }
@@ -271,8 +274,13 @@ impl Vista {
                 p.rect_stroke(r, 0, Stroke::new(3.0, Color32::WHITE), StrokeKind::Middle); p.rect_stroke(r, 0, Stroke::new(1.5, Color32::from_rgb(0x11, 0x11, 0x11)), StrokeKind::Middle);
                 if est.tx.is_some() { let x = r.right() - 2.0; p.line_segment([Pos2::new(x, r.top() + 3.0), Pos2::new(x, r.bottom() - 3.0)], Stroke::new(1.5, acento)); }
             }
+            if let Some(Arrastre::Zona { desde, hasta }) = &self.arrastre {
+                let r = Rect::from_two_pos(self.a_pantalla(desde.0, desde.1), self.a_pantalla(hasta.0, hasta.1));
+                p.rect_filled(r, 0, Color32::from_rgba_unmultiplied(229, 36, 59, 40));
+                p.rect_stroke(r, 0, Stroke::new(1.5, Color32::from_rgb(229, 36, 59)), StrokeKind::Middle);
+            }
             let cursor = if self.espacio || matches!(self.arrastre, Some(Arrastre::Vista { .. })) { egui::CursorIcon::Grab } else if self.herramienta == Herramienta::Texto { egui::CursorIcon::Text }
-                else if self.herramienta == Herramienta::Cuentagotas { egui::CursorIcon::Crosshair } else { egui::CursorIcon::Default };
+                else if matches!(self.herramienta, Herramienta::Cuentagotas | Herramienta::Borrar) { egui::CursorIcon::Crosshair } else { egui::CursorIcon::Default };
             if resp.hovered() { ctx.set_cursor_icon(cursor); }
         });
         acc
@@ -289,12 +297,13 @@ impl Vista {
         if resp.drag_started_by(egui::PointerButton::Primary) {
             if let Some(p0) = resp.interact_pointer_pos() {
                 if self.espacio { self.arrastre = Some(Arrastre::Vista { desde: p0, vb: self.vb }); }
+                else if self.herramienta == Herramienta::Borrar { let pe = self.a_escena(p0); if est.tx.is_some() { est.terminar_texto(); } self.arrastre = Some(Arrastre::Zona { desde: pe, hasta: pe }); }
                 else if self.herramienta == Herramienta::Elegir {
                     let pe = self.a_escena(p0);
                     // escribiendo: un clic fuera del texto termina
                     if est.tx.is_some() { est.terminar_texto(); }
                     let e = est.elegir_en(pe);
-                    if let Some(r) = e { if !est.sel.contains(&r) { if mayus { est.sel.push(r); } else { est.sel = vec![r]; } } let ini = est.empezar_mover(); self.arrastre = Some(Arrastre::Mover { desde: pe, ini, movido: false }); }
+                    if let Some(r) = e { if !est.sel.contains(&r) { let g = est.grupo(r); if mayus { est.sel.extend(g); } else { est.sel = g; } } let ini = est.empezar_mover(); self.arrastre = Some(Arrastre::Mover { desde: pe, ini, movido: false }); }
                     else if !mayus { est.sel.clear(); }
                 }
             }
@@ -307,11 +316,20 @@ impl Vista {
                     let (mx, my) = (pe.0 - desde.0, pe.1 - desde.1);
                     if *movido || (mx.abs() + my.abs()) * self.k >= 1.0 { *movido = true; let ini = ini.clone(); est.mover(&ini, mx, my); }
                 }
+                Arrastre::Zona { hasta, .. } => { *hasta = (self.vb.0 + (p.x - self.lienzo.left()) as f64 / self.k, self.vb.1 + (p.y - self.lienzo.top()) as f64 / self.k); }
             }
         }
         let suelto = resp.drag_stopped() || medio_suelto || (self.arrastre.is_some() && !ui.input(|i| i.pointer.any_down()));
         if suelto {
-            if let Some(Arrastre::Mover { movido, .. }) = self.arrastre.take() { est.soltar(movido); self.repintar(est, "soltar"); } else { self.arrastre = None; }
+            match self.arrastre.take() {
+                Some(Arrastre::Mover { movido, .. }) => { est.soltar(movido); self.repintar(est, "soltar"); }
+                Some(Arrastre::Zona { desde, hasta }) => {
+                    let t0 = std::time::Instant::now(); let n = est.borrar_zona([desde.0, desde.1, hasta.0, hasta.1]);
+                    self.tiempos.push(("borrar_zona".into(), t0.elapsed().as_secs_f64() * 1000.0)); self.repintar(est, "borrar_zona");
+                    if n > 0 { self.nota = format!("Zona borrada y rellenada en {:.1} s: un clic la elige entera; Ctrl+Z la deshace.", t0.elapsed().as_secs_f64()); }
+                }
+                _ => {}
+            }
         }
         // clic: elegir, o con la herramienta de texto, un texto nuevo
         if resp.clicked() {
@@ -320,6 +338,7 @@ impl Vista {
                 match self.herramienta {
                     Herramienta::Elegir => { est.clic(pe, mayus); self.repintar(est, "clic"); }
                     Herramienta::Cuentagotas => { if let Some(hex) = est.lienzo.color_original(pe.0, pe.1) { self.color_txt = hex.clone(); if !est.sel.is_empty() { est.color(&hex); } } }
+                    Herramienta::Borrar => {}
                     Herramienta::Texto => {
                         match est.elegir_en(pe) { Some(Ref::C(i)) => est.editar_texto(i, None), _ => { est.texto_nuevo(pe.0, pe.1); } }
                     }
@@ -370,6 +389,7 @@ impl Vista {
                         egui::Key::V if !cmd => self.herramienta = Herramienta::Elegir,
                         egui::Key::T if !cmd => self.herramienta = Herramienta::Texto,
                         egui::Key::I if !cmd => self.herramienta = Herramienta::Cuentagotas,
+                        egui::Key::E if !cmd => self.herramienta = Herramienta::Borrar,
                         egui::Key::D if cmd => { est.duplicar(); }
                         egui::Key::Num0 => self.ajustar(est.sc.w, est.sc.h),
                         egui::Key::Num1 => { let f = 1.0 / self.k; self.zoom(f, None); }
