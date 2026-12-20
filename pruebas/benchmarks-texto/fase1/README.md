@@ -110,3 +110,21 @@ La app de antes frente a la de ahora (la misma recreación de cada foto, editada
 
 (Entrada sin tocar: 9,04 dB de mediana en el texto.) Lo único que empeora es «0 px fuera»: el hueco cubre ahora el
 texto entero con su contorno y alguna vez la caja del detector, y lo reconstruido nunca es idéntico al original.
+
+### WhatFontIs-Bench v2 (357 fotos de las 119 familias que trae la app; reserva = familias nunca vistas al afinar)
+
+Medida oficial: la familia acertada (en cualquier grosor). La app de antes (sin detector) frente a la de ahora:
+
+| | n | familia: antes → ahora | texto exacto: antes → ahora |
+|---|---|---|---|
+| todo | 357 | 46,2 → **48,7 %** | 53,5 → **56,6 %** |
+| entrenamiento | 183 | 47,0 → 49,2 % | 56,3 → 59,6 % |
+| **reserva** | 174 | 45,4 → **48,3 %** | 50,6 → **53,4 %** |
+| fácil / media / difícil | 109 / 85 / 163 | 64,2 → 65,1 / 56,5 → 56,5 / 28,8 → 33,7 % | 71,6 → 77,1 / 68,2 → 72,9 / 37,4 → 50,9 % |
+| textura / escena / objeto | 310 / 13 / 34 | 46,1 → 48,4 / 61,5 → 69,2 / 41,2 → 44,1 % | 54,5 → 63,9 / 61,5 → 76,9 / 58,8 → 61,8 % |
+| 1-3 / 4-6 / 7+ letras distintas | 117 / 160 / 80 | 35,0 → 34,2 / 53,1 → 53,1 / 48,8 → 61,2 % | 43,6 → 45,3 / 61,2 → 69,4 / 60,0 → 81,2 % |
+
+Cuando el texto se lee bien, la familia exacta acierta el 72-75 %. Es la prueba más dura de las tres y la que más
+margen deja: fotos con sombras, brillos, desenfoque y JPEG fuerte («difícil»: un tercio), y textos de 1-3 letras
+distintas que el propio benchmark da por ambiguos. La API de WhatFontIs, con 1,2 millones de fuentes, saca 82-88 %; no
+es comparable (otro catálogo y otro método), pero marca el listón.
