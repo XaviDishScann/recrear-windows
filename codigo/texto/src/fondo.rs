@@ -645,11 +645,11 @@ pub fn linea_relleno_ctx(c: &Prep, ctx: Option<&Ventana>) -> Vec<f32> {
     if pl.resto == 0 { return t0; }
     let mut k2 = c.k.clone(); for i in 0..n { if pl.fuera[i] != 0 { for q in 0..3 { k2[4 * i + q] = jsm::round(t0[3 * i + q] as f64).clamp(0.0, 255.0) as u8; } } }
     if let (Some(red), Some(v)) = (crate::relleno_nn::global(), ctx) {
-        // la ventana con lo ya sabido de la línea (lo liso, ya continuado); no se sabe lo que tiene dibujo ni lo de las
-        // otras líneas (que la red no alargue sus letras dentro del hueco)
+        // la ventana con lo ya sabido de la línea (lo liso, ya continuado); no se sabe lo que tiene dibujo
         let mut rgba = v.rgba.clone(); let mut hue = vec![0u8; v.w * v.h];
-        // RECREAR_RELLENO_SIN_MODELO=1: la red ve las otras líneas (no las da por desconocidas)
-        let con_modelo = std::env::var_os("RECREAR_RELLENO_SIN_MODELO").is_none();
+        // la red ve las otras líneas: darlas por desconocidas (sus cajas enteras) la dejaba sin contexto e inventaba
+        // (medido en OTR, entrenamiento). RECREAR_RELLENO_CON_MODELO=1 las da por desconocidas, como antes.
+        let con_modelo = std::env::var_os("RECREAR_RELLENO_CON_MODELO").is_some();
         for y in 0..c.h { for x in 0..c.w {
             let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);
             if xx < 0 || yy < 0 || xx >= v.w as i64 || yy >= v.h as i64 { continue; }
