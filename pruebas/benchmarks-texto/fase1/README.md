@@ -61,4 +61,20 @@ prueba_fontatlas FUENTES TESSDATA SALIDA_WFI res.jsonl && python3 ../fontatlas/f
 
 ## Resultados
 
-(se completan al acabar cada prueba)
+### OTR, afinado (solo entrenamiento: 40 fotos del conjunto «train», las mismas recreaciones en todas las variantes)
+
+| medida | app de antes | detector + hueco del detector siempre + parches | ídem + MI-GAN | **detector + hueco del detector si el ajuste falla + parches** | ídem + MI-GAN |
+|---|---|---|---|---|---|
+| parte de las cajas del texto borrada | 0,42 | 0,89 | 0,89 | **0,89** | 0,89 |
+| PSNR en el texto, mediana | 12,12 dB | 14,12 | 13,31 | **15,13** | 14,76 |
+| PSNR en el texto, media | 12,66 dB | 15,21 | 14,75 | **16,11** | 15,43 |
+| PSNR de la imagen, media | 25,46 dB | 26,96 | 26,59 | **28,61** | 28,00 |
+| SSIM de la imagen | 0,939 | 0,921 | 0,919 | **0,943** | 0,941 |
+| pEPs (menos es mejor) | 0,042 | 0,057 | 0,057 | **0,039** | 0,040 |
+| casos con el texto mejor que la entrada | 47,5 % | 92,5 % | 87,5 % | **90,0 %** | 80,0 % |
+
+Decisiones: el hueco del detector, solo cuando el ajuste de las letras no cubre el núcleo del texto (todo mejora a
+la vez: más texto borrado y menos fondo tocado). MI-GAN de punta a punta queda por detrás de los parches aunque con la
+misma máscara (huecos finos con forma de letra) gane: con huecos grandes inventa objetos («Bears and Birds»: osos y
+manchas). Siguiente ronda (v10): lo encerrado por el hueco también es hueco (letras con contorno) y variantes de MI-GAN
+(sin dar por desconocidas las otras líneas; solo en los trozos finos del hueco).

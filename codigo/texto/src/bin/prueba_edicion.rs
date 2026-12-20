@@ -124,14 +124,21 @@ fn main() {
             pe.exacta = recrear_nucleo::precision::exacta_robusta(&base, &im.rgba, pe.w, pe.h);
             let t_rec = t0.elapsed().as_millis();
             let mut salidas = Vec::new();
+            // la lectura (Sesion::abrir) solo depende del detector y de su filtro: se hace una vez por cada combinación
+            // de esas dos variables y cada variante edita una copia (las demás variables solo cambian el borrado)
+            const DE_LECTURA: [&str; 2] = ["RECREAR_SIN_DETECTOR_NN", "RECREAR_SIN_FILTRO_DETECTOR"];
+            let mut leidas: Vec<(Vec<bool>, Sesion, u128)> = Vec::new();
             for (sub, apagar) in &variantes {
             let od = if sub.is_empty() { out.to_path_buf() } else { out.join(sub) };
             std::fs::create_dir_all(&od).map_err(|e| e.to_string())?;
             // SAFETY: entre dos ediciones no hay ningún otro hilo trabajando
             if comparar { for v in &todas { unsafe { if apagar.contains(v) { std::env::set_var(v, "1") } else { std::env::remove_var(v) } } } }
             let t1 = std::time::Instant::now();
-            let mut ses = Sesion::abrir(&rec, Some(&pe), &im.rgba, im.w, im.h, &rs)?;
-            let t_leer = t1.elapsed().as_millis();
+            let clave: Vec<bool> = DE_LECTURA.iter().map(|v| apagar.iter().any(|a| a == v)).collect();
+            let (mut ses, t_leer) = match leidas.iter().find(|l| l.0 == clave) {
+                Some(l) => (l.1.clone(), l.2),
+                None => { let s0 = Sesion::abrir(&rec, Some(&pe), &im.rgba, im.w, im.h, &rs)?; let t = t1.elapsed().as_millis(); leidas.push((clave, s0.clone(), t)); (s0, t) }
+            };
             let lineas = ses.lineas(&rs);
             // lo que se cambia: (línea, texto nuevo)
             let (plan, coste): (Vec<(usize, String)>, Option<usize>) = match &cambio {
