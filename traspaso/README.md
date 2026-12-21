@@ -193,6 +193,11 @@ Total ≈ 150/200.
   no distingue bien familias (el original suele venir ajustado a los píxeles y lo dibujado no): en el plano sintético
   gana Tinos frente a Arimo por poco.
 - Prueba de ventana `estudio_cambia_una_coordenada_pequena` (plano con etiquetas pegadas al borde).
+- Siguiente palanca para el texto pequeño: dibujar con hinting al comparar. El texto de 12-20 px de capturas, PDF
+  rasterizados o Windows viene ajustado a los píxeles (troncos de 2 px justos); lo que dibujamos son los contornos sin
+  ajustar y una serifa (Tinos) con troncos gruesos se parece más al Arial ajustado que el propio Arimo sin ajustar. Con
+  una Typeface de Skia (FreeType, hinting normal, sin subpíxel) para los tamaños pequeños, la identificación debería
+  dejar de confundir familias en cifras y texto menudo. Medir en la batería y en FontAtlas.
 
 ## Pendientes globales (19-12-2026, noche)
 
