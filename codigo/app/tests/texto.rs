@@ -445,4 +445,9 @@ fn redes_del_texto_funcionan_en_el_programa() {
     println!("REDES relleno: {}", if recrear_texto::relleno_nn::global().is_some() { "pasa su autoprueba" } else { "apagado (no pasa su autoprueba o no está)" });
     assert!(cajas.len() >= 10, "el detector apenas encuentra líneas en la factura ({})", cajas.len());
     assert!(con_letras >= 5, "el segundo lector no lee bien ({con_letras} lecturas seguras)");
+    // con tract 0.22 (admite el half de wgpu) la red de relleno tiene que pasar su autoprueba dentro del programa: si
+    // vuelve a devolver ceros, lo de detrás de un texto editado sale negro en fondos con textura
+    if recrear_texto::lector_nn::carpeta().join("migan.onnx").exists() {
+        assert!(recrear_texto::relleno_nn::global().is_some(), "la red de relleno (MI-GAN) no pasa su autoprueba dentro del programa");
+    }
 }
