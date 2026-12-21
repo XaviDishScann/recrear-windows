@@ -967,8 +967,9 @@ impl Estudio {
     /// Pega lo copiado 10 px abajo a la derecha de donde estaba, encima de todo, y lo deja elegido (Ctrl+V; otra vez, otros
     /// 10 px). Un texto del documento se pega como texto suelto con su estilo (el original se queda como estaba).
     pub fn pegar(&mut self) -> usize {
-        let Some(fu) = self.cat.clone() else { return 0 }; let cat = fu.cat();
-        if self.copiado.is_empty() { return 0; }
+        // las fuentes solo hacen falta para los textos: las piezas se pegan también sin ellas
+        let fu = self.cat.clone();
+        if self.copiado.is_empty() || (fu.is_none() && self.copiado.iter().all(|c| c.0.is_none())) { return 0; }
         if self.tx.is_some() { self.terminar_texto(); }
         self.guardar();
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
@@ -984,7 +985,8 @@ impl Estudio {
                 self.tr.insert(q.id.clone(), *t);
                 self.sc.piezas.push(q); nueva.push(Ref::P(self.sc.piezas.len() - 1));
             }
-            if let Some(c) = c {
+            if let (Some(c), Some(fu)) = (c, fu.as_ref()) {
+                let cat = fu.cat();
                 c.x = tf(c.x + 10.0, 3); c.y = tf(c.y + 10.0, 3);
                 let mut e = c.clone(); e.id = format!("e{mid}"); e.uid = format!("u{mid}"); e.z = mz; e.del = false; e.by = "mano"; e.layer = CAPA_TEXTOS;
                 e.is_doc = false; e.doc_clean = false; e.doc_free = true; e.doc_room = None; e.doc_geo.clear(); e.doc_text.clear(); e.doc_offs.clear(); e.doc_merged = None;

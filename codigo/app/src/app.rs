@@ -749,7 +749,8 @@ impl eframe::App for App {
                 match acc {
                     crate::estudio::Accion::Nada => {}
                     crate::estudio::Accion::Listo => {
-                        est.terminar_texto(); est.repintar(); self.en_estudio = false;
+                        // lo oculto en el panel de capas solo se ocultaba para editar: lo exportado lleva todas las capas
+                        est.terminar_texto(); est.mostrar_todo(); est.repintar(); self.en_estudio = false;
                         let px = est.lienzo.px.clone(); self.poner_pintado(&ctx, px);
                         self.aviso = if est.hay_cambios() { "Cambios del Estudio guardados: «Exportar» ya los lleva.".into() } else { String::new() };
                     }

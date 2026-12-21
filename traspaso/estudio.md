@@ -84,10 +84,36 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
     zonas = todo y deshacer devuelve las letras) y `codigo/app/tests/texto.rs` (ventana real con egui_kittest: el cartel
     `prueba/fase4/estudio_texto.png`, clic en la «M» = el texto entero, doble clic y escribir; «Detener» del afinado).
 
+- 21-dic: **panel de capas** (rama `claude/wip-capas`), lo siguiente por valor.
+  - `escena.rs`: `Capa` (Texto, Zona «zona:N», Pieza puesta a mano, Recreacion) y `Estudio::capas()` (filas de delante
+    a atrás por su (capa, z) más alto; la recreación, miles de piezas, en una sola fila abajo). Un texto del documento
+    lleva sus letras (`doc_of`); el fondo reconstruido de un texto (`doc_cover`) va con la recreación. Las piezas pegadas o
+    duplicadas pasan a `by = "mano"` (antes conservaban el `by` de la pieza copiada).
+  - Ocultar y bloquear (`ocultar`, `bloquear`, `mostrar_todo`): conjuntos por id en el Estudio (y una marca para toda la
+    recreación), fuera de las copias para deshacer, sin contar en `hay_cambios`, sin tocar el SVG. Los respetan
+    `visible()` (orden, rejilla, elegir y repintar por zonas) y `bloqueada()`. Ojo: `cambia()` de algo oculto rehace el
+    orden en vez de meterlo en la rejilla (si no, se pintaría). «Listo» (app.rs) y Cancelar llaman a `mostrar_todo`
+    antes de copiar los píxeles: lo exportado lleva todas las capas.
+  - Ordenar (`ordenar(Orden)`: al frente, subir, bajar, al fondo; Ctrl+Mayús+], Ctrl+], Ctrl+[, Ctrl+Mayús+[): cambio de
+    verdad (se guarda antes y se deshace byte a byte). Solo reescribe la z de lo que se mueve, dentro de su capa de
+    pintado (los textos siguen encima de la recreación): entera por arriba o por abajo, en medio entre dos vecinos, o la
+    capa entera numerada de nuevo si no cabe. Subir y bajar pasan la fila de al lado del panel en la misma capa; una
+    zona borrada va entera. Si no cambia nada, no queda copia en el historial.
+  - Interfaz (`estudio.rs`, `panel_capas`): panel a la izquierda (224 px) con el botón «Capas» de la barra o F7. Filas con
+    `show_rows` (miles de textos sin coste), ojo y candado dibujados, «T» o la muestra de color, el nombre (el texto
+    mismo, «Relleno N», «Forma 120 × 40», «Recreación (N piezas)»). Clic elige (Mayús añade), doble clic va a ella; lo
+    elegido en el lienzo se marca y la lista baja hasta su fila.
+  - Pruebas: `coherencia.rs` (en las 14 imágenes: duplicar, ocultar la copia = lo pintado antes de duplicar, enseñar,
+    ocultar y enseñar la recreación, bloquear, al frente, deshacer, rehacer, al fondo y deshacerlo todo; tras cada paso,
+    zonas = todo), `svg.rs` (ocultar no cambia el SVG ni cuenta como cambio; al frente y deshacer: el SVG de antes byte a
+    byte; ocultar un relleno) y `codigo/app/tests/capas.rs` (ventana real con egui_kittest: F7, el ojo cambia el
+    lienzo, duplicar, «Al fondo», deshacer y «Listo» con la recreación oculta guarda la imagen entera).
+
 ## Qué falta
 
 - Más prueba de interfaz (la de `tests/texto.rs` cubre abrir, leer, elegir, escribir y cancelar).
-- Hecho después: buscar y reemplazar (Ctrl+F), elegir con recuadro, alinear y repartir. Siguiente por valor: panel de capas.
+- Hecho después: buscar y reemplazar (Ctrl+F), elegir con recuadro, alinear y repartir; panel de capas (21-dic).
+- Capas, siguiente: arrastrar filas para reordenar, renombrar, agrupar; que «Buscar» no elija textos ocultos o bloqueados.
 - Medida de rendimiento nativa (tiempos de cada tecla, arrastre y zoom; `Vista::tiempos` los guarda) y las cifras de la web
   (pedirlas a la tarea principal, que tiene Chrome 153).
 - Comprobar con Chrome que el SVG con piezas movidas es el de la web (pedirlo a la tarea principal).
