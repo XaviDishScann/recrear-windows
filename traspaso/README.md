@@ -239,6 +239,17 @@ Total ≈ 150/200.
 - Pruebas de la app (`tests/texto.rs`, Linux sin GPU): pasan `estudio_cambia_una_coordenada_pequena` y
   `redes_del_texto_funcionan_en_el_programa`; las dos de ventana no arrancan aquí (wgpu: «No adapter found»), las mide el CI.
 
+**Continuación del 21-12 (rama `claude/continuacion-2026-12-21`, sobre `0901855`)**, todo en Windows real en verde (CI de
+`8f3e800`: calidad igual a la línea base en las 14, 1:1 en los dos motores y todos los formatos, 1.600 + 1.500 dañados sin
+pánicos, ventana, texto, capas, lotes, instalador y portable):
+- tract 0.22.7 (admite el `half` 2.7 de wgpu): la red de relleno MI-GAN **vuelve a pasar su autoprueba dentro del
+  programa** («REDES relleno: pasa su autoprueba» en Windows) y la prueba ahora lo exige; las medidas y la app usan la misma tract.
+- Cifras sin letras: cuerpo en fracciones de píxel y sujeto (ver arriba); hinting medido y apagado por defecto.
+- Lotes: QR en la plantilla, PDF con texto seleccionable, revisión antes de generar. Estudio: panel de capas (F7).
+  Formatos: JPEG XL. Las ramas `claude/wip-*` de esta sesión quedaron solo en el contenedor (todo está unido aquí).
+- Pendiente de esta parte: el ICC incrustado en JXL (necesita la función moxcms de jxl-oxide), arrastrar capas, generar
+  los lotes en paralelo, y en cifras el cuerpo 5-10 % grande en texto diminuto (parche sin medir, no subido).
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;
