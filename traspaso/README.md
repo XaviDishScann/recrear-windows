@@ -48,7 +48,7 @@ detectando el hardware y adaptándose a él. Salida en capas, con el texto edita
 | 5 | GPU (wgpu, igual que la CPU) | cerrada y **dentro de la app** (autoprueba al arrancar) | `prueba/gpu.py` |
 | 6 | Formatos | PNG, JPG, TIFF, PSD, **PDF, SVG, WebP, GIF, BMP, ICO** en la app; falta AVIF, HEIC, JXL, RAW/DNG | `prueba/formatos` (1:1), `tests/archivos_rotos.rs` |
 | 7 | Estudio | en la app, con edición tipo Photoshop (20-12): texto entero con un clic, inspector de texto, copiar/pegar/duplicar, cuentagotas, borrar zona con relleno, buscar y reemplazar, recuadro | `codigo/estudio/tests` (trabajo `estudio`), `codigo/app/tests/texto.rs` (ventana) |
-| 8 | Lotes y QR | lectura de datos y QR hechos (`codigo/lotes`); falta la generación por registro y su interfaz | `pruebas/fase-8` |
+| 8 | Lotes y QR | en la app (21-12): datos CSV/JSON/Excel, `{{columna}}`, **QR en la plantilla** (`{{qr:columna}}`, misma versión y tamaño en todo el lote), PNG, SVG, **PDF con texto seleccionable** (uno por documento o todo en uno) y **revisión antes de generar** («N de M filas con problemas», «Generar las que caben», `informe-lote.txt`) | `pruebas/fase-8`, `codigo/lotes` (rqrr), `codigo/app/tests/pdf_lote.rs`, `tests/texto.rs` |
 | 9 | Entrega en AMD y Nvidia reales | pendiente (PC de Xavi) | — |
 | 10 | Solo la lista de limitaciones | al final | — |
 
@@ -229,7 +229,7 @@ Total ≈ 150/200.
   87,7 % y lejos en grosor (≈70 %), fondo (PSNR ≥ 40 dB ≈ 20-28 %) y texto en fondos difíciles (≈80-85 %).
   Detalle y siguientes pasos en `traspaso/texto.md` («Siguiente»).
 - Volver a medir con el segundo lector: FontAtlas 3000, 25 documentos (corpus de la web, en `recrear-prueba`), GDB, VDE.
-- Estudio: siguientes por valor (alinear y repartir, capas). Lotes: QR en la plantilla y PDF por registro.
+- Estudio: siguientes por valor (alinear y repartir, capas). Lotes: comparar con Chrome 153 cuando haya referencia.
 - Leer el texto más deprisa (12,6 s en un cartel de 2 líneas): el detector neuronal y la identificación de la fuente.
 - Confusiones de letras con fuentes con remates: si la línea dibujada no cae justo sobre la tinta, gana la letra más
   pequeña porque pinta menos de sobra («El Secretario» → «E1 secretariª» en PT Serif, batería de entrenamiento). Exigir

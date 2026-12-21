@@ -35,6 +35,7 @@ jobs:
           workspaces: |
             codigo/nucleo -> target
             codigo/app -> target
+            codigo/lotes -> target
             codigo/nucleo -> target-avx2
             codigo/app -> target-avx2
       - name: Compilar el núcleo
@@ -46,6 +47,10 @@ jobs:
       - name: Pruebas unitarias de la app (formatos de escritorio y 1.200 archivos dañados)
         if: ${{ !inputs.solo_arranque }}
         working-directory: codigo/app
+        run: cargo test --release --locked --lib
+      - name: Pruebas unitarias de lotes (QR de la plantilla, leídos con otro lector, rqrr)
+        if: (success() || failure()) && !inputs.solo_arranque
+        working-directory: codigo/lotes
         run: cargo test --release --locked --lib
       - name: Robustez de los lectores del núcleo (1.600 PNG, JPG y TIFF dañados a propósito, sin pánicos ni cierres)
         if: (success() || failure()) && !inputs.solo_arranque
@@ -140,6 +145,9 @@ jobs:
           $env:RECREAR_TESSDATA = "$d/tessdata"
           $env:RECREAR_MODELOS = "$d/modelos"
           cargo test --release --locked --test texto -- --nocapture
+          if ($LASTEXITCODE) { exit 1 }
+          # el PDF de un lote (páginas, tamaño, abierto otra vez con el lector de la app, QR legible, texto seleccionable)
+          cargo test --release --locked --test pdf_lote -- --nocapture
       - name: Prueba real del instalador y del .exe portable (ventana de verdad)
         if: success() || failure()
         shell: pwsh

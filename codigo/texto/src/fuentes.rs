@@ -24,7 +24,9 @@ pub fn rangos(s: &str) -> Vec<(u32, u32)> {
 }
 
 /// Un trozo de una fuente (por ejemplo el latino de Inter 700) con su rango.
-pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>> }
+pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>>,
+    /// la cara dentro de su archivo (.ttc); 0 en un archivo de una sola cara (para el PDF, que la vuelve a cargar)
+    pub indice: u32 }
 
 /// Una orden de un contorno en unidades de la fuente (y hacia abajo); se guarda así para poder compartirla entre hilos.
 #[derive(Clone, Copy)]
@@ -37,7 +39,7 @@ impl Trozo {
         let datos = if bytes.starts_with(b"wOF2") { wuff::decompress_woff2(bytes).ok()? } else if bytes.starts_with(b"wOFF") { wuff::decompress_woff1(bytes).ok()? } else { bytes.to_vec() };
         let font = Font::new(datos, n)?;
         let upem = font.units_per_em() as f32;
-        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()) })
+        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()), indice: n })
     }
     pub fn cubre(&self, c: u32) -> bool { self.rango.is_empty() || self.rango.iter().any(|&(a, b)| c >= a && c <= b) }
     pub fn tiene(&self, c: u32) -> bool { self.font.charmap().map_unicode(c).is_some() }

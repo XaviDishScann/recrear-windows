@@ -24,13 +24,15 @@ enum Msg {
     /// lotes: los datos leídos, y el lote generado (archivos escritos y carpeta)
     Datos(Result<trabajo::TablaLotes, String>),
     Lote(Result<(trabajo::ResultadoLote, std::path::PathBuf), String>),
+    /// la revisión del lote antes de generarlo (y la carpeta elegida)
+    Revisado(Result<(trabajo::Revision, std::path::PathBuf), String>),
     /// «Comprobar este equipo» terminado
     Comprobado(crate::comprobar::Informe),
 }
 
 /// Qué exportar con «Exportar».
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Formato { Svg, Png, Zip, SvgTexto }
+pub enum Formato { Svg, Png, Zip, SvgTexto, Pdf }
 
 pub struct App {
     doc: Option<std::sync::Arc<trabajo::Documento>>,
@@ -75,6 +77,10 @@ pub struct App {
     lote_patron: String,
     lote_png: bool,
     lote_svg: bool,
+    lote_pdf: bool,
+    lote_pdf_unico: bool,
+    /// la revisión del lote con problemas, esperando a «Generar las que caben» (con la carpeta elegida)
+    revision: Option<(std::sync::Arc<trabajo::Revision>, std::path::PathBuf)>,
     progreso: Option<(std::sync::Arc<std::sync::atomic::AtomicUsize>, usize)>,
     /// el informe de «Comprobar este equipo» (se enseña en su ventana hasta cerrarla)
     informe: Option<crate::comprobar::Informe>,
@@ -95,7 +101,7 @@ impl Default for App {
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false,
-            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, progreso: None, informe: None, afinado: None, tope_afinado: None, lectura_estudio: None, texto_estudio: None, editar_al_leer: false }
+            lote: None, lote_patron: String::new(), lote_png: true, lote_svg: true, lote_pdf: false, lote_pdf_unico: false, revision: None, progreso: None, informe: None, afinado: None, tope_afinado: None, lectura_estudio: None, texto_estudio: None, editar_al_leer: false }
     }
 }
 
@@ -245,10 +251,27 @@ impl App {
             }
             Msg::Datos(Ok(t)) => self.recibir_datos(t),
             Msg::Datos(Err(e)) => self.aviso = e,
-            Msg::Lote(r) => { self.progreso = None; self.aviso = match r {
-                Ok((res, c)) if res.filas_mal.is_empty() => format!("Lote hecho: {} archivos en «{}».", res.escritos, c.display()),
-                Ok((res, c)) => format!("Lote hecho: {} archivos en «{}»; {} filas no cupieron (ver informe-lote.txt).", res.escritos, c.display(), res.filas_mal.len()),
+            Msg::Lote(r) => { self.progreso = None; self.revision = None; self.aviso = match r {
+                Ok((res, c)) => {
+                    let mut t = format!("Lote hecho: {} archivos en «{}»", res.escritos, c.display());
+                    if !res.filas_mal.is_empty() { t += &format!("; {} filas no cupieron", res.filas_mal.len()); }
+                    if c.join("informe-lote.txt").is_file() { t += " (ver informe-lote.txt)"; }
+                    if (self.lote_pdf || self.lote_pdf_unico) && !res.pdf_texto_real { t += ". En el PDF, alguna fuente va como dibujo (no se puede seleccionar)"; }
+                    t + "."
+                }
                 Err(e) => e }; }
+            Msg::Revisado(Err(e)) => { self.progreso = None; self.aviso = e; }
+            Msg::Revisado(Ok((rev, carpeta))) => {
+                self.progreso = None;
+                if rev.con_problemas() == 0 { self.lanzar_lote(ctx, carpeta, None, Some(rev)); }
+                else {
+                    // el informe queda escrito ya, aunque no se genere nada
+                    let t = self.lote.as_ref().map(|t| rev.informe(&t.archivo, &[])).unwrap_or_default();
+                    let _ = std::fs::create_dir_all(&carpeta); let _ = trabajo::guardar(&carpeta.join("informe-lote.txt"), t.as_bytes());
+                    self.aviso = format!("{} de {} filas con problemas (todos en informe-lote.txt).", rev.con_problemas(), rev.filas.len());
+                    self.revision = Some((std::sync::Arc::new(rev), carpeta));
+                }
+            }
             Msg::Comprobado(inf) => {
                 self.progreso = None;
                 self.aviso = if inf.ok() { "Comprobación: todo correcto en este equipo.".into() } else { format!("Comprobación: {} fallos (ver la ventana del informe).", inf.fallos()) };
@@ -413,11 +436,14 @@ impl App {
     /// ¿Hay cambios del Estudio guardados con «Listo»? Entonces lo que se exporta sale de su escena.
     fn con_estudio(&self) -> bool { !self.en_estudio && self.estudio.as_ref().map_or(false, |e| e.hay_cambios()) }
 
-    /// Lotes: elegir los datos, ver qué variable va con qué columna, el nombre de cada archivo y generar.
+    /// Lotes: elegir los datos, ver qué variable va con qué columna, el nombre de cada archivo y generar. Antes de generar
+    /// se revisa cada fila (textos que no caben o se reducen, QR que no cabe, valores vacíos); si hay problemas se enseñan
+    /// y «Generar las que caben» sigue con las demás.
     fn panel_lotes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, libre: bool) {
         let flojo = ui.visuals().weak_text_color();
         let vars = trabajo::variables(&self.lineas);
-        ui.label(RichText::new("Escribe {{columna}} en las cajas que cambian en cada documento (por ejemplo {{nombre}}) y elige los datos.").color(flojo).size(12.0));
+        let qrs: Vec<String> = trabajo::cajas_qr(&self.lineas).into_iter().map(|(_, p)| p).collect();
+        ui.label(RichText::new("Escribe {{columna}} en las cajas que cambian en cada documento (por ejemplo {{nombre}}) y elige los datos. Una caja con {{qr:columna}} se cambia por un QR, tan ancho como la caja.").color(flojo).size(12.0));
         if vars.is_empty() { ui.label(RichText::new("Todavía ninguna caja tiene variables.").color(flojo).size(12.0)); }
         if ui.add_enabled(libre, egui::Button::new("Datos (CSV, JSON o Excel)…")).clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("Datos", &["csv", "tsv", "txt", "json", "xlsx"]).pick_file() {
@@ -433,24 +459,67 @@ impl App {
                 None => { faltan += 1; ui.label(RichText::new(format!("✗ {{{{{v}}}}}: no hay columna con ese nombre (quedará vacía)")).color(ui.visuals().error_fg_color).size(12.0)); }
             }
         }
+        for q in &qrs { ui.label(RichText::new(format!("▦ QR con {q}")).size(12.0)); }
         ui.horizontal(|ui| { ui.label(RichText::new("Nombre de cada archivo").size(12.0)); ui.add(egui::TextEdit::singleline(&mut self.lote_patron).desired_width(160.0)); });
         ui.label(RichText::new("{{columna}} pone el dato de la fila; {{n}}, su número.").color(flojo).size(11.5));
-        ui.horizontal(|ui| { ui.checkbox(&mut self.lote_png, "Imagen (.png)"); ui.checkbox(&mut self.lote_svg, "SVG con texto editable"); });
-        let puede = libre && !vars.is_empty() && (self.lote_png || self.lote_svg) && faltan < vars.len();
-        if ui.add_enabled(puede, egui::Button::new(format!("Generar {} documentos…", t.filas.len()))).clicked() {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.lote_png, "Imagen (.png)"); ui.checkbox(&mut self.lote_svg, "SVG con texto editable");
+            ui.checkbox(&mut self.lote_pdf, "PDF"); ui.checkbox(&mut self.lote_pdf_unico, "Todo en un PDF");
+        });
+        let formatos = self.lote_png || self.lote_svg || self.lote_pdf || self.lote_pdf_unico;
+        let puede = libre && !vars.is_empty() && formatos && faltan < vars.len();
+        if let Some((rev, carpeta)) = self.revision.clone() {
+            // la revisión encontró problemas: cuántas filas, los primeros y generar las que caben
+            let caben = rev.las_que_caben();
+            ui.label(RichText::new(format!("{} de {} filas con problemas", rev.con_problemas(), rev.filas.len())).color(Color32::from_rgb(0xD9, 0x7A, 0x06)).strong());
+            let l = rev.lineas();
+            egui::ScrollArea::vertical().id_salt("revision_lote").max_height(110.0).show(ui, |ui| {
+                for x in l.iter().take(40) { ui.label(RichText::new(x).size(11.5)); }
+                if l.len() > 40 { ui.label(RichText::new(format!("… y {} más en informe-lote.txt", l.len() - 40)).color(flojo).size(11.5)); }
+            });
+            ui.horizontal(|ui| {
+                if ui.add_enabled(puede && !caben.is_empty(), egui::Button::new(format!("Generar las que caben ({})", caben.len()))).clicked() { self.lanzar_lote(ctx, carpeta.clone(), Some(caben.clone()), Some((*rev).clone())); }
+                if ui.add_enabled(libre, egui::Button::new("Cancelar")).clicked() { self.revision = None; }
+            });
+        } else if ui.add_enabled(puede, egui::Button::new(format!("Generar {} documentos…", t.filas.len()))).clicked() {
             if let Some(carpeta) = rfd::FileDialog::new().pick_folder() { self.generar_lote(ctx, carpeta); }
         }
     }
 
-    /// Genera el lote en `carpeta` en segundo plano (lo mismo que el botón «Generar», también para la prueba).
+    fn opciones_lote(&self, filas: Option<Vec<usize>>) -> trabajo::OpcionesLote {
+        trabajo::OpcionesLote { patron: if self.lote_patron.trim().is_empty() { "documento-{{n}}".into() } else { self.lote_patron.clone() },
+            png: self.lote_png, svg: self.lote_svg, pdf: self.lote_pdf, pdf_unico: self.lote_pdf_unico, dpi: self.doc.as_ref().map_or(0, |d| d.dpi), filas }
+    }
+
+    /// Lo que hace el botón «Generar» (también para la prueba): primero revisa cada fila en segundo plano; si todo cabe,
+    /// genera el lote en `carpeta`; si no, enseña los problemas y espera a «Generar las que caben».
     pub fn generar_lote(&mut self, ctx: &egui::Context, carpeta: std::path::PathBuf) {
         let (Some(ses), Some(rs), Some(t)) = (self.texto.clone(), self.recursos.clone(), self.lote.clone()) else { return };
         if self.ocupado.is_some() { return; }
-        let o = trabajo::OpcionesLote { patron: if self.lote_patron.trim().is_empty() { "documento-{{n}}".into() } else { self.lote_patron.clone() }, png: self.lote_png, svg: self.lote_svg };
-        let hechos = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        self.progreso = Some((hechos.clone(), t.filas.len()));
-        self.en_segundo_plano(ctx, "Generando el lote…", move || Msg::Lote(trabajo::generar_lote(&ses, &rs, &t, &carpeta, &o, &hechos).map(|n| (n, carpeta))));
+        self.revision = None;
+        let dpi = self.doc.as_ref().map_or(0, |d| d.dpi);
+        self.en_segundo_plano(ctx, "Revisando el lote…", move || Msg::Revisado(trabajo::revisar_lote(&ses, &rs, &t, dpi).map(|r| (r, carpeta))));
     }
+
+    /// «Generar las que caben»: el lote solo con las filas sin problemas que impidan hacerlas (también para la prueba).
+    pub fn generar_las_que_caben(&mut self, ctx: &egui::Context) {
+        let Some((rev, carpeta)) = self.revision.clone() else { return };
+        self.lanzar_lote(ctx, carpeta, Some(rev.las_que_caben()), Some((*rev).clone()));
+    }
+    /// La revisión que espera a «Generar las que caben» (para la prueba).
+    pub fn revision_lote(&self) -> Option<&trabajo::Revision> { self.revision.as_ref().map(|r| &*r.0) }
+
+    fn lanzar_lote(&mut self, ctx: &egui::Context, carpeta: std::path::PathBuf, filas: Option<Vec<usize>>, rev: Option<trabajo::Revision>) {
+        let (Some(ses), Some(rs), Some(t)) = (self.texto.clone(), self.recursos.clone(), self.lote.clone()) else { return };
+        if self.ocupado.is_some() { return; }
+        let o = self.opciones_lote(filas);
+        let hechos = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.progreso = Some((hechos.clone(), o.filas.as_ref().map_or(t.filas.len(), |f| f.len())));
+        self.en_segundo_plano(ctx, "Generando el lote…", move || Msg::Lote(trabajo::generar_lote(&ses, &rs, &t, &carpeta, &o, rev.as_ref(), &hechos).map(|n| (n, carpeta))));
+    }
+
+    /// Para la prueba: los formatos del lote (PNG, SVG, PDF por documento, todo en un PDF).
+    pub fn formatos_lote(&mut self, png: bool, svg: bool, pdf: bool, pdf_unico: bool) { (self.lote_png, self.lote_svg, self.lote_pdf, self.lote_pdf_unico) = (png, svg, pdf, pdf_unico); }
 
     /// «Comprobar este equipo»: las pruebas reales en segundo plano, con su progreso (también para la prueba).
     pub fn comprobar_equipo(&mut self, ctx: &egui::Context) {
@@ -529,6 +598,10 @@ impl App {
             }
             Formato::Png => match &self.pintado_texto { Some(px) => trabajo::png_rgba(d.im.w, d.im.h, px)?, None => trabajo::png(d, r)? },
             Formato::Zip => trabajo::zip(d, r).ok_or("Esta recreación no tiene escena editable.")?.1,
+            Formato::Pdf => match (&self.texto, &self.recursos) {
+                (Some(t), Some(rs)) => t.pdf(rs, d.dpi).0,
+                _ => trabajo::pdf(d, r).ok_or("Esta recreación no tiene escena editable.")?,
+            },
         };
         let res = trabajo::guardar(p, &datos);
         match &res { Ok(()) => { self.guardado = Some(p.to_path_buf()); self.aviso = format!("Guardado en «{}».", p.display()); } Err(e) => self.aviso = e.clone() }
@@ -543,6 +616,7 @@ impl App {
             Formato::Png => (format!("{base}-recreacion.png"), "PNG", "png"),
             Formato::Zip => (recrear_nucleo::exportar::nombre_zip(&d.nombre), "ZIP", "zip"),
             Formato::SvgTexto => (format!("{base}-texto-editable.svg"), "SVG", "svg"),
+            Formato::Pdf => (format!("{base}-recreacion.pdf"), "PDF", "pdf"),
         };
         if let Some(p) = rfd::FileDialog::new().set_file_name(nombre).add_filter(filtro, &[ext]).save_file() {
             // exportar corre en este hilo: un fallo interno se avisa en vez de cerrar la ventana (y perder lo hecho)
@@ -704,7 +778,7 @@ impl App {
             ui.label(fuerte("Texto", 16.0));
             ui.label(RichText::new("Cambia una caja y pulsa Intro. El texto nuevo sale en su misma fuente.").color(flojo).size(12.5));
             ui.add_space(4.0);
-            egui::CollapsingHeader::new("Lotes: un documento por fila de datos").id_salt("lotes").show(ui, |ui| { self.panel_lotes(ui, ctx, libre); });
+            egui::CollapsingHeader::new("Lotes: un documento por fila de datos").id_salt("lotes").open(self.revision.is_some().then_some(true)).show(ui, |ui| { self.panel_lotes(ui, ctx, libre); });
             ui.add_space(6.0);
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 for (i, l) in self.lineas.iter().enumerate() {
@@ -864,6 +938,7 @@ impl eframe::App for App {
                                     if hay_texto && ui.button("SVG con texto editable (.svg)").clicked() { exportar = Some(Formato::SvgTexto); }
                                     if ui.button("SVG idéntico (.svg)").clicked() { exportar = Some(Formato::Svg); }
                                     if ui.button("Imagen (.png)").clicked() { exportar = Some(Formato::Png); }
+                                    if ui.add_enabled(matches!(r.escena, Some(trabajo::Escena::Fiel(_))) && !self.con_estudio(), egui::Button::new("PDF (.pdf)")).clicked() { exportar = Some(Formato::Pdf); }
                                     if ui.add_enabled(r.escena.is_some(), egui::Button::new("Paquete editable (.zip)")).clicked() { exportar = Some(Formato::Zip); }
                                 });
                             });

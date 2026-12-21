@@ -282,6 +282,16 @@ pub fn anotar_fallo(texto: &str) {
     }
 }
 
+/// La recreación (motor fiel) como PDF: una página del tamaño del documento a su resolución (96 ppp si no se sabe), con
+/// las piezas como trazados vectoriales y la «Corrección exacta» como rectángulos de píxeles enteros. None con el motor
+/// anterior.
+pub fn pdf(d: &Documento, r: &Recreacion) -> Option<Vec<u8>> {
+    let Some(Escena::Fiel(e)) = &r.escena else { return None };
+    let mut sc = recrear_texto::editable::EscenaDoc::de(e);
+    if let Some(pe) = &r.exacta { sc.poner_exacta(pe); }
+    Some(recrear_texto::pdf_salida::pdf(&[&sc], &recrear_texto::fuentes::Catalogo { familias: vec![] }, d.dpi).0)
+}
+
 // ---------------------------------------------------------------- el texto editable
 
 pub use recrear_texto::sesion::{LineaTexto, Recursos, Sesion};
@@ -330,12 +340,23 @@ pub fn leer_datos(ruta: &std::path::Path) -> Result<TablaLotes, String> {
     Ok(TablaLotes { archivo, cols: t.cols, filas })
 }
 
-/// Las variables {{así}} que hay en las cajas de texto, en orden y sin repetir.
+/// Las variables {{así}} que hay en las cajas de texto, en orden y sin repetir. Una caja `{{qr:columna}}` (un QR) aporta
+/// las variables de su dato.
 pub fn variables(lineas: &[LineaTexto]) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
-    for l in lineas { for x in recrear_lotes::datos::tb_vars(&l.texto) { if !v.contains(&x) { v.push(x); } } }
+    for l in lineas {
+        let vs = match qr_lote::marcador(&l.texto) { Some(p) => qr_lote::variables(&p), None => recrear_lotes::datos::tb_vars(&l.texto) };
+        for x in vs { if !v.contains(&x) { v.push(x); } }
+    }
     v
 }
+
+/// Las cajas que son un QR (`{{qr:…}}`), con la plantilla de su dato.
+pub fn cajas_qr(lineas: &[LineaTexto]) -> Vec<(&LineaTexto, String)> {
+    lineas.iter().filter_map(|l| qr_lote::marcador(&l.texto).map(|p| (l, p))).collect()
+}
+
+use recrear_lotes::qr_lote;
 
 /// La columna de una variable: el mismo nombre sin distinguir mayúsculas, tildes ni espacios (datos::norm).
 pub fn columna_de(var: &str, cols: &[String]) -> Option<usize> {
@@ -367,50 +388,195 @@ pub fn nombre_seguro(s: &str) -> String {
     if t.is_empty() { "documento".into() } else { t }
 }
 
-/// Qué genera un lote: el patrón del nombre de cada archivo ({{columna}} y {{n}}, el número de fila) y los formatos.
+/// Qué genera un lote: el patrón del nombre de cada archivo ({{columna}} y {{n}}, el número de fila), los formatos (PNG,
+/// SVG con el texto editable, un PDF por documento o «Todo en un PDF», una página por documento), la resolución del
+/// documento (para el tamaño de la página del PDF y el mínimo físico de un QR; 0 = desconocida) y qué filas (None: todas).
 #[derive(Clone, Debug)]
-pub struct OpcionesLote { pub patron: String, pub png: bool, pub svg: bool }
+pub struct OpcionesLote { pub patron: String, pub png: bool, pub svg: bool, pub pdf: bool, pub pdf_unico: bool, pub dpi: u32, pub filas: Option<Vec<usize>> }
+impl Default for OpcionesLote {
+    fn default() -> Self { OpcionesLote { patron: "documento-{{n}}".into(), png: true, svg: true, pdf: false, pdf_unico: false, dpi: 0, filas: None } }
+}
 
-/// Lo que dejó un lote: archivos escritos y las filas que no se pudieron hacer (con el porqué).
+/// Lo que dejó un lote: archivos escritos, las filas que no se pudieron hacer (con el porqué) y si el texto de los PDF es
+/// texto de verdad (seleccionable).
 #[derive(Clone, Debug, Default)]
-pub struct ResultadoLote { pub escritos: usize, pub filas_mal: Vec<String> }
+pub struct ResultadoLote { pub escritos: usize, pub filas_mal: Vec<String>, pub pdf_texto_real: bool }
 
-/// Genera un documento por fila de `tabla` en `carpeta`: en cada caja, cada {{variable}} se cambia por su columna, se
-/// reconstruye lo de detrás de las letras viejas y se guarda la imagen (PNG) y/o el SVG con el texto editable. Un texto
-/// que no cabe puede bajar su cuerpo hasta el 85 %; si ni así cabe, esa fila no se escribe, se anota en
-/// «informe-lote.txt» y el lote sigue. Los nombres repetidos llevan -2, -3… `hechos` cuenta las filas terminadas.
-pub fn generar_lote(ses: &Sesion, rs: &Recursos, tabla: &TablaLotes, carpeta: &std::path::Path, o: &OpcionesLote,
+/// La revisión de un lote antes de generarlo: los problemas de cada fila (todos, sin parar en el primero).
+#[derive(Clone, Debug, Default)]
+pub struct Revision {
+    /// por fila: lo que no cabe (no se puede generar) y los avisos (se genera, pero conviene mirarlo)
+    pub filas: Vec<ProblemasFila>,
+    /// problemas de todo el lote (una variable sin columna)
+    pub generales: Vec<String>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct ProblemasFila { pub no_cabe: Vec<String>, pub avisos: Vec<String> }
+impl ProblemasFila { pub fn vacia(&self) -> bool { self.no_cabe.is_empty() && self.avisos.is_empty() } }
+
+impl Revision {
+    /// Cuántas filas tienen algún problema (que no cabe o aviso).
+    pub fn con_problemas(&self) -> usize { self.filas.iter().filter(|f| !f.vacia()).count() }
+    /// Las filas que se pueden generar (todo cabe), desde 0.
+    pub fn las_que_caben(&self) -> Vec<usize> { self.filas.iter().enumerate().filter(|(_, f)| f.no_cabe.is_empty()).map(|(i, _)| i).collect() }
+    /// Cada problema en una línea: «fila 3: …».
+    pub fn lineas(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.generales.clone();
+        for (i, f) in self.filas.iter().enumerate() { for p in f.no_cabe.iter().chain(&f.avisos) { v.push(format!("fila {}: {p}", i + 1)); } }
+        v
+    }
+    /// El texto de informe-lote.txt.
+    pub fn informe(&self, archivo: &str, extra: &[String]) -> String {
+        let mut t = format!("Recrear {}: lote de «{}» ({} filas)\n{} de {} filas con problemas; {} se pueden generar.\n", env!("CARGO_PKG_VERSION"), archivo, self.filas.len(),
+            self.con_problemas(), self.filas.len(), self.las_que_caben().len());
+        let l = self.lineas();
+        if !l.is_empty() { t += &format!("\nRevisión ({} problemas):\n{}\n", l.len(), l.join("\n")); }
+        if !extra.is_empty() { t += &format!("\nFilas sin hacer al generar ({}):\n{}\n", extra.len(), extra.join("\n")); }
+        t
+    }
+}
+
+/// Las cajas que cambian en cada documento: las de texto con variables (con su plantilla) y las de QR (con la plantilla
+/// de su dato y su cuadrado).
+struct Plantilla { textos: Vec<(String, String)>, qrs: Vec<(String, String, qr_lote::Cuadro)> }
+fn plantilla(lineas: &[LineaTexto], w: f64, h: f64) -> Plantilla {
+    let mut p = Plantilla { textos: vec![], qrs: vec![] };
+    for l in lineas {
+        if let Some(d) = qr_lote::marcador(&l.texto) { p.qrs.push((l.uid.clone(), d, qr_lote::cuadro(l.caja, w, h))); }
+        else if !recrear_lotes::datos::tb_vars(&l.texto).is_empty() { p.textos.push((l.uid.clone(), l.texto.clone())); }
+    }
+    p
+}
+
+/// El dato del QR de cada fila y la geometría común de cada caja de QR (con, por fila, por qué no cabe).
+fn qr_del_lote(p: &Plantilla, tabla: &TablaLotes, dpi: u32) -> Vec<(Option<qr_lote::Geometria>, Vec<String>, Vec<Option<String>>)> {
+    let min = qr_lote::modulo_min(dpi);
+    p.qrs.iter().map(|(_, d, c)| {
+        let datos: Vec<String> = tabla.filas.iter().map(|f| rellenar(d, &tabla.cols, f)).collect();
+        let (g, e) = qr_lote::geometria(&datos, *c, min);
+        (g, datos, e)
+    }).collect()
+}
+
+/// El porcentaje al que se redujo un texto, «92 %».
+fn por_ciento(a: f64, de: f64) -> String { format!("{:.0} %", 100.0 * a / de.max(1e-9)) }
+
+/// Revisa el lote antes de generarlo: en cada fila, cada texto que no cabe (cuántos px sobran) o que se reduce (a qué
+/// tanto por ciento), cada QR que no cabe y cada variable sin valor. Mide sin reconstruir el fondo (rápido) y reparte
+/// las filas entre los núcleos.
+pub fn revisar_lote(ses: &Sesion, rs: &Recursos, tabla: &TablaLotes, dpi: u32) -> Result<Revision, String> {
+    use rayon::prelude::*;
+    let lineas = ses.lineas(rs);
+    let p = plantilla(&lineas, ses.sc.w, ses.sc.h);
+    if p.textos.is_empty() && p.qrs.is_empty() { return Err("Ninguna caja tiene variables: escribe {{columna}} en las cajas que cambian en cada documento.".into()); }
+    let vars = variables(&lineas);
+    let mut rev = Revision::default();
+    let sin_col: Vec<&String> = vars.iter().filter(|v| columna_de(v, &tabla.cols).is_none()).collect();
+    for v in &sin_col { rev.generales.push(format!("{{{{{v}}}}} no tiene columna en los datos: quedará vacía en todas las filas.")); }
+    // la base para medir: los textos con variables pueden bajar hasta el 85 %, como al generar
+    let mut base = ses.clone();
+    for (uid, _) in &p.textos { base.permitir_reducir(uid, 0.85); }
+    let qr = qr_del_lote(&p, tabla, dpi);
+    // Sesion no se puede compartir entre hilos (tiene una caché RefCell): una copia de trabajo por hilo
+    let hilos = rayon::current_num_threads().clamp(1, tabla.filas.len().max(1));
+    let copias: Vec<std::sync::Mutex<(Sesion, Sesion, bool)>> = (0..hilos).map(|_| std::sync::Mutex::new((base.clone(), base.clone(), false))).collect();
+    let filas: Vec<ProblemasFila> = (0..tabla.filas.len()).into_par_iter().map(|i| {
+        let fila = &tabla.filas[i];
+        let mut pf = ProblemasFila::default();
+        for v in &vars { if let Some(c) = columna_de(v, &tabla.cols) { if fila.get(c).is_none_or(|x| x.trim().is_empty()) { pf.avisos.push(format!("{{{{{v}}}}} está vacía.")); } } }
+        for (k, (g, _, errores)) in qr.iter().enumerate() {
+            if let Some(e) = &errores[i] { pf.no_cabe.push(e.clone()); } else if g.is_none() { pf.no_cabe.push("QR no cabe.".into()); }
+            let _ = k;
+        }
+        let mut guard = copias[rayon::current_thread_index().unwrap_or(0) % hilos].lock().unwrap();
+        let (b, s, sucia) = &mut *guard;
+        // vuelve a la base: solo cambian las cajas y el documento, salvo que un cambio escondiera letras (entonces entera)
+        if *sucia { *s = b.clone(); } else { s.sc.cajas.clone_from(&b.sc.cajas); s.sc.doc.clone_from(&b.sc.doc); }
+        for (uid, t) in &p.textos {
+            let nuevo = rellenar(t, &tabla.cols, fila);
+            let corto: String = nuevo.replace('\n', " ").chars().take(60).collect();
+            match s.medir_cambio(uid, &nuevo, &rs.cat) {
+                None => pf.no_cabe.push(format!("«{corto}»: la caja ya no existe.")),
+                Some(a) if !a.ok => pf.no_cabe.push(format!("«{corto}» no cabe: sobran {:.0} px.", a.over.unwrap_or(0.0))),
+                Some(a) => if let (Some(sz), Some(de)) = (a.size, a.from) { pf.avisos.push(format!("«{corto}» se reduce al {} para caber.", por_ciento(sz, de))); },
+            }
+        }
+        *sucia = !s.sc.pend.is_empty();
+        s.sc.pend.clear();
+        pf
+    }).collect();
+    rev.filas = filas;
+    Ok(rev)
+}
+
+/// Genera un documento por fila de `tabla` (o por cada fila de `o.filas`) en `carpeta`: en cada caja, cada {{variable}}
+/// se cambia por su columna y se reconstruye lo de detrás de las letras viejas; cada caja `{{qr:…}}` se cambia por un QR
+/// (la misma versión y el mismo tamaño en todas las filas). Se guarda la imagen (PNG), el SVG con el texto editable y/o
+/// el PDF (uno por documento, o todos en uno con una página por documento). Un texto que no cabe puede bajar su cuerpo
+/// hasta el 85 %; si ni así cabe, esa fila no se escribe y el lote sigue. Todo lo que no cupo, junto con la revisión
+/// (`rev`), va a «informe-lote.txt». Los nombres repetidos llevan -2, -3… `hechos` cuenta las filas terminadas.
+pub fn generar_lote(ses: &Sesion, rs: &Recursos, tabla: &TablaLotes, carpeta: &std::path::Path, o: &OpcionesLote, rev: Option<&Revision>,
                     hechos: &std::sync::atomic::AtomicUsize) -> Result<ResultadoLote, String> {
     use std::sync::atomic::Ordering;
-    if !o.png && !o.svg { return Err("Elige al menos un formato (PNG o SVG).".into()); }
+    if !o.png && !o.svg && !o.pdf && !o.pdf_unico { return Err("Elige al menos un formato (PNG, SVG o PDF).".into()); }
     let lineas = ses.lineas(rs);
-    let con_var: Vec<&LineaTexto> = lineas.iter().filter(|l| !recrear_lotes::datos::tb_vars(&l.texto).is_empty()).collect();
-    if con_var.is_empty() { return Err("Ninguna caja tiene variables: escribe {{columna}} en las cajas que cambian en cada documento.".into()); }
+    let p = plantilla(&lineas, ses.sc.w, ses.sc.h);
+    if p.textos.is_empty() && p.qrs.is_empty() { return Err("Ninguna caja tiene variables: escribe {{columna}} en las cajas que cambian en cada documento.".into()); }
     std::fs::create_dir_all(carpeta).map_err(|e| format!("No pude crear «{}»: {e}", carpeta.display()))?;
-    let mut usados: std::collections::HashSet<String> = Default::default();
     let mut base_ses = ses.clone();
-    for l in &con_var { base_ses.permitir_reducir(&l.uid, 0.85); }
-    let mut res = ResultadoLote::default();
-    for (i, fila) in tabla.filas.iter().enumerate() {
-        let mut s = base_ses.clone();
-        let mut mal = None;
-        for l in &con_var {
-            let nuevo = rellenar(&l.texto, &tabla.cols, fila);
-            if let Err(e) = s.cambiar(&l.uid, &nuevo, rs) { mal = Some(format!("fila {}: «{}»: {e}", i + 1, nuevo.replace('\n', " "))); break; }
+    for (uid, _) in &p.textos { base_ses.permitir_reducir(uid, 0.85); }
+    // las cajas de QR se vacían una vez (lo de detrás se reconstruye) y en cada fila se pone el QR encima
+    for (uid, _, _) in &p.qrs { let _ = base_ses.cambiar(uid, "", rs); }
+    let qr = qr_del_lote(&p, tabla, o.dpi);
+    let colores: Vec<(String, String)> = p.qrs.iter().map(|(uid, _, _)| { let (t, f) = ses.colores_caja(uid).unwrap_or(("#000000".into(), "#FFFFFF".into())); qr_lote::colores(&t, &f) }).collect();
+    let todas: Vec<usize> = (0..tabla.filas.len()).collect();
+    let filas: Vec<usize> = o.filas.clone().unwrap_or(todas).into_iter().filter(|&i| i < tabla.filas.len()).collect();
+    let mut usados: std::collections::HashSet<String> = Default::default();
+    let mut res = ResultadoLote { pdf_texto_real: true, ..Default::default() };
+    let n_hechas = std::sync::atomic::AtomicUsize::new(0);
+    let mut cuerpo = |mut paginas: Option<&mut recrear_texto::pdf_salida::Paginas>| -> Result<(), String> {
+        for &i in &filas {
+            let fila = &tabla.filas[i];
+            let mut s = base_ses.clone();
+            let mut mal = None;
+            for (uid, t) in &p.textos {
+                let nuevo = rellenar(t, &tabla.cols, fila);
+                if let Err(e) = s.cambiar(uid, &nuevo, rs) { mal = Some(format!("fila {}: «{}»: {e}", i + 1, nuevo.replace('\n', " "))); break; }
+            }
+            if mal.is_none() {
+                for (k, (g, datos, errores)) in qr.iter().enumerate() {
+                    let r = match (g, &errores[i]) { (_, Some(e)) => Err(e.clone()), (None, _) => Err("QR no cabe.".into()), (Some(g), None) => qr_lote::codificar(&datos[i], g).map(|q| (q, *g)) };
+                    match r {
+                        Ok((q, g)) => { let (claro, oscuro) = qr_lote::tramos(&q, &g); s.poner_tramos(&colores[k].1, claro); s.poner_tramos(&colores[k].0, oscuro); }
+                        Err(e) => { mal = Some(format!("fila {}: {e}", i + 1)); break; }
+                    }
+                }
+            }
+            n_hechas.fetch_add(1, Ordering::Relaxed); hechos.store(n_hechas.load(Ordering::Relaxed), Ordering::Relaxed);
+            if let Some(m) = mal { res.filas_mal.push(m); continue; }
+            // el nombre: el patrón con los datos de la fila; {{n}} es el número de fila (desde 1)
+            let mut cols = tabla.cols.clone(); cols.push("n".into());
+            let mut f2 = fila.clone(); f2.push(format!("{:0w$}", i + 1, w = tabla.filas.len().to_string().len()));
+            let mut base = nombre_seguro(&rellenar(&o.patron, &cols, &f2));
+            if usados.contains(&base.to_lowercase()) { let mut k = 2; while usados.contains(&format!("{base}-{k}").to_lowercase()) { k += 1; } base = format!("{base}-{k}"); }
+            usados.insert(base.to_lowercase());
+            if o.png { let (w, h, px) = s.pintar(rs); guardar(&carpeta.join(format!("{base}.png")), &png_rgba(w, h, &px)?)?; res.escritos += 1; }
+            if o.svg { guardar(&carpeta.join(format!("{base}.svg")), s.svg(rs).as_bytes())?; res.escritos += 1; }
+            if o.pdf { let (b, real) = s.pdf(rs, o.dpi); res.pdf_texto_real &= real; guardar(&carpeta.join(format!("{base}.pdf")), &b)?; res.escritos += 1; }
+            if let Some(pg) = paginas.as_deref_mut() { pg.pagina(&s.sc); }
         }
-        if let Some(m) = mal { res.filas_mal.push(m); hechos.store(i + 1, std::sync::atomic::Ordering::Relaxed); continue; }
-        // el nombre: el patrón con los datos de la fila; {{n}} es el número de fila (desde 1)
-        let mut cols = tabla.cols.clone(); cols.push("n".into());
-        let mut f2 = fila.clone(); f2.push(format!("{:0w$}", i + 1, w = tabla.filas.len().to_string().len()));
-        let mut base = nombre_seguro(&rellenar(&o.patron, &cols, &f2));
-        if usados.contains(&base.to_lowercase()) { let mut k = 2; while usados.contains(&format!("{base}-{k}").to_lowercase()) { k += 1; } base = format!("{base}-{k}"); }
-        usados.insert(base.to_lowercase());
-        if o.png { let (w, h, px) = s.pintar(rs); guardar(&carpeta.join(format!("{base}.png")), &png_rgba(w, h, &px)?)?; res.escritos += 1; }
-        if o.svg { guardar(&carpeta.join(format!("{base}.svg")), s.svg(rs).as_bytes())?; res.escritos += 1; }
-        hechos.store(i + 1, Ordering::Relaxed);
-    }
-    if !res.filas_mal.is_empty() {
-        let t = format!("Recrear {}: lote de «{}» ({} filas)\nFilas sin hacer ({}):\n{}\n", env!("CARGO_PKG_VERSION"), tabla.archivo, tabla.filas.len(), res.filas_mal.len(), res.filas_mal.join("\n"));
+        Ok(())
+    };
+    if o.pdf_unico {
+        let (b, real, r) = recrear_texto::pdf_salida::escribir(o.dpi, &rs.cat, |pg| cuerpo(Some(&mut *pg)).map(|_| pg.n()));
+        let n = r?;
+        if n > 0 { res.pdf_texto_real &= real; guardar(&carpeta.join("lote-completo.pdf"), &b)?; res.escritos += 1; }
+    } else { cuerpo(None)?; }
+    hechos.store(filas.len(), Ordering::Relaxed);
+    let hay_rev = rev.is_some_and(|r| !r.lineas().is_empty());
+    if !res.filas_mal.is_empty() || hay_rev {
+        let t = match rev { Some(r) => r.informe(&tabla.archivo, &res.filas_mal),
+            None => format!("Recrear {}: lote de «{}» ({} filas)\nFilas sin hacer ({}):\n{}\n", env!("CARGO_PKG_VERSION"), tabla.archivo, tabla.filas.len(), res.filas_mal.len(), res.filas_mal.join("\n")) };
         guardar(&carpeta.join("informe-lote.txt"), t.as_bytes())?;
     }
     Ok(res)

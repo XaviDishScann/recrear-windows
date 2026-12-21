@@ -38,6 +38,8 @@ embed-manifest = "1.4"
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot", "eframe"] }
+# solo para las pruebas: otro lector de QR que lee los QR que dibuja la app (lotes)
+rqrr = "0.10"
 
 [profile.release]
 lto = "thin"
