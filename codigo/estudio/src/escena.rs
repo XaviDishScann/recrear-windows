@@ -1,6 +1,7 @@
 //! La escena del Estudio y lo que hacen los gestos (el editor de index.html: ED, edSnap/edRestore, punteros y teclas,
 //! con el orden, la rejilla y la elección por geometría de p20_lienzo.js).
 mod alinear;
+mod continuidad;
 mod cursor;
 pub use alinear::Alinear;
 
@@ -346,9 +347,9 @@ impl Estudio {
     }
 
     /// Borra una zona de la imagen con relleno según el contenido (como en Photoshop): lo de dentro de la zona (x0, y0,
-    /// x1, y1 en la escena) se rellena con lo de alrededor tal como se ve ahora: continuación armónica si lo de alrededor
-    /// es liso (exacta en papel, fondos planos y degradados), la red MI-GAN si tiene dibujo (o la copia de parches sin
-    /// ella). Queda como piezas nuevas encima de todo, que se eligen juntas y se pueden mover, borrar o deshacer.
+    /// x1, y1 en la escena) continúa un patrón si coincide en todo el marco visible. En otro caso se usa continuación
+    /// armónica para fondos lisos y MI-GAN o copia de parches para el resto. El relleno queda como piezas nuevas
+    /// encima de todo, que se eligen juntas y se pueden mover, borrar o deshacer.
     /// Devuelve cuántas piezas puso (0 si la zona es demasiado pequeña o no se pudo rellenar).
     pub fn borrar_zona(&mut self, z: [f64; 4]) -> usize {
         let (iw, ih) = (self.lienzo.w as i64, self.lienzo.h as i64);
@@ -357,32 +358,38 @@ impl Estudio {
         if x1 - x0 < 2 || y1 - y0 < 2 { return 0; }
         if self.tx.is_some() { self.terminar_texto(); }
         self.repintar();
-        let v = recrear_texto::relleno_nn::ventana([x0, y0, x1, y1], iw as usize, ih as usize);
-        let (vw, vh) = ((v[2] - v[0]) as usize, (v[3] - v[1]) as usize);
-        let mut win = vec![0u8; vw * vh * 4];
-        for y in 0..vh { let o = ((v[1] as usize + y) * iw as usize + v[0] as usize) * 4; win[y * vw * 4..(y + 1) * vw * 4].copy_from_slice(&self.lienzo.px[o..o + vw * 4]); }
-        let mut hueco = vec![0u8; vw * vh];
-        for y in (y0 - v[1]) as usize..(y1 - v[1]) as usize { for x in (x0 - v[0]) as usize..(x1 - v[0]) as usize { hueco[y * vw + x] = 1; } }
-        // ¿lo de alrededor es liso? (el anillo de 4 px fuera de la zona, en la ventana)
-        let (mut s, mut s2, mut n) = ([0f64; 3], [0f64; 3], 0f64);
-        for y in (y0 - 4).max(v[1])..(y1 + 4).min(v[3]) { for x in (x0 - 4).max(v[0])..(x1 + 4).min(v[2]) {
-            if x >= x0 && x < x1 && y >= y0 && y < y1 { continue; }
-            let i = ((y - v[1]) as usize * vw + (x - v[0]) as usize) * 4; for c in 0..3 { let q = win[i + c] as f64; s[c] += q; s2[c] += q * q; } n += 1.0;
-        } }
-        let liso = n > 0.0 && (0..3).all(|c| (s2[c] / n - (s[c] / n).powi(2)).max(0.0).sqrt() < 6.0);
-        let t: Vec<f32> = if liso {
-            let mut val: Vec<f32> = (0..vw * vh).flat_map(|i| [win[4 * i] as f32, win[4 * i + 1] as f32, win[4 * i + 2] as f32]).collect();
-            recrear_texto::fondo::armonico(&mut val, &hueco, vw, vh); val
-        } else if let Some(t) = recrear_texto::relleno_nn::global().and_then(|red| red.rellenar(&win, vw, vh, &hueco)) { t }
-        else { match recrear_texto::fondo::rellena(&win, &hueco, None, vw, vh, None, 2000.0) { Some(t) => t, None => return 0 } };
-        let Some((pal, idx)) = recrear_texto::fondo::paleta(&t, &hueco, vw, vh, 256) else { return 0 };
-        // un tramo de píxeles por color (x, y, largo), como el fondo de los textos
-        let mut runs: Vec<Vec<i32>> = vec![vec![]; pal.len()];
-        for y in 0..vh { for x in 0..vw {
-            let i = y * vw + x; if hueco[i] == 0 || idx[i] < 0 { continue; }
-            let (xx, yy) = (v[0] as i32 + x as i32, v[1] as i32 + y as i32); let a = &mut runs[idx[i] as usize]; let l = a.len();
-            if l > 0 && a[l - 2] == yy && a[l - 3] + a[l - 1] == xx { a[l - 1] += 1; } else { a.extend([xx, yy, 1]); }
-        } }
+        let zona = [x0 as usize, y0 as usize, x1 as usize, y1 as usize];
+        let (pal, runs) = if let Some(tramos) = continuidad::tramos(&self.lienzo.px, self.lienzo.w, self.lienzo.h, zona) {
+            tramos
+        } else {
+            let v = recrear_texto::relleno_nn::ventana([x0, y0, x1, y1], iw as usize, ih as usize);
+            let (vw, vh) = ((v[2] - v[0]) as usize, (v[3] - v[1]) as usize);
+            let mut win = vec![0u8; vw * vh * 4];
+            for y in 0..vh { let o = ((v[1] as usize + y) * iw as usize + v[0] as usize) * 4; win[y * vw * 4..(y + 1) * vw * 4].copy_from_slice(&self.lienzo.px[o..o + vw * 4]); }
+            let mut hueco = vec![0u8; vw * vh];
+            for y in (y0 - v[1]) as usize..(y1 - v[1]) as usize { for x in (x0 - v[0]) as usize..(x1 - v[0]) as usize { hueco[y * vw + x] = 1; } }
+            // ¿lo de alrededor es liso? (el anillo de 4 px fuera de la zona, en la ventana)
+            let (mut s, mut s2, mut n) = ([0f64; 3], [0f64; 3], 0f64);
+            for y in (y0 - 4).max(v[1])..(y1 + 4).min(v[3]) { for x in (x0 - 4).max(v[0])..(x1 + 4).min(v[2]) {
+                if x >= x0 && x < x1 && y >= y0 && y < y1 { continue; }
+                let i = ((y - v[1]) as usize * vw + (x - v[0]) as usize) * 4; for c in 0..3 { let q = win[i + c] as f64; s[c] += q; s2[c] += q * q; } n += 1.0;
+            } }
+            let liso = n > 0.0 && (0..3).all(|c| (s2[c] / n - (s[c] / n).powi(2)).max(0.0).sqrt() < 6.0);
+            let t: Vec<f32> = if liso {
+                let mut val: Vec<f32> = (0..vw * vh).flat_map(|i| [win[4 * i] as f32, win[4 * i + 1] as f32, win[4 * i + 2] as f32]).collect();
+                recrear_texto::fondo::armonico(&mut val, &hueco, vw, vh); val
+            } else if let Some(t) = recrear_texto::relleno_nn::global().and_then(|red| red.rellenar(&win, vw, vh, &hueco)) { t }
+            else { match recrear_texto::fondo::rellena(&win, &hueco, None, vw, vh, None, 2000.0) { Some(t) => t, None => return 0 } };
+            let Some((pal, idx)) = recrear_texto::fondo::paleta(&t, &hueco, vw, vh, 256) else { return 0 };
+            // un tramo de píxeles por color (x, y, largo), como el fondo de los textos
+            let mut runs: Vec<Vec<i32>> = vec![vec![]; pal.len()];
+            for y in 0..vh { for x in 0..vw {
+                let i = y * vw + x; if hueco[i] == 0 || idx[i] < 0 { continue; }
+                let (xx, yy) = (v[0] as i32 + x as i32, v[1] as i32 + y as i32); let a = &mut runs[idx[i] as usize]; let l = a.len();
+                if l > 0 && a[l - 2] == yy && a[l - 3] + a[l - 1] == xx { a[l - 1] += 1; } else { a.extend([xx, yy, 1]); }
+            } }
+            (pal, runs)
+        };
         self.guardar();
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
         let mut mid = self.sc.piezas.iter().map(|x| num(&x.id)).chain(self.sc.cajas.iter().map(|x| num(&x.id))).fold(0.0, f64::max) as u64;

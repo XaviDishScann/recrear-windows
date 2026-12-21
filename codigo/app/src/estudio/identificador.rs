@@ -1,5 +1,6 @@
 //! El recorte se hace sobre la imagen original. El PNG que se muestra es el mismo
 //! que se guarda o se envía, únicamente tras pulsar el botón de consulta.
+mod local;
 use super::{Estudio, Ref, Vista};
 use crate::{
     identificar::{self, Candidata},
@@ -21,14 +22,17 @@ struct Recorte {
 }
 
 pub(super) struct Identificador {
+    local: local::Local,
     original: Option<TextureHandle>,
     inicio: Option<Pos2>,
     caja: Option<Caja>,
+    muestra_inicial: Option<(Caja, usize, usize)>,
     recorte: Option<Recorte>,
     clave: String,
     pendiente: Option<Receiver<Respuesta>>,
     respuesta: Option<Respuesta>,
     consultar: fn(&str, &[u8]) -> Respuesta,
+    sin_red: bool,
     aviso: String,
 }
 
@@ -112,8 +116,14 @@ impl Vista {
     }
 
     #[cfg(test)]
-    pub(crate) fn sustituir_consulta(&mut self, consultar: fn(&str, &[u8]) -> Respuesta) {
-        self.identificador.as_mut().unwrap().consultar = consultar;
+    pub(crate) fn sustituir_consulta(
+        &mut self,
+        sin_red: bool,
+        consultar: fn(&str, &[u8]) -> Respuesta,
+    ) {
+        let f = self.identificador.as_mut().unwrap();
+        f.consultar = consultar;
+        f.sin_red = sin_red;
     }
 
     pub(super) fn boton_fuente(&mut self, ui: &mut egui::Ui, est: &mut Estudio) {
@@ -125,15 +135,41 @@ impl Vista {
             est.terminar_texto();
             self.buscar = None;
             self.espacio = false;
+            let caja = seleccion(est);
+            let muestra_inicial = caja.and_then(|caja| {
+                let [Ref::C(i)] = est.sel.as_slice() else {
+                    return None;
+                };
+                let c = &est.sc.cajas[*i];
+                if c.doc_text.is_empty() {
+                    return None;
+                }
+                let texto = c.doc_text.join(" ");
+                let letras = texto
+                    .chars()
+                    .filter(|c| c.is_alphabetic())
+                    .collect::<std::collections::HashSet<_>>();
+                let cifras = texto.chars().filter(|c| c.is_numeric()).count();
+                Some((caja, letras.len(), cifras))
+            });
+            let mut local = local::Local::default();
+            if let [Ref::C(i)] = est.sel.as_slice() {
+                if let [linea] = est.sc.cajas[*i].doc_text.as_slice() {
+                    local.texto = linea.clone();
+                }
+            }
             let mut f = Identificador {
+                local,
                 original: None,
                 inicio: None,
-                caja: seleccion(est),
+                caja,
+                muestra_inicial,
                 recorte: None,
                 clave: String::new(),
                 pendiente: None,
                 respuesta: None,
                 consultar: identificar::consultar,
+                sin_red: identificar::sin_red(),
                 aviso: String::new(),
             };
             if f.caja.is_some() {
@@ -143,13 +179,14 @@ impl Vista {
         }
     }
 
-    pub(super) fn ventana_fuente(&mut self, ctx: &egui::Context, est: &Estudio) {
+    pub(super) fn ventana_fuente(&mut self, ctx: &egui::Context, est: &mut Estudio) {
         let Some(f) = &mut self.identificador else {
             return;
         };
         f.recibir();
         let modal = egui::Modal::new(egui::Id::unique("fuente_externa")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 66.0).clamp(245.0, 570.0));
+            ui.set_height((ctx.content_rect().height() - 64.0).clamp(160.0, 626.0));
             ui.spacing_mut().button_padding = egui::vec2(8.0, 5.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Identificar fuente").strong().size(18.0));
@@ -161,7 +198,7 @@ impl Vista {
             });
             ui.separator();
             egui::ScrollArea::vertical()
-                .max_height((ctx.content_rect().height() - 112.0).max(100.0))
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if !self.fuentes_pdf.is_empty() {
                         ui.collapsing(format!("Fuentes declaradas en esta página ({})", self.fuentes_pdf.len()), |ui| {
@@ -172,7 +209,7 @@ impl Vista {
                     if f.recorte.is_none() {
                         f.elegir(ui, est);
                     } else {
-                        f.consulta(ui);
+                        f.consulta(ui,est);
                     }
                     if !f.aviso.is_empty() {
                         ui.label(&f.aviso);
@@ -305,7 +342,7 @@ impl Identificador {
         self.pendiente = None;
     }
 
-    fn consulta(&mut self, ui: &mut egui::Ui) {
+    fn consulta(&mut self, ui: &mut egui::Ui, est: &mut Estudio) {
         let Some(recorte) = &self.recorte else { return };
         let [w, h] = recorte.imagen.resolution();
         ui.horizontal_wrapped(|ui| {
@@ -342,6 +379,43 @@ impl Identificador {
                 }
             }
         });
+        if let Some(caja) = self.caja {
+            ajustar |= self
+                .local
+                .mostrar(ui, est, caja, &recorte.png, self.pendiente.is_none());
+        }
+        if ajustar {
+            self.local.limpiar();
+            self.recorte = None;
+            self.respuesta = None;
+            self.aviso.clear();
+            return;
+        }
+        if let Some((caja, letras, cifras)) = self.muestra_inicial {
+            if self.caja == Some(caja) {
+                ui.strong(format!(
+                    "Lectura original · {letras} letras distintas · {cifras} cifras"
+                ));
+            }
+        }
+        ui.label("Varias familias pueden verse iguales. El parecido no confirma la identidad de la fuente.");
+        if ui
+            .link("Ampliar la muestra con más letras del mismo estilo")
+            .clicked()
+            && self.pendiente.is_none()
+        {
+            self.local.limpiar();
+            self.recorte = None;
+            self.respuesta = None;
+            self.aviso.clear();
+            return;
+        }
+        if self.sin_red {
+            ui.separator();
+            ui.strong("Modo local");
+            ui.label("RECREAR_SIN_RED está activo. Puedes copiar o guardar el recorte. Los enlaces y las consultas externas están desactivados.");
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label("Búsqueda manual sin clave");
             ui.hyperlink_to("WhatFontIs", WEB);
@@ -402,7 +476,7 @@ impl Identificador {
             Some(Ok(lista)) => {
                 ui.separator();
                 ui.strong("Sugerencias de WhatFontIs");
-                ui.label("Compara las formas y comprueba la licencia en cada sitio. Ninguna coincidencia está confirmada.");
+                ui.label("Compara las formas y comprueba la licencia en cada sitio antes de usar una fuente.");
                 for c in lista {
                     ui.horizontal_wrapped(|ui| {
                         if c.url.is_empty() {
@@ -418,11 +492,6 @@ impl Identificador {
                 ui.colored_label(ui.visuals().error_fg_color, e);
             }
             None => {}
-        }
-        if ajustar {
-            self.recorte = None;
-            self.respuesta = None;
-            self.aviso.clear();
         }
     }
 }

@@ -141,6 +141,8 @@ fn estilo(ctx: &egui::Context) {
         let acento = if claro { ACENTO } else { ACENTO_OSCURO };
         v.panel_fill = if claro { Color32::from_rgb(0xF5, 0xF5, 0xF7) } else { Color32::from_rgb(0x17, 0x17, 0x1A) };
         v.window_fill = if claro { Color32::WHITE } else { Color32::from_rgb(0x22, 0x22, 0x26) };
+        v.text_edit_bg_color = Some(if claro { Color32::from_rgb(0xEC, 0xF0, 0xF6) } else { Color32::from_rgb(0x10, 0x11, 0x14) });
+        v.weak_text_color = Some(if claro { Color32::from_rgb(0x59, 0x61, 0x70) } else { Color32::from_rgb(0xAD, 0xB4, 0xBF) });
         v.selection.bg_fill = acento;
         v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
         v.hyperlink_color = acento;
@@ -739,6 +741,7 @@ impl App {
             ui.label(fuerte("Texto", 16.0));
             if let (Some(d), Some(ses)) = (&self.doc, &self.texto) {
                 ui.label(RichText::new(if ses.pdf_directo { "Texto del PDF cotejado con la imagen" } else { "Texto reconocido en la imagen · OCR" }).size(12.5).color(flojo));
+                ui.label(RichText::new("Las fuentes de edición pueden ser sustitutas. Varias familias pueden verse iguales.").size(12.5).color(flojo));
                 if !d.fuentes_pdf.is_empty() {
                     ui.collapsing(format!("Fuentes del PDF ({})", d.fuentes_pdf.len()), |ui| {
                         ui.label("Nombres declarados en esta página. La fuente usada para editar puede ser una sustituta.");
@@ -757,7 +760,7 @@ impl App {
                     let Some(buf) = self.escrito.get_mut(i) else { continue };
                     let multi = l.texto.contains('\n') || l.texto.chars().count() > 60;
                     let campo = if multi { egui::TextEdit::multiline(buf).desired_rows(2) } else { egui::TextEdit::singleline(buf) };
-                    let r = ui.add_enabled(libre, campo.desired_width(f32::INFINITY).id_salt(("caja", i)));
+                    let r = ui.add_enabled(libre, campo.desired_width(f32::INFINITY).id_salt(("caja", i))).accessible_name(format!("Texto de la caja {}", i + 1));
                     let confirmar = r.has_focus() && ui.input_mut(|k| k.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
                     if confirmar { r.surrender_focus(); }
                     let intro = r.lost_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter));

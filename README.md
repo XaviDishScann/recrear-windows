@@ -4,13 +4,30 @@ Recrear como programa nativo de Windows, escrito en Rust (sin Chromium, Electron
 **Para usarlo, compilarlo y probarlo en tu equipo: [COMPILAR.md](COMPILAR.md)** (`.\compilar.ps1 -Pruebas`). Ya no se compara con la app
 web: la referencia es su propia calidad, que cada cambio tiene que igualar o mejorar (`prueba/linea-base.json`).
 
+## Rama de precisión y edición
+
+La rama `mejoras/precision-estudio` reúne [la auditoría](pruebas/auditoria-arquitectura.md), las [pruebas de edición](pruebas/fase-7/precision-estudio/), el [control del lienzo y de resvg](pruebas/precision-1a1/), la [medición del tramo final de AVX2](pruebas/rendimiento/) y el [borrado con fondo oculto](pruebas/relleno-dificil/). Las tasas de coincidencia de formas, los píxeles corregidos, el ajuste de tipografía y la reconstrucción de lo tapado se evalúan por separado.
+
+En **Estudio**, selecciona piezas o texto para alinearlos respecto a la selección o al lienzo. Distribuye por huecos o centros. **L** abre la lupa y **F** fija el punto de comparación. Elige 4×, 8× o 16× para inspeccionar el original, el resultado y la diferencia RGBA.
+
+### Identificar una fuente
+
+1. Selecciona una caja o dibuja un recorte de una sola línea en **Identificar fuente**. Si es un PDF, el panel muestra los nombres declarados en esa página cuando se pueden extraer.
+2. Abre **Comparar con fuentes locales**, comprueba la transcripción y pulsa **Medir ajuste local**. Se comparan las formas de los glifos. El error relativo de tinta no representa una probabilidad. Puedes contrastar otra línea del mismo estilo para resolver un empate y aplicar la familia, el peso y la cursiva con deshacer.
+3. Si falta una fuente, usa las búsquedas manuales o la API de [WhatFontIs](https://www.whatfontis.com/). La [API](https://www.whatfontis.com/API-identify-fonts-from-image.html) requiere una clave, escrita en el panel o disponible mediante `RECREAR_WHATFONTIS_KEY`. La app solo envía el PNG mostrado y la clave al confirmar cada consulta. La búsqueda incluye familias comerciales. La compra y la instalación quedan fuera de la aplicación. Para uso empresarial, [consulta las condiciones del proveedor](https://www.whatfontis.com/contact-api.html).
+4. Con `RECREAR_SIN_RED=1` antes de abrir la aplicación se desactivan las consultas y los enlaces externos del identificador. El procesamiento local, la comparación, la copia y el guardado del recorte siguen disponibles. No introduzcas claves en el repositorio ni envíes material confidencial.
+
+El [banco de fuentes](pruebas/benchmarks-texto/abierto/) trabaja con fuentes locales, comerciales o libres, sin redistribuir los archivos. La [prueba de cifras](pruebas/benchmarks-texto/fase2/CIFRAS.md) incluye las líneas de referencia que el lector no detecta.
+
+## Arquitectura
+
 - `codigo/nucleo`: el motor que recrea (vectoriza la imagen en formas) y «Precisión máxima»; lectores de PNG, JPG, TIFF
   y PSD.
 - `codigo/app`: la ventana (Abrir, Recrear, Editar texto, Estudio, Diferencias, Exportar SVG / PNG / SVG con texto
   editable / paquete .zip). Abre además PDF (con selector de página), SVG, WebP, GIF, BMP e ICO. Usa la GPU para las
   comparaciones de píxeles si pasa su autoprueba contra la CPU.
 - `codigo/texto`: el texto editable: lectura con Tesseract y un segundo lector neuronal (PP-OCRv5 en ONNX, Rust puro)
-  que arbitran por el dibujo, elección de la tipografía exacta entre 215 familias libres y las instaladas, fondo
+  que arbitran por el dibujo, comparación del dibujo con 215 familias libres y las instaladas, fondo
   reconstruido y SVG con `<text>` editable.
 - `codigo/estudio`: el Estudio, para editar como en Photoshop: elegir el texto entero con un clic y escribir en él, su
   fuente, grosor, tamaño, ancho e interletraje; mover, duplicar, copiar y pegar, recolorear (con cuentagotas) y borrar

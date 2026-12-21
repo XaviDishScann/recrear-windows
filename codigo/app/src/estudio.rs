@@ -21,6 +21,7 @@
 //!
 //! Lo pinta y lo mide `recrear_estudio` por zonas; aquí solo se sube a la GPU la zona que cambió.
 mod identificador;
+mod lupa;
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 use recrear_estudio::{Estudio, Ref};
@@ -62,6 +63,7 @@ pub struct Vista {
     pub buscar: Option<Busqueda>,
     al_lienzo: bool,
     identificador: Option<identificador::Identificador>,
+    lupa: lupa::Lupa,
     pub(crate) fuentes_pdf: Vec<String>,
 }
 
@@ -71,7 +73,7 @@ pub struct Busqueda { pub q: String, pub por: String, pub exacto: bool, pub i: u
 impl Default for Vista {
     fn default() -> Self {
         Vista { herramienta: Herramienta::Elegir, k: 1.0, vb: (0.0, 0.0), lienzo: Rect::NOTHING, ajustado: false, tex: None, arrastre: None, espacio: false,
-            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None, buscar: None, al_lienzo: false, identificador: None, fuentes_pdf: Vec::new(), nota_vista: String::new(), nota_desde: None }
+            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None, buscar: None, al_lienzo: false, identificador: None, lupa: lupa::Lupa::default(), fuentes_pdf: Vec::new(), nota_vista: String::new(), nota_desde: None }
     }
 }
 
@@ -96,10 +98,13 @@ impl Vista {
     pub fn a_pantalla(&self, x: f64, y: f64) -> Pos2 { Pos2::new(self.lienzo.left() + ((x - self.vb.0) * self.k) as f32, self.lienzo.top() + ((y - self.vb.1) * self.k) as f32) }
     /// Ajustar (edFit): la imagen entera con un 6 % de margen.
     pub fn ajustar(&mut self, w: f64, h: f64) {
+        (self.k, self.vb) = self.encaje(w, h);
+    }
+    fn encaje(&self, w: f64, h: f64) -> (f64, (f64, f64)) {
         let m = 0.06; let (vw, vh) = (w * (1.0 + 2.0 * m), h * (1.0 + 2.0 * m));
         let (cw, ch) = (self.lienzo.width().max(1.0) as f64, self.lienzo.height().max(1.0) as f64);
-        self.k = (cw / vw).min(ch / vh);
-        self.vb = (w / 2.0 - cw / self.k / 2.0, h / 2.0 - ch / self.k / 2.0);
+        let k = (cw / vw).min(ch / vh);
+        (k, (w / 2.0 - cw / k / 2.0, h / 2.0 - ch / k / 2.0))
     }
     /// edZoom: multiplica el zoom por f alrededor de un punto de la escena (por defecto, el centro de la vista).
     pub fn zoom(&mut self, f: f64, en: Option<(f64, f64)>) {
@@ -206,6 +211,7 @@ impl Vista {
             }
             if ui.button("+").on_hover_text("Acercar (+)").clicked() { self.zoom(1.25, None); }
             ui.separator();
+            ui.toggle_value(&mut self.lupa.activa, "Lupa").on_hover_text("Comparar píxeles del original y la edición (L). F fija el punto.");
             let n = est.lienzo.n_malo;
             let txt = if n == 0 { "Idéntica al original".to_string() } else { format!("Coincide {} %  ·  {} px distintos", crate::app::pct(est.lienzo.pct()), crate::app::miles(n)) };
             ui.label(RichText::new(txt).size(13.0).color(if n == 0 { Color32::from_rgb(0x16, 0xA3, 0x4A) } else { ui.visuals().text_color() }))
@@ -221,6 +227,7 @@ impl Vista {
                 });
             }
         });
+        self.lupa(ui, est);
         acc
     }
 
@@ -265,7 +272,7 @@ impl Vista {
             if ui.add_enabled(!hay.is_empty(), egui::Button::new("Cambiar todos")).on_hover_text("En todos los textos, de una vez (Ctrl+Z lo deshace entero)").clicked() {
                 let n = est.reemplazar(&b.q, &b.por, b.exacto, None); self.nota = format!("Cambiado {n} vez(es) en {} textos.", hay.len());
             }
-            if ui.button("✕").on_hover_text("Cerrar (Esc)").clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            if ui.button("×").on_hover_text("Cerrar (Esc)").clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
                 r.surrender_focus(); por.surrender_focus(); cerrar = true;
             }
         });
@@ -406,6 +413,20 @@ impl Vista {
                 });
             if r.response.accessible_name("Familia tipográfica").clicked() { self.buscar_fuente.clear(); }
         });
+        if cajas.iter().any(|&k| est.sc.cajas[k].is_doc) {
+            // El ajuste local mide cuánto se parece el dibujo. No mide la probabilidad de identificar la familia.
+            let revisar = cajas.iter().any(|&k| {
+                let c = &est.sc.cajas[k];
+                c.is_doc && c.sem.source != "pdf" && c.sem.font_match < 0.25
+            });
+            if revisar {
+                ui.colored_label(ui.visuals().warn_fg_color, "Revisar fuente · ajuste visual bajo")
+                    .on_hover_text("El ajuste inicial fue bajo. Compara el recorte original antes de elegir una familia.");
+            } else {
+                ui.weak("Fuente de edición · puede ser una sustituta.")
+                    .on_hover_text("Distintas familias pueden producir las mismas formas. Usa Identificar fuente para comparar.");
+            }
+        }
         if let Some(fam) = cat.familia(&e.font) {
             let mut ws: Vec<u16> = fam.pesos.iter().chain(fam.pesos_it.iter()).copied().collect(); ws.sort(); ws.dedup();
             ui.horizontal(|ui| {
@@ -419,13 +440,13 @@ impl Vista {
         }
         egui::Grid::new("estilo_texto").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label("Tamaño"); let mut s = e.size;
-            if ui.add(egui::DragValue::new(&mut s).speed(0.25).range(1.0..=2000.0).suffix(" px").max_decimals(1)).accessible_name("Tamaño de fuente").changed() { c.size = Some(s); }
+            if ui.add(egui::DragValue::new(&mut s).speed(0.25).range(1.0..=2000.0).clamp_existing_to_range(false).suffix(" px").max_decimals(1)).accessible_name("Tamaño de fuente").changed() { c.size = Some(s); }
             ui.end_row();
             ui.label("Ancho"); let mut k = (if e.esc > 0.0 { e.esc } else { 1.0 }) * 100.0;
-            if ui.add(egui::DragValue::new(&mut k).speed(0.5).range(20.0..=500.0).suffix(" %").max_decimals(1)).on_hover_text("Escala horizontal de la fuente (como en Photoshop)").changed() { c.esc = Some(k / 100.0); }
+            if ui.add(egui::DragValue::new(&mut k).speed(0.5).range(20.0..=500.0).clamp_existing_to_range(false).suffix(" %").max_decimals(1)).accessible_name("Escala horizontal").on_hover_text("Escala horizontal de la fuente").changed() { c.esc = Some(k / 100.0); }
             ui.end_row();
             ui.label("Interletraje"); let mut t = e.tracking;
-            if ui.add(egui::DragValue::new(&mut t).speed(0.05).range(-50.0..=200.0).suffix(" px").max_decimals(2)).on_hover_text("Espacio de más entre letras").changed() { c.tracking = Some(t); }
+            if ui.add(egui::DragValue::new(&mut t).speed(0.5).range(-500.0..=2000.0).clamp_existing_to_range(false).suffix(" ‰").max_decimals(2)).accessible_name("Interletraje en milésimas").on_hover_text("Espacio adicional en milésimas del tamaño de la fuente. A 20 px, 50 ‰ añade 1 px entre letras.").changed() { c.tracking = Some(t); }
             ui.end_row();
         });
         if c != recrear_estudio::Estilo::default() { est.estilo(&c); }
@@ -455,9 +476,11 @@ impl Vista {
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(ui.visuals().extreme_bg_color)).show(ui, |ui| {
             let zona = ui.available_rect_before_wrap();
-            let cambio_tam = (zona.size() - self.lienzo.size()).length() > 0.5;
+            // Al abrir la lupa conservar el ajuste si se veía la página entera. Un zoom manual se mantiene.
+            let conservar_ajuste = (zona.height() - self.lienzo.height()).abs() > 0.5
+                && (self.k, self.vb) == self.encaje(est.sc.w, est.sc.h);
             self.lienzo = zona;
-            if !self.ajustado || (cambio_tam && self.k <= 0.0) { self.ajustar(est.sc.w, est.sc.h); self.ajustado = true; }
+            if !self.ajustado || conservar_ajuste || self.k <= 0.0 { self.ajustar(est.sc.w, est.sc.h); self.ajustado = true; }
             let resp = ui.interact(zona, ui.scope_id().with("estudio_lienzo"), Sense::click_and_drag());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, "Lienzo del Estudio"));
             if !identificando && !self.identificando() {
@@ -469,6 +492,8 @@ impl Vista {
                 if self.ultima_tecla.elapsed().as_millis() > 600 { est.fondo(); } else { ctx.request_repaint_after(std::time::Duration::from_millis(120)); }
             }
             self.repintar(est, "fotograma");
+            // El panel inferior se dibuja antes del lienzo. Refrescar las lecturas tras un cambio.
+            if !est.lienzo.cambios.is_empty() { ctx.request_repaint(); }
             self.subir(&ctx, est);
             let p = ui.painter_at(zona);
             let img = Rect::from_min_max(self.a_pantalla(0.0, 0.0), self.a_pantalla(est.lienzo.w as f64, est.lienzo.h as f64));
@@ -494,6 +519,12 @@ impl Vista {
                 let r = Rect::from_two_pos(self.a_pantalla(desde.0, desde.1), self.a_pantalla(hasta.0, hasta.1));
                 p.rect_filled(r, 0, acento.gamma_multiply(0.12));
                 p.rect_stroke(r, 0, Stroke::new(1.0, acento), StrokeKind::Middle);
+            }
+            if let Some([x, y]) = self.punto_fijo() {
+                let centro = self.a_pantalla(x as f64 + 0.5, y as f64 + 0.5);
+                let radio = (self.k as f32 * 0.71 + 2.0).max(6.0);
+                p.circle_stroke(centro, radio, Stroke::new(3.0, Color32::WHITE));
+                p.circle_stroke(centro, radio, Stroke::new(1.5, Color32::BLACK));
             }
             // la nota (cómo fue leer el texto, borrar una zona, reemplazar), abajo a la izquierda durante 12 s
             if self.nota != self.nota_vista { self.nota_vista = self.nota.clone(); self.nota_desde = Some(std::time::Instant::now()); }
@@ -614,7 +645,7 @@ impl Vista {
                 }
                 egui::Event::Paste(t) if est.tx.is_some() => { est.escribir(&t.replace(['\n', '\r'], " ")); est.repintar(); self.ultima_tecla = std::time::Instant::now(); }
                 egui::Event::Text(t) if est.tx.is_some() => { let t0 = std::time::Instant::now(); est.escribir(&t); est.repintar(); self.tiempos.push(("tecla".into(), t0.elapsed().as_secs_f64() * 1000.0)); self.ultima_tecla = std::time::Instant::now(); }
-                egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. } => {
                     let cmd = modifiers.command;
                     if cmd && key == egui::Key::F { self.abrir_busqueda(est); continue; }
                     if est.tx.is_some() {
@@ -630,6 +661,8 @@ impl Vista {
                         continue;
                     }
                     match key {
+                        egui::Key::L if !cmd && !repeat => self.lupa.activa = !self.lupa.activa,
+                        egui::Key::F if !cmd && !repeat && self.lupa.activa => self.fijar_lupa(),
                         egui::Key::Z if cmd => { if modifiers.shift { est.rehacer(); } else { est.deshacer(); } }
                         egui::Key::Y if cmd => { est.rehacer(); }
                         egui::Key::Escape => est.sel.clear(),

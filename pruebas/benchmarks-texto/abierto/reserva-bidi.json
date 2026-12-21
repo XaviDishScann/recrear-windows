@@ -1,0 +1,313 @@
+{
+  "casos": [
+    {
+      "acepta_con": false,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.055289319387984176,
+      "error_sin": 0.37422561370775836,
+      "escritura": "Arab",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 0,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.01393627772011915,
+      "error_sin": 0.4346926778793082,
+      "escritura": "Arab",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 1,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.01605930963957419,
+      "error_sin": 0.27725304831800157,
+      "escritura": "Arab",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 2,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.014334685919829006,
+      "error_sin": 0.3998910946190447,
+      "escritura": "Arab",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 3,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.014470140593375813,
+      "error_sin": 0.20276665004262642,
+      "escritura": "Hebr",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 4,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.008709075763465236,
+      "error_sin": 0.04898601116330553,
+      "escritura": "Hebr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 5,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.03572967236726696,
+      "error_sin": 0.21324197741472248,
+      "escritura": "Hebr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 6,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.007602688522846495,
+      "error_sin": 0.11470507511567186,
+      "escritura": "Hebr",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 7,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.028815982359247545,
+      "error_sin": 0.11731814176982225,
+      "escritura": "Latn",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 8,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.02941414089195868,
+      "error_sin": 0.1443969841675683,
+      "escritura": "Latn",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 9,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.021558254392055696,
+      "error_sin": 0.21243631205095995,
+      "escritura": "Latn",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 10,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.022186346405698595,
+      "error_sin": 0.08589362029712126,
+      "escritura": "Latn",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 11,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    }
+  ],
+  "familias": 419,
+  "grupos": {
+    "escritura/Arab": {
+      "con_fuente": {
+        "aceptadas": 3,
+        "aceptadas_correctas": 3,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Hebr": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Latn": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "estilo/400-cursiva": {
+      "con_fuente": {
+        "aceptadas": 2,
+        "aceptadas_correctas": 2,
+        "familia_peso_cursiva_top1": 2,
+        "familia_top1": 2,
+        "familia_top5": 2,
+        "n": 2
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 2,
+        "n_con_alternativas": 2,
+        "rechazos": 2,
+        "sugerencias": 2
+      }
+    },
+    "estilo/400-recta": {
+      "con_fuente": {
+        "aceptadas": 3,
+        "aceptadas_correctas": 3,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "estilo/700-cursiva": {
+      "con_fuente": {
+        "aceptadas": 2,
+        "aceptadas_correctas": 2,
+        "familia_peso_cursiva_top1": 2,
+        "familia_top1": 2,
+        "familia_top5": 2,
+        "n": 2
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 2,
+        "n_con_alternativas": 2,
+        "rechazos": 2,
+        "sugerencias": 2
+      }
+    },
+    "estilo/700-recta": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "total": {
+      "con_fuente": {
+        "aceptadas": 11,
+        "aceptadas_correctas": 11,
+        "familia_peso_cursiva_top1": 12,
+        "familia_top1": 12,
+        "familia_top5": 12,
+        "n": 12
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 12,
+        "n_con_alternativas": 12,
+        "rechazos": 12,
+        "sugerencias": 12
+      }
+    }
+  },
+  "protocolo": 1,
+  "umbral_rel": 0.04
+}

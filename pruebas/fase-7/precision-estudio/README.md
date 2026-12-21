@@ -8,7 +8,7 @@ La anchura elegida en el inspector se aplicaba al calcular la caja, pero se perd
 | Píxeles distintos en 5 443 200 comparados | 88 667 | 0 |
 | Índices de inserción correctos en clics simulados | 2 088/2 268 (92,06 %) | 2 268/2 268 (100 %) |
 
-Se ejecutaron las dos versiones en Linux x86-64 con Rust 1.100.1, reutilizando los mismos binarios de las dependencias de la base para aislar el cambio en `codigo/estudio`. Las fuentes fueron Arimo, Tinos y Montserrat de Fontsource 5.3.1, peso 400.
+Se compararon `0901855` y el código del Estudio de `11df9c6` en Linux x86-64 con Rust 1.100.1, reutilizando los mismos binarios de las dependencias de la base para aislar el cambio en `codigo/estudio`. Las fuentes fueron Arimo, Tinos y Montserrat de Fontsource 5.3.1, peso 400.
 
 - **Renderizado.** Se comparó el lienzo tras cada ajuste con el render completo de `recrear_texto::editable::pintar`, sin tolerancia. Se cruzaron tres familias, tres giros (−12°, 0°, 9°), dos interletrajes (0, 65) y cinco anchos (62,5 %, 85 %, 100 %, 112,5 %, 140 %). Cada imagen de 420 × 144 contiene «AV ñ 2026». Los 18 aciertos originales corresponden al ancho natural.
 - **Clic.** El origen horizontal procede de `Cara::trazo_sin` y el índice esperado del orden del texto de entrada. Se probaron 21 caracteres de dos líneas a tres alturas, con las mismas familias, giros e interletrajes, ancho del 85 % y dos espaciados de palabra (0 y 13 px).
@@ -25,10 +25,11 @@ git worktree add --detach $dir 0901855334662f0597bc8cf3204afc816b4e3fe4
 $crate = Join-Path $dir "codigo/estudio"
 python prueba/preparar_texto.py "$dir/datos"
 $env:RECREAR_FUENTES = "$dir/datos/fuentes"
-Copy-Item codigo/estudio/tests/escala.rs "$crate/tests"
-Copy-Item codigo/estudio/tests/comun "$crate/tests" -Recurse
+git archive --format=zip --output="$dir/pruebas.zip" 11df9c69dc5bcbda0f125e2d5035fff1f3024323 codigo/estudio/tests/escala.rs codigo/estudio/tests/comun
+Expand-Archive "$dir/pruebas.zip" "$dir" -Force
 cargo test --manifest-path "$crate/Cargo.toml" --release --locked --test escala -- --nocapture --test-threads=1
-Copy-Item codigo/estudio/src/* "$crate/src" -Recurse -Force
+git archive --format=zip --output="$dir/estudio.zip" 11df9c69dc5bcbda0f125e2d5035fff1f3024323 codigo/estudio/src
+Expand-Archive "$dir/estudio.zip" "$dir" -Force
 cargo test --manifest-path "$crate/Cargo.toml" --release --locked --test escala -- --nocapture --test-threads=1
 ```
 

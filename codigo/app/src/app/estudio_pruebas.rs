@@ -249,7 +249,7 @@ fn controles_visibles_en_dos_temas_y_cuatro_anchos() {
                 "Texto que buscar",
                 "Texto de reemplazo",
                 "Cambiar todos",
-                "✕",
+                "×",
             ] {
                 let r = h.get_by_label(nombre).rect();
                 assert!(
@@ -405,7 +405,7 @@ fn identificar_con_seleccion_usa_solo_el_original_al_confirmar() {
     pulsar(&mut h, "Identificar fuente");
     h.state_mut()
         .vista_estudio_mut()
-        .sustituir_consulta(|clave, png| {
+        .sustituir_consulta(false, |clave, png| {
             CONSULTAS.fetch_add(1, Ordering::SeqCst);
             assert_eq!(clave, "solo-para-pruebas");
             let muestra = image::load_from_memory(png).unwrap().to_rgba8();
@@ -422,6 +422,7 @@ fn identificar_con_seleccion_usa_solo_el_original_al_confirmar() {
                 sitio: "Catálogo de prueba".into(),
             }])
         });
+    h.run_steps(3);
     h.get_by_label("Fuentes declaradas en esta página (2)");
     h.get_by_label("WhatTheFont");
     h.get_by_label("WhatFontIs");
@@ -430,7 +431,9 @@ fn identificar_con_seleccion_usa_solo_el_original_al_confirmar() {
     h.get_by_label("Recorte original · 184 × 108 px");
     captura(&mut h, "identificar");
     h.key_press(egui::Key::Delete);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
     h.run_steps(3);
+    assert!(h.state().en_estudio() && h.state().vista_estudio().identificando());
     assert_eq!(h.state().estudio().unwrap().sel.len(), 3);
     pulsar(&mut h, "Clave de API de WhatFontIs");
     h.input_mut()
@@ -455,6 +458,30 @@ fn identificar_con_seleccion_usa_solo_el_original_al_confirmar() {
     pulsar(&mut h, "Cerrar");
     assert!(!h.state().vista_estudio().identificando());
     assert_eq!(h.state().estudio().unwrap().sel.len(), 3);
+}
+
+#[test]
+fn modo_local_deja_recortar_y_oculta_enlaces_y_clave() {
+    let mut h = ventana(880.0, 640.0, egui::Theme::Light);
+    pulsar(&mut h, "Identificar fuente");
+    h.state_mut()
+        .vista_estudio_mut()
+        .sustituir_consulta(true, |_, _| panic!("consulta inesperada"));
+    h.run_steps(4);
+    h.get_by_label("Modo local");
+    for control in [
+        "WhatTheFont",
+        "WhatFontIs",
+        "Enviar recorte a WhatFontIs",
+        "Clave de API de WhatFontIs",
+    ] {
+        assert!(h.query_by_label(control).is_none(), "{control}");
+    }
+    h.get_by_label("Guardar PNG");
+    pulsar(&mut h, "Copiar imagen");
+    h.get_by_label("Recorte copiado al portapapeles.");
+    pulsar(&mut h, "Ajustar recorte");
+    h.get_by_label("Original para recortar");
 }
 
 #[test]
@@ -485,4 +512,190 @@ fn recorte_manual_sin_ocr_no_edita_el_documento() {
     assert!(!h.state().vista_estudio().identificando());
     assert!(!h.state().estudio().unwrap().hay_cambios());
     comprobar(&h, &CAJAS);
+}
+
+#[test]
+fn lupa_compara_los_pixeles_y_conserva_el_punto_al_editar() {
+    for (ancho, alto, tema) in [
+        (640.0, 650.0, egui::Theme::Dark),
+        (1152.0, 800.0, egui::Theme::Light),
+    ] {
+        let mut h = ventana(ancho, alto, tema);
+        h.key_press(egui::Key::L);
+        h.run_steps(4);
+        let a = h.state().vista_estudio().a_pantalla(12.5, 14.5);
+        let b = h.state().vista_estudio().a_pantalla(26.5, 24.5);
+        h.hover_at(a);
+        h.run_steps(3);
+        h.get_by_label("X 12   Y 14");
+        assert_eq!(h.query_all_by_label("RGBA  39  87  184  255").count(), 2);
+        h.get_by_label("RGBA  0  0  0  0");
+        h.key_press(egui::Key::F);
+        h.run_steps(3);
+        h.hover_at(b);
+        h.run_steps(3);
+        h.get_by_label("X 12   Y 14");
+        h.get_by_label("Seguir cursor");
+        h.state_mut().estudio_mut().unwrap().color("#FF0000");
+        h.run_steps(3);
+        h.get_by_label("RGBA  39  87  184  255");
+        h.get_by_label("RGBA  255  0  0  255");
+        h.get_by_label("RGBA  216  87  184  0");
+        let pantalla = Rect::from_min_size(Pos2::ZERO, egui::vec2(ancho, alto));
+        for z in [4, 8, 16] {
+            pulsar(&mut h, &format!("{z}×"));
+            h.check_accessibility();
+            for nombre in [
+                "Lupa · Original",
+                "Lupa · Edición",
+                "Lupa · Diferencia absoluta",
+            ] {
+                let r = h.get_by_label(nombre).rect();
+                assert!(
+                    pantalla.contains_rect(r),
+                    "{nombre} fuera de {pantalla:?} en {r:?}"
+                );
+                assert_eq!(r.width() as usize % (2 * z), z);
+                assert_eq!(r.height() as usize % (2 * z), z);
+            }
+            if z == 8 {
+                captura(&mut h, &format!("lupa-{tema:?}"));
+            }
+            if std::env::var_os("RECREAR_CAPTURAS_ESTUDIO").is_some() {
+                let im = h.render().unwrap();
+                // Entre los píxeles x=9 y x=10 hay una frontera recta; no se deben mezclar los colores.
+                for (nombre, exterior, interior) in [
+                    ("Lupa · Original", [255, 255, 255, 255], [39, 87, 184, 255]),
+                    ("Lupa · Edición", [255, 255, 255, 255], [255, 0, 0, 255]),
+                    (
+                        "Lupa · Diferencia absoluta",
+                        [24, 33, 46, 255],
+                        [255, 132, 46, 255],
+                    ),
+                ] {
+                    let c = h.get_by_label(nombre).rect().center();
+                    let fin = (c.x - 2.5 * z as f32).round() as u32;
+                    for col in fin - z as u32..fin + z as u32 {
+                        assert_eq!(
+                            im.get_pixel(col, c.y.round() as u32).0,
+                            if col < fin { exterior } else { interior },
+                            "{nombre}, zoom {z}, columna {col}, frontera en {fin}"
+                        );
+                    }
+                }
+            }
+        }
+        pulsar(&mut h, "Seguir cursor");
+        h.hover_at(b);
+        h.run_steps(3);
+        h.get_by_label("X 26   Y 24");
+        h.get_by_label("RGBA  0  0  0  0");
+        pulsar(&mut h, "Lupa");
+        assert!(h.query_by_label("Lupa · Original").is_none());
+        assert_eq!(h.state().estudio().unwrap().hist.len(), 1);
+    }
+}
+
+fn esperar_etiqueta(h: &mut Harness<'_, App>, patron: &str) {
+    let t = std::time::Instant::now();
+    while h.query_all_by_label_contains(patron).next().is_none() {
+        if t.elapsed().as_secs() >= 15 {
+            h.get_by_label_contains(patron);
+            break;
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(3);
+}
+
+#[test]
+fn contraste_local_sin_catalogo_activo_permanece_en_el_estudio() {
+    let mut h = ventana(1080.0, 800.0, egui::Theme::Light);
+    assert!(h.state().estudio().unwrap().cat.is_none());
+    pulsar(&mut h, "Identificar fuente");
+    pulsar(&mut h, "Comparar con fuentes locales");
+    pulsar(&mut h, "Texto exacto del recorte");
+    h.input_mut()
+        .events
+        .push(egui::Event::Text("a".repeat(161)));
+    h.run_steps(3);
+    pulsar(&mut h, "Medir ajuste local");
+    esperar_etiqueta(&mut h, "hasta 160 caracteres");
+    assert!(h.query_by_label("Aplicar").is_none());
+    pulsar(&mut h, "Cerrar");
+    comprobar(&h, &CAJAS);
+}
+
+#[test]
+fn contraste_local_cruza_dos_lineas_y_aplica_una_fuente_deshacible() {
+    use recrear_texto::fuentes::{Catalogo, Familia};
+    let mut h = ventana(1160.0, 880.0, egui::Theme::Light);
+    let inter = Familia::de_bytes(
+        "Inter",
+        400,
+        false,
+        include_bytes!("../../fuentes/Inter-Regular.otf"),
+    )
+    .unwrap();
+    let cat = Arc::new(Catalogo {
+        familias: vec![Arc::new(inter)],
+    });
+    let mut sc = h.state().estudio().unwrap().sc.clone();
+    sc.piezas.clear();
+    let mut e = Estudio::nuevo(sc, Arc::new(vec![255; W * H * 4]), Some(cat.clone()));
+    for (y, t) in [(15.0, "Factura"), (68.0, "2026 Norte")] {
+        let i = e.texto_nuevo(18.0, y).unwrap();
+        e.escribir(t);
+        e.terminar_texto();
+        e.estilo(&recrear_estudio::Estilo {
+            size: Some(26.0),
+            ..Default::default()
+        });
+        e.sc.cajas[i].doc_text = vec![t.into()];
+    }
+    let original = e.pintar_todo();
+    let mut e = Estudio::nuevo(e.sc, Arc::new(original), Some(cat));
+    e.sel = vec![Ref::C(0)];
+    e.estilo(&recrear_estudio::Estilo {
+        wt: Some(700),
+        ..Default::default()
+    });
+    h.state_mut().estudio = Some(e);
+    h.run_steps(4);
+    pulsar(&mut h, "Identificar fuente");
+    h.get_by_label("Lectura original · 6 letras distintas · 0 cifras");
+    pulsar(&mut h, "Comparar con fuentes locales");
+    pulsar(&mut h, "Medir ajuste local");
+    esperar_etiqueta(&mut h, "finalista");
+    h.get_by_label("Inter 400");
+    pulsar(&mut h, "Contrastar con otra línea del mismo estilo");
+    let r = h.get_by_label("Original para recortar").rect();
+    let punto =
+        |x: f32, y: f32| r.min + egui::vec2(x / W as f32 * r.width(), y / H as f32 * r.height());
+    let a = punto(13., 62.);
+    let b = punto(165., 103.);
+    h.hover_at(a);
+    h.step();
+    h.drag_at(a);
+    h.step();
+    h.hover_at(b);
+    h.step();
+    h.drop_at(b);
+    h.run_steps(4);
+    pulsar(&mut h, "Ver recorte");
+    pulsar(&mut h, "Texto exacto del recorte");
+    h.input_mut()
+        .events
+        .push(egui::Event::Text("2026 Norte".into()));
+    h.run_steps(3);
+    pulsar(&mut h, "Medir ajuste local");
+    esperar_etiqueta(&mut h, "2 muestra");
+    h.get_by_label("Inter 400");
+    captura(&mut h, "contraste-local");
+    pulsar(&mut h, "Aplicar");
+    assert!(!h.state().vista_estudio().identificando());
+    assert_eq!(h.state().estudio().unwrap().sc.cajas[0].wt, 400);
+    pulsar(&mut h, "Deshacer");
+    assert_eq!(h.state().estudio().unwrap().sc.cajas[0].wt, 700);
 }

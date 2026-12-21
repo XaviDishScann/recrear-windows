@@ -12,36 +12,20 @@ fn centro(l: &ed::Lin) -> f64 {
 fn posiciones(l: &ed::Lin, cara: Option<&Cara>) -> Vec<f64> {
     let mut xs = vec![l.x0];
     for r in &l.runs {
-        let mut avances = vec![0.0; r.n + 1];
-        if let Some(cara) = cara {
-            let c = cara.componer(&r.t, r.tr.abs() > 1e-9);
-            let mut anterior = 0;
-            for (k, x) in c.glifos.iter().map(|g| (g.ch as usize, g.x)).chain(std::iter::once((r.n, c.avance))) {
-                if k <= anterior {
-                    continue;
-                }
-                let a = avances[anterior];
-                let paso = (x as f64 * r.size - a) / (k - anterior) as f64;
-                for j in anterior + 1..=k {
-                    avances[j] = a + paso * (j - anterior) as f64;
-                }
-                anterior = k;
-            }
+        let offsets = if let Some(cara) = cara {
+            cara.posiciones(&r.t, r.size, r.tr, r.ws)
         } else {
-            for (i, a) in avances.iter_mut().enumerate() {
-                *a = i as f64 * 0.5 * r.size;
-            }
-        }
-        // La escala horizontal ya va en el avance, el interletraje y el espacio
-        // adicional entre palabras se aplican después, como en Cara::trazo_ws.
-        *xs.last_mut().unwrap() = r.x;
-        let mut espacios = 0;
-        for (j, letra) in r.t.chars().enumerate() {
-            if letra == ' ' {
-                espacios += 1;
-            }
-            xs.push(r.x + avances[j + 1] + r.tr * (j + 1) as f64 + r.ws * espacios as f64);
-        }
+            let mut espacios = 0;
+            std::iter::once(0.0)
+                .chain(r.t.chars().enumerate().map(|(j, ch)| {
+                    espacios += usize::from(ch == ' ');
+                    (j + 1) as f64 * (0.5 * r.size + r.tr) + r.ws * espacios as f64
+                }))
+                .collect()
+        };
+        // El inicio lógico de un tramo RTL se ubica a la derecha.
+        xs.pop();
+        xs.extend(offsets.into_iter().map(|x| r.x + x));
     }
     xs
 }

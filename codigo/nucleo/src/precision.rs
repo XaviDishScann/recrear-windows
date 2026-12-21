@@ -9,6 +9,7 @@
 //!    1 hilo o con 24.
 //! 2. Corrección exacta: cada píxel que aún difiere, en el lienzo o en el SVG, lleva su color exacto en tramos de 1 px de alto
 //!    (capa «Corrección exacta»). Se comprueba volviendo a pintar todo de las dos maneras: tiene que dar 0 píxeles distintos.
+mod ensayo;
 use crate::nucleo::{Node, Result_};
 use crate::svg::n2;
 use rayon::prelude::*;
@@ -347,7 +348,8 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         for q in sp { for (x, y) in [(q.x, q.y), (q.ix, q.iy), (q.ox, q.oy)] { a = a.min(x); b = b.min(y); c = c.max(x); d = d.max(y); } } [a - 8.0, b - 8.0, c + 8.0, d + 8.0] }).collect();
     let entera = paths.len() < 2 || std::env::var_os("RECREAR_PM_ENTERA").is_some();
     let tinta = pintura(pz.fill);
-    let mut visibles = Vec::new();
+    let mut curva = ensayo::Curva::default();
+    let mut visibles: Vec<_> = if entera { (0..paths.len()).collect() } else { Vec::new() };
     let mut movidos = 0usize; let mut cambios = Vec::new(); let mut arreglados = 0usize;
     let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| u.0 < v.0 || (u.0 == v.0 && (u.1 < v.1 || (u.1 == v.1 && u.2 < v.2)));
     let info = |w: i32, h: i32| ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);
@@ -360,28 +362,24 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         let zona = [c[0] as f64, c[1] as f64, (c[0] + c[2]) as f64, (c[1] + c[3]) as f64];
         // Las cajas conservan su margen durante todos los intentos de un nodo.
         // Filtrar una vez y leer los vértices actuales evita clonar todos los trazados en cada paso.
-        visibles.clear();
         if !entera {
+            visibles.clear();
             visibles.extend(caja_trozo.iter().enumerate().filter_map(|(j,b)|
-                (b[0] < zona[2] && b[2] > zona[0] && b[1] < zona[3] && b[3] > zona[1]).then_some(j)));
+                (j == s || b[0] < zona[2] && b[2] > zona[0] && b[1] < zona[3] && b[3] > zona[1]).then_some(j)));
         }
-        let err = |paths: &[Vec<Node>], g: &mut skia_safe::Surface, buf: &mut Vec<u8>| -> (usize, usize, i64) {
+        curva.preparar(&paths, &visibles, s, i);
+        let mut err = |paths: &[Vec<Node>], g: &mut skia_safe::Surface, buf: &mut Vec<u8>| -> (usize, usize, i64) {
             let cv = g.canvas(); cv.save();
             cv.clip_irect(IRect::from_xywh(sx, sy, sw, sh), ClipOp::Intersect);
             cv.draw_image(&base, (0, 0), None);
             cv.translate((-wx as f32, -wy as f32));
-            let trazado = if entera { camino(paths, false) } else { camino_de(visibles.iter().map(|&j| &paths[j]), false) };
+            let trazado = curva.probar(&paths[s][i], i == 0);
             cv.draw_path(&trazado, &tinta);
             cv.translate((wx as f32, wy as f32));
             cv.draw_image(&encima, (0, 0), None);
             cv.restore();
             assert!(g.read_pixels(&info(sw, sh), buf, (sw * 4) as usize, (sx, sy)));
-            let (mut nv, mut nf, mut s2) = (0usize, 0usize, 0i64);
-            for (p, q) in buf.chunks(4).zip(refpx.chunks(4)) {
-                let (a, b, cc) = (p[0] as i64 - q[0] as i64, p[1] as i64 - q[1] as i64, p[2] as i64 - q[2] as i64);
-                let d = a.abs().max(b.abs()).max(cc.abs()); s2 += a * a + b * b + cc * cc; if d > 6 { nf += 1; if d > thr as i64 { nv += 1; } }
-            }
-            (nv, nf, s2)
+            ensayo::error(buf, &refpx, thr)
         };
         let n = paths[s].len();
         let (q, pr, nx) = (paths[s][i].clone(), paths[s][(i + n - 1) % n].clone(), paths[s][(i + 1) % n].clone());
@@ -474,7 +472,7 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
                 x0 = x0.min(c[0]); y0 = y0.min(c[1]); x1 = x1.max(c[0] + c[2]); y1 = y1.max(c[1] + c[3]);
             }
             let hz = HOLGURA as i64;
-            [(x0 - hz).max(0) / celda, (y0 - hz).max(0) / celda,
+            [(x0 - hz).clamp(0, w as i64) / celda, (y0 - hz).clamp(0, h as i64) / celda,
              (x1 + hz).clamp(0, w as i64) / celda, (y1 + hz).clamp(0, h as i64) / celda].map(|v| v as usize)
         }).collect();
         let olas = planificar(&zonas, cw as usize, ch as usize);

@@ -111,6 +111,9 @@ if ($Pruebas) {
   New-Item -ItemType Directory -Force salida | Out-Null
   Paso "Pruebas unitarias de la app y robustez (archivos dañados a propósito)"
   Anotar "pruebas unitarias de la app" (EnCarpeta "codigo\app" @("test", "--release", "--locked", "--lib"))
+  Anotar "integridad de los pixeles RGBA" (EnCarpeta "codigo\app" @("test", "--release", "--locked", "--bin", "prueba_1a1"))
+  Anotar "planificacion y curvas del afinado" (EnCarpeta "codigo\nucleo" @("test", "--release", "--locked", "--lib", "--", "precision::"))
+  python -m unittest discover -s prueba -p test_integridad.py; Anotar "controles negativos del evaluador" ($LASTEXITCODE -eq 0)
   Anotar "robustez: 1.600 PNG, JPG y TIFF dañados" (EnCarpeta "codigo\app" @("test", "--release", "--locked", "--test", "archivos_rotos", "--", "--nocapture"))
   Paso "Calidad (determinismo AVX2/básica y línea base propia)"
   python prueba\windows.py codigo\nucleo\target\release salida; Anotar "calidad (prueba\windows.py)" ($LASTEXITCODE -eq 0)

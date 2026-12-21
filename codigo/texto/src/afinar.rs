@@ -393,6 +393,14 @@ fn sumar_t(k: usize, t0: std::time::Instant, n: usize) {
 pub fn elegir(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam]) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> { elegir_en(src, f, todas, None) }
 /// elegir, sabiendo la caja leída de la línea (centro, ancho, alto, giro).
 pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam], caja: Option<[f64; 5]>) -> Option<(std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado)> {
+    comparar_en(src, f, todas, caja, None)
+}
+
+pub(crate) type Opcion = (std::sync::Arc<crate::fuentes::Familia>, u16, bool, Afinado);
+
+/// Conserva los ajustes finales solo cuando el usuario pide contrastar muestras.
+pub(crate) fn comparar_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::Fam],
+    caja: Option<[f64; 5]>, alternativas: Option<&mut Vec<Opcion>>) -> Option<Opcion> {
     use std::sync::Arc;
     let cara0 = f.cara()?; let n = f.text.chars().count();
     let ns = f.text.trim().chars().filter(|c| *c == ' ').count();
@@ -436,7 +444,14 @@ pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::
         let mut corto: Vec<(Cand, Afinado)> = cr.into_par_iter().filter_map(|c| { let cara = c.0.cara_estilo(c.1, c.2)?.escalada(f.esc); let a = linea_lim(src, &cara, &f.text, c.3, c.4, c.8, c.5, c.6, f.ang, &f.fill, &f.bg, 0.5, 0.2, 80)?; Some((c, a)) }).collect();
         sumar_t(2, t0, ncr); let t0 = std::time::Instant::now(); let mut nl = 0;
         corto.sort_by(|a, b| a.1.err.partial_cmp(&b.1.err).unwrap());
-        for (c, a0) in corto.into_iter().take(6) {
+        // Al contrastar recortes, un corte fijo puede expulsar variantes con idéntico
+        // dibujo antes de ver la segunda línea. Evalúa también los empates de la criba.
+        let mut limite = 6;
+        if alternativas.is_some() && corto.len() > limite {
+            let frontera = corto[limite - 1].1.err;
+            while limite < corto.len() && corto[limite].1.err <= frontera + 1e-7 { limite += 1; }
+        }
+        for (c, a0) in corto.into_iter().take(limite) {
             if std::env::var_os("RECREAR_DEPURA_ELEGIR").is_some() { eprintln!("  criba {} {} {} nota {:.4} corto {:.2}", c.0.nombre, c.1, c.2, c.7, a0.err); }
             let Some(cara) = c.0.cara_estilo(c.1, c.2).map(|k| k.escalada(f.esc)) else { continue };
             nl += 1;
@@ -456,6 +471,7 @@ pub fn elegir_en(src: &Img, f: &crate::ocr::Fuente, todas: &[crate::tipografia::
     // nativo: dos fuentes que dibujan igual (Liberation Serif y Tinos tienen las mismas letras): gana la instalada en el
     // sistema, que es la que el documento nombra y la que el usuario tiene
     if res[pick].0.src != 's' { if let Some(k) = (0..res.len()).filter(|&k| res[k].0.src == 's' && res[k].2 == res[pick].2 && res[k].3.err <= 1.003 * res[pick].3.err).min_by(|&a, &b| res[a].3.err.partial_cmp(&res[b].3.err).unwrap()) { pick = k; } }
+    if let Some(lista) = alternativas { lista.extend(res.iter().cloned()); }
     Some(res.swap_remove(pick))
 }
 

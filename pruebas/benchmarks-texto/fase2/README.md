@@ -13,6 +13,8 @@ fuente de cada línea y armonizar el documento, como «Editar texto»):
 datos: se leen, nunca se ejecutan. Del BOE se evita la sección II (nombres de personas). Entrenamiento y reserva se
 miden por separado (BOE: días pares / impares del boletín; LICA: por plantilla) y solo se afina mirando entrenamiento.
 
+La [batería de cifras](CIFRAS.md) mide por separado la identificación con texto y cajas conocidos y la lectura completa de celdas desde la imagen.
+
 ## Cómo se repite
 
 ```

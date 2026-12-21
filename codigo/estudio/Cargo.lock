@@ -2322,6 +2322,7 @@ dependencies = [
  "skia-safe",
  "tesseract-rs",
  "tract-onnx",
+ "unicode-bidi",
  "wuff",
 ]
 

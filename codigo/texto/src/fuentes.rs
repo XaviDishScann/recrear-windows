@@ -1,6 +1,8 @@
 //! Las fuentes: se cargan del archivo (woff2, ttf u otf), se componen con HarfRust (el HarfBuzz de Rust)
 //! y se dibujan con sus contornos exactos, sin pasar por el sistema (ni DirectWrite ni fontconfig), así que el
 //! mismo texto sale igual en cualquier PC.
+mod direccion;
+pub mod desempate;
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use harfrust::font::Font;
 use harfrust::{Buffer, Direction, Feature, GlyphId, ShapeOptions, ShaperFont};
@@ -70,9 +72,10 @@ impl PathSink for Sumidero {
 pub struct Cara { pub fam: String, pub wt: u16, pub trozos: Arc<Vec<Trozo>>, formas: Mutex<HashMap<(String, bool), Arc<Corrida>>>, pub esc: f64,
     escaladas: Mutex<Vec<(i64, Arc<Cara>)>> }
 
-/// Un glifo ya colocado, en unidades de la fuente salvo `ch`, que es el índice del carácter (para el espaciado).
+/// Glifo a 1 px. `ch` es el índice lógico del grupo y `visual` su posición de izquierda a derecha.
+/// `origen` es la posición antes de aplicar el desplazamiento del glifo, por ejemplo en una marca.
 #[derive(Clone, Copy, Debug)]
-pub struct Glifo { pub trozo: u16, pub gid: u32, pub x: f32, pub y: f32, pub ch: u32 }
+pub struct Glifo { pub trozo: u16, pub gid: u32, pub x: f32, pub y: f32, pub ch: u32, pub visual: u32, pub origen: f32, pub rtl: bool }
 
 /// El texto compuesto en una cara: los glifos y lo que avanza, a 1 px de tamaño (se escala al dibujar).
 #[derive(Debug)]
@@ -102,30 +105,46 @@ impl Cara {
         let chars: Vec<char> = texto.chars().collect();
         let mut glifos = Vec::new();
         let mut pen = 0f32;
-        let mut i = 0;
+        let mut visual = 0;
         let feats: Vec<Feature> = if sin_lig { ["liga=0", "clig=0"].iter().filter_map(|s| s.parse().ok()).collect() } else { vec![] };
-        while i < chars.len() {
-            let t = self.trozo_de(chars[i] as u32);
-            let mut j = i + 1;
-            while j < chars.len() && self.trozo_de(chars[j] as u32) == t { j += 1; }
+        direccion::recorrer(texto, &chars, |mut tramo, rtl| while !tramo.is_empty() {
+            // Dentro de un tramo RTL también se invierte el orden de los trozos de fuente.
+            let t = self.trozo_de(chars[if rtl { tramo.end - 1 } else { tramo.start }] as u32);
+            let (i, j) = if rtl {
+                let j = tramo.end;
+                tramo.end -= 1;
+                while !tramo.is_empty() && self.trozo_de(chars[tramo.end - 1] as u32) == t { tramo.end -= 1; }
+                (tramo.end, j)
+            } else {
+                let i = tramo.start;
+                tramo.start += 1;
+                while !tramo.is_empty() && self.trozo_de(chars[tramo.start] as u32) == t { tramo.start += 1; }
+                (i, tramo.start)
+            };
             let tz = &self.trozos[t];
             let s: String = chars[i..j].iter().collect();
             // los índices de bytes de cada carácter, para pasar del grupo de HarfRust al índice del carácter
             let offs: Vec<usize> = s.char_indices().map(|(b, _)| b).collect();
             let mut buf = Buffer::new();
             buf.push_str(&s);
-            buf.set_direction(Direction::LeftToRight);
+            buf.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
             buf.guess_segment_properties();
             let sf = ShaperFont::new(&tz.font);
             let _ = harfrust::shape(&sf, &mut buf, ShapeOptions::new().features(&feats));
             let k1 = 1.0 / tz.upem; let kx = k1 * self.esc as f32;
+            let (mut anterior, mut fin) = (j, j);
             for (gi, gp) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
-                let ch = i as u32 + offs.partition_point(|&b| b <= gi.cluster as usize).saturating_sub(1) as u32;
-                glifos.push(Glifo { trozo: t as u16, gid: gi.glyph_id, x: pen + gp.x_offset as f32 * kx, y: -(gp.y_offset as f32) * k1, ch });
+                let ch = i + offs.partition_point(|&b| b <= gi.cluster as usize).saturating_sub(1);
+                // Las marcas del mismo grupo comparten espaciado. En RTL la primera
+                // posición visual de una ligadura proviene de su último carácter.
+                if rtl && ch != anterior { fin = anterior; anterior = ch; }
+                let pos = visual + if rtl { j - fin } else { ch - i };
+                glifos.push(Glifo { trozo: t as u16, gid: gi.glyph_id, x: pen + gp.x_offset as f32 * kx,
+                    y: -(gp.y_offset as f32) * k1, ch: ch as u32, visual: pos as u32, origen: pen, rtl });
                 pen += gp.x_advance as f32 * kx;
             }
-            i = j;
-        }
+            visual += j - i;
+        });
         let c = Arc::new(Corrida { glifos, avance: pen, nch: chars.len() as u32 });
         self.formas.lock().unwrap().insert(k, c.clone());
         c
@@ -163,11 +182,10 @@ impl Cara {
         if ws.abs() < 1e-12 { return self.trazo(texto, size, sp, x, y); }
         let c = self.componer(texto, sp.abs() > 1e-9);
         let chars: Vec<char> = texto.chars().collect();
-        let mut nsp = vec![0usize; chars.len() + 1];
-        for (i, ch) in chars.iter().enumerate() { nsp[i + 1] = nsp[i] + (*ch == ' ') as usize; }
+        let nsp = c.espacios(&chars);
         let mut pb = PathBuilder::new();
         for g in &c.glifos {
-            let gx = (x + g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64) as f32;
+            let gx = (x + g.x as f64 * size + sp * g.visual as f64 + ws * nsp[g.visual as usize] as f64) as f32;
             self.poner(&mut pb, g, size, gx, (y + g.y as f64 * size) as f32);
         }
         pb.detach()
@@ -185,23 +203,25 @@ impl Cara {
         let c = self.componer(texto, sp.abs() > 1e-9);
         let chars: Vec<char> = texto.chars().collect();
         if a >= b || b > chars.len() { return None; }
-        let mut nsp = vec![0usize; chars.len() + 1];
-        for (k, ch) in chars.iter().enumerate() { nsp[k + 1] = nsp[k] + (*ch == ' ') as usize; }
-        let pen = |g: &Glifo| g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64;
-        let xa = pen(c.glifos.iter().find(|g| g.ch as usize == a)?);
-        let xb = match c.glifos.iter().find(|g| g.ch as usize >= b) {
-            Some(g) => { if g.ch as usize != b { return None; } pen(g) - sp - ws * (nsp[b] - nsp[b - 1]) as f64 }
-            None => c.avance as f64 * size + sp * (b - 1) as f64 + ws * nsp[b - 1] as f64,
-        };
+        let (i, j) = c.limites(a, b)?;
+        let nsp = c.espacios(&chars);
+        let desplazamiento = |k: usize| sp * k as f64 + ws * nsp[k] as f64;
+        let primero = &c.glifos[i];
+        let xa = primero.origen as f64 * size + desplazamiento(primero.visual as usize);
+        let fin = c.glifos.get(j).map_or(c.avance, |g| g.origen);
+        let xb = fin as f64 * size + desplazamiento(primero.visual as usize + b - a - 1);
         let mut pb = PathBuilder::new();
-        for g in c.glifos.iter().filter(|g| (g.ch as usize) < a || g.ch as usize >= b) { self.poner(&mut pb, g, size, pen(g) as f32, (g.y as f64 * size) as f32); }
+        for g in c.glifos[..i].iter().chain(&c.glifos[j..]) {
+            let x = g.x as f64 * size + desplazamiento(g.visual as usize);
+            self.poner(&mut pb, g, size, x as f32, (g.y as f64 * size) as f32);
+        }
         Some((pb.detach(), xa, xb))
     }
     /// El contorno del texto con su línea base en (x, y), como fillText con letterSpacing.
     pub fn trazo(&self, texto: &str, size: f64, sp: f64, x: f64, y: f64) -> Path {
         let c = self.componer(texto, sp.abs() > 1e-9);
         let mut pb = PathBuilder::new();
-        for g in &c.glifos { self.poner(&mut pb, g, size, (x + g.x as f64 * size + sp * g.ch as f64) as f32, (y + g.y as f64 * size) as f32); }
+        for g in &c.glifos { self.poner(&mut pb, g, size, (x + g.x as f64 * size + sp * g.visual as f64) as f32, (y + g.y as f64 * size) as f32); }
         pb.detach()
     }
 }

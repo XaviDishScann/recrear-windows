@@ -99,9 +99,15 @@ fn resultados(estado: u16, cuerpo: &[u8]) -> Result<Vec<Candidata>, String> {
     Ok(res)
 }
 
+/// Desactiva la consulta externa también si el panel ya estaba abierto.
+pub fn sin_red() -> bool {
+    std::env::var_os("RECREAR_SIN_RED").is_some_and(|v| v != "0")
+}
+
 /// Llamada bloqueante en un hilo de trabajo. Una sola petición, sin reintentos ni
 /// redirecciones que puedan consumir otra consulta o reenviar la clave y la imagen.
 pub fn consultar(clave: &str, png: &[u8]) -> Result<Vec<Candidata>, String> {
+    if sin_red() { return Err("El modo local impide enviar recortes a WhatFontIs.".into()); }
     let cuerpo = datos(clave, png)?;
     let cli = Client::builder().https_only(true).redirect(Policy::none())
         .retry(reqwest::retry::never()).timeout(Duration::from_secs(35))

@@ -3,6 +3,10 @@
 Para quien llega en frío (otra persona u otro agente). Cada rama escribe su parte; este índice lo mantiene la rama
 `main` (tarea «precisión del texto»). Última actualización: 2026-12-19.
 
+## Rama de trabajo al 21 de diciembre de 2026
+
+`mejoras/precision-estudio` parte de `0901855`. El [diagnóstico](../pruebas/auditoria-arquitectura.md) describe el punto de partida. Se conserva la línea base. La rama introduce pruebas que distinguen corrección visual, edición, identificación y recuperación de fondo. La consulta a WhatFontIs exige confirmación y clave. [Uso y modo local](../README.md). Esta rama está en evaluación y no se ha fusionado.
+
 ## Objetivo
 
 Pasar la app web **Recrear** (index.html + workers/nucleo.js de Xavi) a un programa **100 % nativo de Windows en

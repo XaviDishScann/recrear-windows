@@ -2,7 +2,8 @@
 importes, referencias) y, a veces, unas pocas con letras en la misma familia (un título, una leyenda). Mide lo que hace
 la app con las líneas que no dicen de qué fuente son: la familia, el grosor, el cuerpo y el texto (que la raya de una
 celda no se lea como «|» ni se coma una cifra). Formato de BOE-ES: se mide con boe_medir.py y cifras_medir.py.
-Uso: python3 -I cifras_generar.py FUENTES SALIDA [--n 40]
+Uso: python3 -I cifras_generar.py FUENTES SALIDA [--n 40] [--parte train|holdout]
+  --parte selecciona los índices pares o impares sin renumerarlos. --n cuenta páginas antes de filtrar.
   FUENTES: el catálogo de la app (rec_texto/fuentes: <familia>/files/<familia>-latin-<peso>-<estilo>.woff2, OFL o
   Apache). Se dibuja con FreeType y HarfBuzz (Pillow con raqm, con el hinting de FreeType, como el texto pequeño de un
   PDF o de una captura en Windows), un dibujante distinto del de la app.
@@ -10,13 +11,18 @@ Cada página (semilla fija; pares, entrenamiento; impares, reserva) lleva una fa
 COMUNES en codigo/texto/src/doc.rs que trae el catálogo), un cuerpo de 11 a 26 px, papel y tinta de oficina, rejilla
 con o sin bordes (a 1-5 px de las cifras) y una forma de cifra: coordenadas, fechas, horas, importes, referencias o
 porcentajes. Dos pistas: «limpia» (PNG) y «digital» (JPEG de calidad 55 a 90 con grano)."""
-import json, os, random, sys
+import argparse, json, os, random
 from PIL import Image, ImageDraw, ImageFont
 
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-N = int(sys.argv[sys.argv.index("--n") + 1]) if "--n" in sys.argv else 40
-if "--n" in sys.argv: args.remove(str(N))
-FUENTES, SAL = args[:2]
+cli = argparse.ArgumentParser(description=__doc__)
+cli.add_argument("fuentes")
+cli.add_argument("salida")
+cli.add_argument("--n", type=int, default=40)
+cli.add_argument("--parte", choices=("train", "holdout"))
+args = cli.parse_args()
+N, FUENTES, SAL = args.n, args.fuentes, args.salida
+if N <= 0 or (N < 2 and args.parte == "holdout"):
+    cli.error("La selección de páginas está vacía")
 os.makedirs(os.path.join(SAL, "img"), exist_ok=True)
 
 FAMILIAS = ["Arimo", "Tinos", "Cousine", "Carlito", "Caladea", "Roboto", "Open Sans", "Lato", "Noto Sans", "Source Sans 3", "Montserrat", "Inter"]
@@ -48,8 +54,14 @@ def cifra(r, forma, i, j):
 
 muestra = []
 fams = [f for f in FAMILIAS if archivo(f, 400)]
+if not fams: cli.error("No se encontró ninguna de las familias de la batería")
+if args.parte:
+    faltan = [f"{f} {w}" for f in FAMILIAS for w in (400, 700) if not archivo(f, w)]
+    if faltan: cli.error(f"El catálogo no permite repetir la partición completa. Faltan {faltan}")
 print("familias:", fams)
 for k in range(N):
+    parte = "train" if k % 2 == 0 else "holdout"
+    if args.parte and parte != args.parte: continue
     r = random.Random(7000 + k)
     fam = fams[(k // 2) % len(fams)]
     wt = 700 if (r.random() < 0.2 and archivo(fam, 700)) else 400
@@ -94,12 +106,13 @@ for k in range(N):
         fl = cara(fam, 400, max(11, int(sz * 0.9))); t = r.choice(LEYENDAS).format(n=r.randint(1, 5)); base = H - M
         d.text((M, base), t, font=fl, fill=tinta, anchor="ls"); a, de = fl.getmetrics()
         apunta(t, M, M + fl.getlength(t), base, a, de, 400, max(11, int(sz * 0.9)))
-    iid = f"c_{k:03d}"; parte = "train" if k % 2 == 0 else "holdout"
+    iid = f"c_{k:03d}"
     base_ = os.path.join(SAL, "img", iid); img.save(base_ + ".png")
     comun = {"documento": iid, "pagina": 1, "fecha": "", "seccion": "cifras", "ppp": 96, "parte": parte, "lineas": lineas, "w": W, "h": H, "familia": fam,
              "forma": forma, "bordes": con_bordes, "letras": con_letras, "cuerpo": sz, "grosor": wt}
     muestra.append({"image_id": iid + "_limpia", "archivo": f"img/{iid}.png", "pista": "limpia", **comun})
     img.save(base_ + "_digital.jpg", quality=r.randint(55, 90))
     muestra.append({"image_id": iid + "_digital", "archivo": f"img/{iid}_digital.jpg", "pista": "digital", **comun})
-json.dump(muestra, open(os.path.join(SAL, "muestra.json"), "w"), ensure_ascii=False)
+with open(os.path.join(SAL, "muestra.json"), "w", encoding="utf-8") as f:
+    json.dump(muestra, f, ensure_ascii=False)
 print(len(muestra) // 2, "páginas ×2 pistas;", sum(len(m["lineas"]) for m in muestra) // 2, "líneas")

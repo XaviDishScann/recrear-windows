@@ -1,0 +1,1481 @@
+{
+  "casos": [
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.025130748486770854,
+      "error_sin": 0.2332764029121746,
+      "escritura": "Arab",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 0,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.00992370023357806,
+      "error_sin": 0.309760741467959,
+      "escritura": "Arab",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 1,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.01131667392700345,
+      "error_sin": 0.20659859294588082,
+      "escritura": "Arab",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 2,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 5,
+      "disponible": true,
+      "error_con": 0.005913438719263598,
+      "error_sin": 0.25421976683997716,
+      "escritura": "Arab",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 3,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.025899931044494735,
+      "error_sin": 0.1746576049095904,
+      "escritura": "Armn",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 4,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.018576928220143365,
+      "error_sin": 0.17114445675450976,
+      "escritura": "Armn",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 5,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.008928042217573822,
+      "error_sin": 0.12022440983861496,
+      "escritura": "Armn",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 6,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.018800327991168233,
+      "error_sin": 0.06343406837405917,
+      "escritura": "Armn",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 7,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.013093005982867644,
+      "error_sin": 0.14743100807742487,
+      "escritura": "Beng",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 8,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.01837576475010907,
+      "error_sin": 0.11557514084048313,
+      "escritura": "Beng",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 9,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.0331480734661754,
+      "error_sin": 0.14278589301668893,
+      "escritura": "Beng",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 10,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.012194164911199857,
+      "error_sin": 0.11896620024270717,
+      "escritura": "Beng",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 11,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.022411798625381684,
+      "error_sin": 0.2014858858384933,
+      "escritura": "Cyrl",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 12,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": true,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.012585480374648511,
+      "error_sin": 0.034838842314546425,
+      "escritura": "Cyrl",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 13,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.016770878276350033,
+      "error_sin": 0.05459828335425647,
+      "escritura": "Cyrl",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 14,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.02745376150508227,
+      "error_sin": 0.10600419337271316,
+      "escritura": "Cyrl",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 15,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.011056107479838139,
+      "error_sin": 0.08764835579148254,
+      "escritura": "Deva",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 16,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.008407815307260282,
+      "error_sin": 0.10756233553734869,
+      "escritura": "Deva",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 17,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.01686340765010877,
+      "error_sin": 0.08974064415515462,
+      "escritura": "Deva",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 18,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.013534738656931299,
+      "error_sin": 0.12678329996971552,
+      "escritura": "Deva",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 19,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.013968050882449252,
+      "error_sin": 0.3274641427284696,
+      "escritura": "Ethi",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 20,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.007114160453470258,
+      "error_sin": 0.24695432035350998,
+      "escritura": "Ethi",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 21,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.009516068904551698,
+      "error_sin": 0.25036005159434255,
+      "escritura": "Ethi",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 22,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.029829190107022736,
+      "error_sin": 0.33744305895809934,
+      "escritura": "Ethi",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 23,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.008888502996273357,
+      "error_sin": 0.08088297231331763,
+      "escritura": "Geor",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 24,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.01592060305176742,
+      "error_sin": 0.19383696634800615,
+      "escritura": "Geor",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 25,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.03507950440057544,
+      "error_sin": 0.17579745782830594,
+      "escritura": "Geor",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 26,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 4,
+      "disponible": true,
+      "error_con": 0.026303278820978205,
+      "error_sin": 0.6397191152585018,
+      "escritura": "Geor",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 27,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.029156486166635725,
+      "error_sin": 0.1797159644945972,
+      "escritura": "Grek",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 28,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.010714108190627819,
+      "error_sin": 0.2127344674950067,
+      "escritura": "Grek",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 29,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.009680124861721073,
+      "error_sin": 0.16478623661409664,
+      "escritura": "Grek",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 30,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 17,
+      "disponible": true,
+      "error_con": 0.03183126935100565,
+      "error_sin": 0.2536720068356297,
+      "escritura": "Grek",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 31,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.019716701564601855,
+      "error_sin": 0.20323665658047838,
+      "escritura": "Gujr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 32,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": false,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.04240143614884691,
+      "error_sin": 0.17626671281355039,
+      "escritura": "Gujr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 33,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.034827962387085055,
+      "error_sin": 0.16499488230787707,
+      "escritura": "Gujr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 34,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.014114239928274774,
+      "error_sin": 0.16583166110739048,
+      "escritura": "Gujr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 35,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.008871117613242399,
+      "error_sin": 0.10276506982938863,
+      "escritura": "Guru",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 36,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.01777357819502626,
+      "error_sin": 0.13875419544127846,
+      "escritura": "Guru",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 37,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.015446216661097502,
+      "error_sin": 0.13120624716886137,
+      "escritura": "Guru",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 38,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.02010307914585093,
+      "error_sin": 0.10661085076329715,
+      "escritura": "Guru",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 39,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.016090047199062152,
+      "error_sin": 0.19785619556413267,
+      "escritura": "Hebr",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 40,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.01524056777110669,
+      "error_sin": 0.09311375800163414,
+      "escritura": "Hebr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 41,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.010660291707317696,
+      "error_sin": 0.26117930925471056,
+      "escritura": "Hebr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 42,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 3,
+      "disponible": true,
+      "error_con": 0.012631123867359085,
+      "error_sin": 0.15677341076666934,
+      "escritura": "Hebr",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 43,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.022596469560525266,
+      "error_sin": 0.1671820824057442,
+      "escritura": "Khmr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 44,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.024518156516614358,
+      "error_sin": 0.23695091600287135,
+      "escritura": "Khmr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 45,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.027593139353714324,
+      "error_sin": 0.2152956863289159,
+      "escritura": "Khmr",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 46,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.011603117314048741,
+      "error_sin": 0.1581513880050678,
+      "escritura": "Khmr",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 47,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.009344834778434171,
+      "error_sin": 0.18886107082349576,
+      "escritura": "Knda",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 48,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.03341783988308755,
+      "error_sin": 0.15395045429251233,
+      "escritura": "Knda",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 49,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.022127070472551844,
+      "error_sin": 0.17371550731494986,
+      "escritura": "Knda",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 50,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.02575864870750143,
+      "error_sin": 0.13793928138628736,
+      "escritura": "Knda",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 51,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.01282069145058815,
+      "error_sin": 0.08988572022933825,
+      "escritura": "Latn",
+      "estilo": "700-cursiva",
+      "estilo_exacto": true,
+      "i": 52,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": false,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.050766480187132146,
+      "error_sin": 0.0947815665423763,
+      "escritura": "Latn",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 53,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.01881953429978727,
+      "error_sin": 0.09903088442749701,
+      "escritura": "Latn",
+      "estilo": "400-cursiva",
+      "estilo_exacto": true,
+      "i": 54,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 229,
+      "disponible": true,
+      "error_con": 0.02004629462035531,
+      "error_sin": 0.0414360865453624,
+      "escritura": "Latn",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 55,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.015647658936155905,
+      "error_sin": 0.19300573949645494,
+      "escritura": "Mlym",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 56,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.019182336173930607,
+      "error_sin": 0.1337418347804806,
+      "escritura": "Mlym",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 57,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.013796281044801241,
+      "error_sin": 0.18051025539582474,
+      "escritura": "Mlym",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 58,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.03130723374804254,
+      "error_sin": 0.135792266297603,
+      "escritura": "Mlym",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 59,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.021881507535918384,
+      "error_sin": 0.12546719991456118,
+      "escritura": "Sinh",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 60,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.01888819145633183,
+      "error_sin": 0.14432874854394587,
+      "escritura": "Sinh",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 61,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.018083640952934413,
+      "error_sin": 0.12059934992059441,
+      "escritura": "Sinh",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 62,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.02837653711674025,
+      "error_sin": 0.15320324127151638,
+      "escritura": "Sinh",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 63,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.00862507780877701,
+      "error_sin": 0.1667959396609024,
+      "escritura": "Taml",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 64,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.022730523405192174,
+      "error_sin": 0.19366126748274007,
+      "escritura": "Taml",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 65,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.01560764398564524,
+      "error_sin": 0.1514824481853586,
+      "escritura": "Taml",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 66,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.02215494400810638,
+      "error_sin": 0.17575172363338282,
+      "escritura": "Taml",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 67,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.026754995955828777,
+      "error_sin": 0.17690809207232333,
+      "escritura": "Telu",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 68,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.02601968651584639,
+      "error_sin": 0.15671750498334974,
+      "escritura": "Telu",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 69,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": false,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.04748076696988685,
+      "error_sin": 0.1963182225387717,
+      "escritura": "Telu",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 70,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 1,
+      "disponible": true,
+      "error_con": 0.019204242417676994,
+      "error_sin": 0.1923024673652006,
+      "escritura": "Telu",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 71,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.023273502211713426,
+      "error_sin": 0.12255476933056438,
+      "escritura": "Thai",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 72,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.033325207554769386,
+      "error_sin": 0.3954144971399355,
+      "escritura": "Thai",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 73,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.018395153149966016,
+      "error_sin": 0.12092864668562896,
+      "escritura": "Thai",
+      "estilo": "700-recta",
+      "estilo_exacto": true,
+      "i": 74,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    },
+    {
+      "acepta_con": true,
+      "acepta_sin": false,
+      "alternativas": 2,
+      "disponible": true,
+      "error_con": 0.03470864438358655,
+      "error_sin": 0.18054408081388243,
+      "escritura": "Thai",
+      "estilo": "400-recta",
+      "estilo_exacto": true,
+      "i": 75,
+      "rango_familia": 1,
+      "sugiere_sin": true
+    }
+  ],
+  "familias": 419,
+  "grupos": {
+    "escritura/Arab": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Armn": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Beng": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Cyrl": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 1,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 3,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Deva": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Ethi": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Geor": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Grek": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Gujr": {
+      "con_fuente": {
+        "aceptadas": 3,
+        "aceptadas_correctas": 3,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Guru": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Hebr": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Khmr": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Knda": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Latn": {
+      "con_fuente": {
+        "aceptadas": 3,
+        "aceptadas_correctas": 3,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Mlym": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Sinh": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Taml": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Telu": {
+      "con_fuente": {
+        "aceptadas": 3,
+        "aceptadas_correctas": 3,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "escritura/Thai": {
+      "con_fuente": {
+        "aceptadas": 4,
+        "aceptadas_correctas": 4,
+        "familia_peso_cursiva_top1": 4,
+        "familia_top1": 4,
+        "familia_top5": 4,
+        "n": 4
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 4,
+        "n_con_alternativas": 4,
+        "rechazos": 4,
+        "sugerencias": 4
+      }
+    },
+    "estilo/400-cursiva": {
+      "con_fuente": {
+        "aceptadas": 6,
+        "aceptadas_correctas": 6,
+        "familia_peso_cursiva_top1": 6,
+        "familia_top1": 6,
+        "familia_top5": 6,
+        "n": 6
+      },
+      "sin_fuente": {
+        "falsos_positivos": 1,
+        "n": 6,
+        "n_con_alternativas": 6,
+        "rechazos": 5,
+        "sugerencias": 6
+      }
+    },
+    "estilo/400-recta": {
+      "con_fuente": {
+        "aceptadas": 29,
+        "aceptadas_correctas": 29,
+        "familia_peso_cursiva_top1": 32,
+        "familia_top1": 32,
+        "familia_top5": 32,
+        "n": 32
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 32,
+        "n_con_alternativas": 32,
+        "rechazos": 32,
+        "sugerencias": 32
+      }
+    },
+    "estilo/700-cursiva": {
+      "con_fuente": {
+        "aceptadas": 6,
+        "aceptadas_correctas": 6,
+        "familia_peso_cursiva_top1": 6,
+        "familia_top1": 6,
+        "familia_top5": 6,
+        "n": 6
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 6,
+        "n_con_alternativas": 6,
+        "rechazos": 6,
+        "sugerencias": 6
+      }
+    },
+    "estilo/700-recta": {
+      "con_fuente": {
+        "aceptadas": 32,
+        "aceptadas_correctas": 32,
+        "familia_peso_cursiva_top1": 32,
+        "familia_top1": 32,
+        "familia_top5": 32,
+        "n": 32
+      },
+      "sin_fuente": {
+        "falsos_positivos": 0,
+        "n": 32,
+        "n_con_alternativas": 32,
+        "rechazos": 32,
+        "sugerencias": 32
+      }
+    },
+    "total": {
+      "con_fuente": {
+        "aceptadas": 73,
+        "aceptadas_correctas": 73,
+        "familia_peso_cursiva_top1": 76,
+        "familia_top1": 76,
+        "familia_top5": 76,
+        "n": 76
+      },
+      "sin_fuente": {
+        "falsos_positivos": 1,
+        "n": 76,
+        "n_con_alternativas": 76,
+        "rechazos": 75,
+        "sugerencias": 76
+      }
+    }
+  },
+  "protocolo": 1,
+  "umbral_rel": 0.04
+}
