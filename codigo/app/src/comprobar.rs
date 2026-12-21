@@ -36,6 +36,7 @@ const MUESTRAS: &[(&str, &[u8])] = &[
     ("castillo.png", include_bytes!("../../../prueba/imagenes/openmoji_castillo.png")),
     ("foto.jpg", include_bytes!("../../../prueba/fase3/castillo_foto.jpg")),
     ("castillo.webp", include_bytes!("../../../prueba/formatos/castillo.webp")),
+    ("castillo.jxl", include_bytes!("../../../prueba/formatos/castillo.jxl")),
     ("castillo.tif", include_bytes!("../../../prueba/formatos/castillo.tif")),
     ("dibujo.svg", include_bytes!("../../../prueba/formatos/dibujo.svg")),
     ("documento.pdf", include_bytes!("../../../prueba/formatos/documento.pdf")),

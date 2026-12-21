@@ -4,7 +4,7 @@ use crate::lienzo::{self, Lienzo};
 use recrear_texto::editable::{self as ed, Caja, EscenaDoc, Giro, Pieza, CAPA_OCULTA, CAPA_TEXTOS};
 use recrear_texto::fuentes::Catalogo;
 use skia_safe::Path;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// De dónde salen las fuentes de las cajas de texto: el catálogo solo o los recursos de la edición de texto de la app.
@@ -75,7 +75,24 @@ pub struct Estudio {
     gesto: Option<(String, std::time::Instant)>,
     /// lo copiado con Ctrl+C (piezas con su movimiento y textos), para pegarlo con Ctrl+V
     pub copiado: Vec<(Option<(Pieza, T)>, Option<Caja>)>,
+    /// el panel de capas: lo oculto y lo bloqueado (piezas y textos por su id, y la recreación entera). Es solo para ver y
+    /// editar mejor: no es un cambio de la escena (no se deshace, no cuenta en hay_cambios, no cambia el SVG ni lo exportado)
+    ocultas_p: HashSet<String>, ocultas_c: HashSet<String>, bloq_p: HashSet<String>, bloq_c: HashSet<String>,
+    rec_oculta: bool, rec_bloqueada: bool,
 }
+
+/// Una fila del panel de capas: un texto (índice en `sc.cajas`; con un texto del documento, también sus letras), el relleno
+/// de una zona borrada (su etiqueta «zona:N»), una pieza puesta a mano (pegada o duplicada) o la recreación entera.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Capa { Texto(usize), Zona(String), Pieza(usize), Recreacion }
+
+/// Una fila del panel, con cuántas piezas tiene y lo más alto de su orden de pintado (capa, z): las filas van de delante a atrás.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fila { pub capa: Capa, pub n: usize, pub orden: (u8, f64) }
+
+/// Cambiar el orden de lo elegido dentro de su capa de pintado (los textos siempre van encima de la recreación).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Orden { AlFrente, Subir, Bajar, AlFondo }
 
 const NADA: usize = usize::MAX;
 
@@ -86,7 +103,8 @@ impl Estudio {
         let lienzo = Lienzo::nuevo(w, h, orig);
         let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
             copia_p: vec![], tocada_p: vec![], copia_c: vec![], tocada_c: vec![], orden: vec![], rango_p: vec![], rango_c: vec![], sucio_orden: true,
-            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, gesto: None, copiado: vec![] };
+            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, gesto: None, copiado: vec![],
+            ocultas_p: HashSet::new(), ocultas_c: HashSet::new(), bloq_p: HashSet::new(), bloq_c: HashSet::new(), rec_oculta: false, rec_bloqueada: false };
         e.ajustar_largos();
         e.inicio = Some(e.foto());
         e.repintar_todo();
@@ -122,11 +140,25 @@ impl Estudio {
         Some(esquinas(bb, (px, py), &t, m * s))
     }
 
+    /// ¿Se pinta y se puede elegir? (no está borrado, ni escondido por la edición del texto, ni oculto en el panel de capas)
     fn visible(&self, r: Ref) -> bool {
-        match r { Ref::P(i) => { let e = &self.sc.piezas[i]; !e.del && e.layer != CAPA_OCULTA } Ref::C(i) => !self.sc.cajas[i].del }
+        match r {
+            Ref::P(i) => { let e = &self.sc.piezas[i]; !e.del && e.layer != CAPA_OCULTA && !(self.rec_oculta && self.es_rec(i)) && (self.ocultas_p.is_empty() || !self.ocultas_p.contains(&e.id)) }
+            Ref::C(i) => { let e = &self.sc.cajas[i]; !e.del && (self.ocultas_c.is_empty() || !self.ocultas_c.contains(&e.id)) }
+        }
     }
+    #[allow(dead_code)]
     fn pinta(&self, r: Ref) -> bool { match r { Ref::P(_) => true, Ref::C(i) => !self.sc.cajas[i].doc_clean } }
-    fn bloqueada(&self, r: Ref) -> bool { match r { Ref::P(i) => self.sc.piezas[i].exacta, Ref::C(_) => false } }
+    /// ¿No se puede elegir? La «Corrección exacta» y lo bloqueado en el panel de capas.
+    fn bloqueada(&self, r: Ref) -> bool {
+        match r {
+            Ref::P(i) => { let e = &self.sc.piezas[i]; e.exacta || (self.rec_bloqueada && self.es_rec(i)) || (!self.bloq_p.is_empty() && self.bloq_p.contains(&e.id)) }
+            Ref::C(i) => !self.bloq_c.is_empty() && self.bloq_c.contains(&self.sc.cajas[i].id),
+        }
+    }
+    /// ¿Es una pieza de la recreación (la fila «Recreación» del panel)? Ni puesta a mano (pegada, duplicada, relleno de una
+    /// zona borrada) ni letra de un texto del documento.
+    fn es_rec(&self, i: usize) -> bool { let e = &self.sc.piezas[i]; e.by != "mano" && e.doc_of.is_none() }
 
     fn rehacer_orden(&mut self) {
         self.ajustar_largos();
@@ -157,7 +189,8 @@ impl Estudio {
     fn cambia(&mut self, r: Ref) {
         if let Ref::P(i) = r { self.tocada_p[i] = true; self.caminos[i] = None; } else if let Ref::C(i) = r { self.tocada_c[i] = true; }
         if let Some(b) = self.bb(r) { self.sucio.push(b); }
-        if self.sucio_orden { self.nuevos.push(r); return; }
+        // lo que no se ve (oculto en el panel de capas) no entra en la rejilla: se rehace el orden
+        if self.sucio_orden || !self.visible(r) { self.nuevos.push(r); self.sucio_orden = true; return; }
         let nb = self.caja_de(r); let ob = self.bb(r);
         if let Some(rej) = &mut self.rej {
             if let Some(b) = ob { let q = rej.celdas(b); for y in q[1]..=q[3] { for x in q[0]..=q[2] { let c = &mut rej.c[y * rej.nx + x]; if let Some(k) = c.iter().position(|q| *q == r) { c.swap_remove(k); } } } }
@@ -502,7 +535,7 @@ impl Estudio {
         n
     }
     /// Cancelar: todo como al abrir.
-    pub fn cancelar(&mut self) { self.tx = None; if let Some(c) = self.inicio.clone() { self.poner(&c); } self.hist.clear(); self.fut.clear(); self.sel.clear(); }
+    pub fn cancelar(&mut self) { self.tx = None; if let Some(c) = self.inicio.clone() { self.poner(&c); } self.hist.clear(); self.fut.clear(); self.sel.clear(); self.mostrar_todo(); }
     /// ¿Hay cambios desde que se abrió?
     pub fn hay_cambios(&self) -> bool { self.inicio.as_ref().map_or(false, |c| self.distintos_de(c) > 0) }
 
@@ -684,6 +717,223 @@ impl Estudio {
         b.map(|b| [b[0], b[1], b[2] - b[0], b[3] - b[1]])
     }
 
+    // ------------------------------------------------------------------------------------------------ capas
+    /// La fila del panel de capas a la que pertenece un elemento.
+    pub fn capa_de(&self, r: Ref) -> Capa {
+        match r {
+            Ref::C(i) => Capa::Texto(i),
+            Ref::P(i) => {
+                let e = &self.sc.piezas[i];
+                if let Some(t) = e.fondo.as_deref().filter(|t| t.starts_with("zona:")) { return Capa::Zona(t.to_string()); }
+                if let Some(u) = e.doc_of.as_deref().filter(|u| !u.is_empty()) { if let Some(k) = self.sc.cajas.iter().position(|c| !c.del && c.uid == u) { return Capa::Texto(k); } }
+                if e.by == "mano" { Capa::Pieza(i) } else { Capa::Recreacion }
+            }
+        }
+    }
+    /// Las filas del panel de capas, de delante a atrás: cada texto, el relleno de cada zona borrada, cada pieza puesta a
+    /// mano y, abajo del todo, la recreación entera (miles de piezas, en una sola fila).
+    pub fn capas(&self) -> Vec<Fila> {
+        let mut filas: Vec<Fila> = vec![];
+        let mut de_caja: HashMap<&str, usize> = HashMap::new();
+        for (i, c) in self.sc.cajas.iter().enumerate() {
+            if c.del { continue; }
+            if !c.uid.is_empty() { de_caja.insert(c.uid.as_str(), filas.len()); }
+            filas.push(Fila { capa: Capa::Texto(i), n: 0, orden: (c.layer, c.z) });
+        }
+        let mut zonas: HashMap<&str, usize> = HashMap::new(); let mut n_rec = 0;
+        for (i, e) in self.sc.piezas.iter().enumerate() {
+            if e.del || e.layer == CAPA_OCULTA { continue; }
+            if let Some(t) = e.fondo.as_deref().filter(|t| t.starts_with("zona:")) {
+                let k = *zonas.entry(t).or_insert_with(|| { filas.push(Fila { capa: Capa::Zona(t.to_string()), n: 0, orden: (e.layer, e.z) }); filas.len() - 1 });
+                let f = &mut filas[k]; f.n += 1; if (e.layer, e.z) > f.orden { f.orden = (e.layer, e.z); }
+            } else if let Some(&k) = e.doc_of.as_deref().and_then(|u| de_caja.get(u)) { filas[k].n += 1; }
+            else if e.by == "mano" { filas.push(Fila { capa: Capa::Pieza(i), n: 1, orden: (e.layer, e.z) }); }
+            else { n_rec += 1; }
+        }
+        for f in filas.iter_mut() { if matches!(f.capa, Capa::Texto(_)) { f.n += 1; } }
+        filas.sort_by(|a, b| b.orden.partial_cmp(&a.orden).unwrap_or(std::cmp::Ordering::Equal));
+        if n_rec > 0 { filas.push(Fila { capa: Capa::Recreacion, n: n_rec, orden: (0, f64::NEG_INFINITY) }); }
+        filas
+    }
+    /// Lo que se elige (y se reordena) con una fila: el texto, todo el relleno de la zona o la pieza. La recreación, nada.
+    pub fn miembros(&self, c: &Capa) -> Vec<Ref> {
+        match c {
+            Capa::Texto(i) => if *i < self.sc.cajas.len() && !self.sc.cajas[*i].del { vec![Ref::C(*i)] } else { vec![] },
+            Capa::Zona(t) => (0..self.sc.piezas.len()).filter(|&k| !self.sc.piezas[k].del && self.sc.piezas[k].fondo.as_deref() == Some(t.as_str())).map(Ref::P).collect(),
+            Capa::Pieza(i) => if *i < self.sc.piezas.len() && !self.sc.piezas[*i].del { vec![Ref::P(*i)] } else { vec![] },
+            Capa::Recreacion => vec![],
+        }
+    }
+    /// Lo que se oculta o se bloquea con una fila: con un texto del documento, también sus letras (las piezas que lo dibujan).
+    fn miembros_vista(&self, c: &Capa) -> Vec<Ref> {
+        let mut v = self.miembros(c);
+        if let Capa::Texto(i) = c { if let Some(u) = self.sc.cajas.get(*i).map(|c| c.uid.clone()).filter(|u| !u.is_empty()) {
+            v.extend((0..self.sc.piezas.len()).filter(|&k| !self.sc.piezas[k].del && self.sc.piezas[k].doc_of.as_deref() == Some(u.as_str())).map(Ref::P));
+        } }
+        v
+    }
+    fn id_de(&self, r: Ref) -> &str { match r { Ref::P(i) => &self.sc.piezas[i].id, Ref::C(i) => &self.sc.cajas[i].id } }
+    /// ¿Está oculta la fila? (un relleno, si lo está su primera pieza: se oculta entero)
+    pub fn capa_oculta(&self, c: &Capa) -> bool {
+        if *c == Capa::Recreacion { return self.rec_oculta; }
+        self.miembros(c).first().map_or(false, |&r| match r { Ref::P(_) => self.ocultas_p.contains(self.id_de(r)), Ref::C(_) => self.ocultas_c.contains(self.id_de(r)) })
+    }
+    /// ¿Está bloqueada la fila? (solo se ve: no se elige en el lienzo ni en el panel)
+    pub fn capa_bloqueada(&self, c: &Capa) -> bool {
+        if *c == Capa::Recreacion { return self.rec_bloqueada; }
+        self.miembros(c).first().map_or(false, |&r| match r { Ref::P(_) => self.bloq_p.contains(self.id_de(r)), Ref::C(_) => self.bloq_c.contains(self.id_de(r)) })
+    }
+    /// ¿Hay algo oculto o bloqueado en el panel?
+    pub fn hay_ocultas(&self) -> bool { self.rec_oculta || !self.ocultas_p.is_empty() || !self.ocultas_c.is_empty() }
+    pub fn hay_bloqueadas(&self) -> bool { self.rec_bloqueada || !self.bloq_p.is_empty() || !self.bloq_c.is_empty() }
+    /// Un elemento se oculta o se vuelve a ver: su zona se repinta (no cambia la escena: no toca las copias para deshacer).
+    fn cambia_vista(&mut self, r: Ref) { if let Some(b) = self.bb(r) { self.sucio.push(b); } self.nuevos.push(r); self.sucio_orden = true; }
+    fn todo_vista(&mut self) { self.sucio_orden = true; self.sucio.push([0.0, 0.0, self.lienzo.w as f64, self.lienzo.h as f64]); }
+    /// Oculta (o vuelve a enseñar) una fila del panel. Solo cambia lo que se ve: lo exportado y el SVG la llevan igual.
+    pub fn ocultar(&mut self, c: &Capa, si: bool) {
+        if self.tx.is_some() { self.terminar_texto(); }
+        if *c == Capa::Recreacion {
+            if self.rec_oculta == si { return; }
+            self.rec_oculta = si; self.todo_vista();
+            if si { let s: Vec<Ref> = self.sel.iter().copied().filter(|&r| !matches!(r, Ref::P(i) if self.es_rec(i))).collect(); self.sel = s; }
+            return;
+        }
+        let refs = self.miembros_vista(c);
+        for &r in &refs {
+            let id = self.id_de(r).to_string();
+            let set = match r { Ref::P(_) => &mut self.ocultas_p, Ref::C(_) => &mut self.ocultas_c };
+            let cambia = if si { set.insert(id) } else { set.remove(&id) };
+            if cambia { self.cambia_vista(r); }
+        }
+        if si { self.sel.retain(|r| !refs.contains(r)); }
+    }
+    /// Bloquea (o desbloquea) una fila del panel: se ve, pero no se elige.
+    pub fn bloquear(&mut self, c: &Capa, si: bool) {
+        if *c == Capa::Recreacion {
+            self.rec_bloqueada = si;
+            if si { let s: Vec<Ref> = self.sel.iter().copied().filter(|&r| !matches!(r, Ref::P(i) if self.es_rec(i))).collect(); self.sel = s; }
+            return;
+        }
+        let refs = self.miembros_vista(c);
+        if si && self.tx.as_ref().map_or(false, |t| refs.contains(&Ref::C(t.i))) { self.terminar_texto(); }
+        for &r in &refs {
+            let id = self.id_de(r).to_string();
+            let set = match r { Ref::P(_) => &mut self.bloq_p, Ref::C(_) => &mut self.bloq_c };
+            if si { set.insert(id); } else { set.remove(&id); }
+        }
+        if si { self.sel.retain(|r| !refs.contains(r)); }
+    }
+    /// Todo a la vista y sin bloquear (al salir del Estudio: lo exportado lleva todas las capas). Hay que repintar después.
+    pub fn mostrar_todo(&mut self) {
+        let habia = self.hay_ocultas();
+        self.ocultas_p.clear(); self.ocultas_c.clear(); self.bloq_p.clear(); self.bloq_c.clear(); self.rec_oculta = false; self.rec_bloqueada = false;
+        if habia { self.todo_vista(); }
+    }
+    /// Un clic en una fila del panel: elige lo suyo (Mayús: lo añade o lo quita). Lo oculto o bloqueado no se elige.
+    pub fn elegir_capa(&mut self, c: &Capa, mayus: bool) -> bool {
+        if self.capa_oculta(c) || self.capa_bloqueada(c) { return false; }
+        let g = self.miembros(c); if g.is_empty() { return false; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        if mayus { if g.iter().all(|r| self.sel.contains(r)) { self.sel.retain(|q| !g.contains(q)); } else { for q in g { if !self.sel.contains(&q) { self.sel.push(q); } } } }
+        else { self.sel = g; }
+        true
+    }
+    fn z_de(&self, r: Ref) -> (u8, f64) { match r { Ref::P(i) => (self.sc.piezas[i].layer, self.sc.piezas[i].z), Ref::C(i) => (self.sc.cajas[i].layer, self.sc.cajas[i].z) } }
+    /// Los elementos de una capa de pintado en su orden (el de rehacer_orden: z, y a igual z las piezas antes que los textos).
+    fn elementos_capa(&self, l: u8) -> Vec<Ref> {
+        let mut els: Vec<(f64, Ref)> = self.sc.piezas.iter().enumerate().filter(|(_, e)| !e.del && e.layer == l).map(|(i, e)| (e.z, Ref::P(i)))
+            .chain(self.sc.cajas.iter().enumerate().filter(|(_, e)| !e.del && e.layer == l).map(|(i, e)| (e.z, Ref::C(i)))).collect();
+        els.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        els.into_iter().map(|x| x.1).collect()
+    }
+    /// Pone un bloque de elementos de la capa `l` justo después de `tras` (None: al principio, detrás de todo), con z entre
+    /// las de sus vecinos (si no caben, se numera la capa de nuevo). Devuelve si cambió el orden.
+    fn colocar(&mut self, l: u8, bloque: &[Ref], tras: Option<Ref>) -> bool {
+        let todos = self.elementos_capa(l);
+        let (blo, otros): (Vec<Ref>, Vec<Ref>) = todos.iter().partition(|r| bloque.contains(r));
+        if blo.is_empty() { return false; }
+        let pos = match tras { None => 0, Some(t) => match otros.iter().position(|&r| r == t) { Some(k) => k + 1, None => return false } };
+        let nuevo: Vec<Ref> = otros[..pos].iter().chain(&blo).chain(&otros[pos..]).copied().collect();
+        if nuevo == todos { return false; }
+        let (lo, hi) = (pos.checked_sub(1).map(|k| self.z_de(otros[k]).1), otros.get(pos).map(|&r| self.z_de(r).1));
+        let n = blo.len() as f64;
+        let zs: Option<Vec<f64>> = match (lo, hi) {
+            (Some(a), None) => Some((0..blo.len()).map(|k| (a + 1.0 + k as f64).floor()).collect()),
+            (None, Some(b)) => Some((0..blo.len()).map(|k| (b - n + k as f64).floor()).collect()),
+            (Some(a), Some(b)) => { let zs: Vec<f64> = (0..blo.len()).map(|k| a + (b - a) * (k as f64 + 1.0) / (n + 1.0)).collect();
+                if zs.iter().all(|&z| z > a && z < b) && zs.windows(2).all(|w| w[1] > w[0]) { Some(zs) } else { None } }
+            (None, None) => return false,
+        };
+        // con z enteras arriba o abajo del todo; entre dos vecinos, en medio; si no caben, toda la capa de nuevo (desde su z más baja)
+        let zs_ok = zs.filter(|zs| (lo.map_or(true, |a| zs[0] > a)) && (hi.map_or(true, |b| zs[zs.len() - 1] < b)));
+        let cambios: Vec<(Ref, f64)> = match zs_ok {
+            Some(zs) => blo.iter().copied().zip(zs).collect(),
+            None => { let base = self.z_de(todos[0]).1.floor(); nuevo.iter().enumerate().map(|(k, &r)| (r, base + k as f64)).filter(|&(r, z)| self.z_de(r).1 != z).collect() }
+        };
+        let muchos = cambios.len() > 300;
+        for (r, z) in cambios { match r { Ref::P(i) => self.sc.piezas[i].z = z, Ref::C(i) => self.sc.cajas[i].z = z } self.cambia_orden(r); }
+        // muchos elementos (la capa numerada de nuevo): se repinta todo de una vez (la zona entera va primero y absorbe las demás)
+        if muchos { self.sucio.clear(); self.todo_vista(); }
+        true
+    }
+    /// Cambia el orden de lo elegido dentro de su capa de pintado: al frente, una fila arriba, una abajo o al fondo (como
+    /// Ctrl+Mayús+], Ctrl+], Ctrl+[ y Ctrl+Mayús+[ de Photoshop). Es un cambio de la escena: se deshace. Una zona borrada va
+    /// entera; subir y bajar pasan por encima o por debajo de la fila de al lado del panel en la misma capa.
+    pub fn ordenar(&mut self, como: Orden) -> bool {
+        if self.sel.is_empty() { return false; }
+        if self.tx.is_some() { self.terminar_texto(); }
+        // las unidades: la fila de cada cosa elegida (una pieza de la recreación va sola)
+        let mut unidades: Vec<(Capa, Vec<Ref>)> = vec![];
+        for &r in &self.sel {
+            let c = match self.capa_de(r) { Capa::Recreacion => match r { Ref::P(i) => Capa::Pieza(i), _ => continue }, c => c };
+            if unidades.iter().any(|u| u.0 == c) { continue; }
+            let m = if let (Capa::Pieza(i), Ref::P(_)) = (&c, r) { vec![Ref::P(*i)] } else { self.miembros(&c) };
+            if !m.is_empty() { unidades.push((c, m)); }
+        }
+        if unidades.is_empty() { return false; }
+        let fut = self.fut.clone(); self.guardar();
+        let mut cambio = false;
+        match como {
+            Orden::AlFrente | Orden::AlFondo => {
+                let mut capas: Vec<u8> = unidades.iter().flat_map(|u| u.1.iter().map(|&r| self.z_de(r).0)).collect(); capas.sort(); capas.dedup();
+                for l in capas {
+                    let bloque: Vec<Ref> = unidades.iter().flat_map(|u| u.1.iter().copied()).filter(|&r| self.z_de(r).0 == l).collect();
+                    let tras = if como == Orden::AlFondo { None } else { self.elementos_capa(l).into_iter().filter(|r| !bloque.contains(r)).last() };
+                    if como == Orden::AlFrente && tras.is_none() { continue; }
+                    cambio |= self.colocar(l, &bloque, tras);
+                }
+            }
+            Orden::Subir | Orden::Bajar => {
+                let elegidas: Vec<Capa> = unidades.iter().map(|u| u.0.clone()).collect();
+                // de arriba abajo al subir, de abajo arriba al bajar (para que una unidad no salte a otra elegida)
+                let mut orden_u = unidades.clone();
+                orden_u.sort_by(|a, b| { let (za, zb) = (a.1.iter().map(|&r| self.z_de(r)).fold((0, f64::NEG_INFINITY), |m, z| if z > m { z } else { m }), b.1.iter().map(|&r| self.z_de(r)).fold((0, f64::NEG_INFINITY), |m, z| if z > m { z } else { m }));
+                    let o = zb.partial_cmp(&za).unwrap_or(std::cmp::Ordering::Equal); if como == Orden::Subir { o } else { o.reverse() } });
+                for (c, m) in orden_u {
+                    let filas = self.capas();
+                    let Some(k) = filas.iter().position(|f| f.capa == c) else { continue };
+                    let l = m.iter().map(|&r| self.z_de(r)).fold((0u8, f64::NEG_INFINITY), |a, z| if z > a { z } else { a }).0;
+                    // la fila de al lado en el panel, en la misma capa de pintado
+                    let vecina = if como == Orden::Subir { filas[..k].iter().rev().find(|f| f.capa != Capa::Recreacion && f.orden.0 == l) }
+                        else { filas[k + 1..].iter().find(|f| f.capa != Capa::Recreacion && f.orden.0 == l) };
+                    let Some(v) = vecina else { continue };
+                    if elegidas.contains(&v.capa) { continue; }
+                    let vm: Vec<Ref> = self.miembros(&v.capa).into_iter().filter(|&r| self.z_de(r).0 == l).collect();
+                    if vm.is_empty() { continue; }
+                    let bloque: Vec<Ref> = m.iter().copied().filter(|&r| self.z_de(r).0 == l).collect();
+                    let els: Vec<Ref> = self.elementos_capa(l).into_iter().filter(|r| !bloque.contains(r)).collect();
+                    let tras = if como == Orden::Subir { els.iter().rposition(|r| vm.contains(r)).map(|p| els[p]) }
+                        else { els.iter().position(|r| vm.contains(r)).and_then(|p| p.checked_sub(1)).map(|p| els[p]) };
+                    if como == Orden::Subir && tras.is_none() { continue; }
+                    cambio |= self.colocar(l, &bloque, tras);
+                }
+            }
+        }
+        if !cambio { self.hist.pop(); self.fut = fut; return false; }
+        self.sincronizar();
+        true
+    }
+
     // ------------------------------------------------------------------------------------------------ texto
     /// tbCreate: una caja de texto nueva en (x, top), con la fuente y el tamaño de la última usada (o Montserrat al 6 % del lado
     /// menor), y empieza a escribir en ella. Devuelve su índice.
@@ -717,8 +967,9 @@ impl Estudio {
     /// Pega lo copiado 10 px abajo a la derecha de donde estaba, encima de todo, y lo deja elegido (Ctrl+V; otra vez, otros
     /// 10 px). Un texto del documento se pega como texto suelto con su estilo (el original se queda como estaba).
     pub fn pegar(&mut self) -> usize {
-        let Some(fu) = self.cat.clone() else { return 0 }; let cat = fu.cat();
-        if self.copiado.is_empty() { return 0; }
+        // las fuentes solo hacen falta para los textos: las piezas se pegan también sin ellas
+        let fu = self.cat.clone();
+        if self.copiado.is_empty() || (fu.is_none() && self.copiado.iter().all(|c| c.0.is_none())) { return 0; }
         if self.tx.is_some() { self.terminar_texto(); }
         self.guardar();
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
@@ -729,12 +980,13 @@ impl Estudio {
             mid += 1; mz += 1.0;
             if let Some((p, t)) = p {
                 t.dx += 10.0; t.dy += 10.0;
-                let mut q = p.clone(); q.id = format!("e{mid}"); q.uid = format!("u{mid}"); q.z = mz; q.del = false; q.exacta = false; q.doc_of = None; q.doc_cover = None; q.fondo = None;
+                let mut q = p.clone(); q.id = format!("e{mid}"); q.uid = format!("u{mid}"); q.z = mz; q.del = false; q.exacta = false; q.doc_of = None; q.doc_cover = None; q.fondo = None; q.by = "mano";
                 if q.layer == CAPA_OCULTA { q.layer = q.doc_layer.unwrap_or(CAPA_TEXTOS); } q.doc_layer = None;
                 self.tr.insert(q.id.clone(), *t);
                 self.sc.piezas.push(q); nueva.push(Ref::P(self.sc.piezas.len() - 1));
             }
-            if let Some(c) = c {
+            if let (Some(c), Some(fu)) = (c, fu.as_ref()) {
+                let cat = fu.cat();
                 c.x = tf(c.x + 10.0, 3); c.y = tf(c.y + 10.0, 3);
                 let mut e = c.clone(); e.id = format!("e{mid}"); e.uid = format!("u{mid}"); e.z = mz; e.del = false; e.by = "mano"; e.layer = CAPA_TEXTOS;
                 e.is_doc = false; e.doc_clean = false; e.doc_free = true; e.doc_room = None; e.doc_geo.clear(); e.doc_text.clear(); e.doc_offs.clear(); e.doc_merged = None;

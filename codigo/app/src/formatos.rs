@@ -1,5 +1,6 @@
 //! Formatos que la app de escritorio abre además de los del núcleo (PNG, JPG, TIFF y PSD, que se abren exactamente como
-//! Chrome 153): WebP, GIF, BMP e ICO (crate `image`, Rust puro), SVG (resvg) y PDF (hayro, Rust puro, una página).
+//! Chrome 153): WebP, GIF, BMP e ICO (crate `image`, Rust puro), JPEG XL (jxl-oxide, Rust puro), SVG (resvg) y PDF
+//! (hayro, Rust puro, una página).
 //!
 //! Igual que en el núcleo, lo transparente se pinta sobre blanco (drawImage en un lienzo blanco, misma fórmula comprobada
 //! contra Chrome) y los píxeles premultiplicados se guardan para el motor anterior. Estos lectores aún no se han comparado
@@ -20,7 +21,7 @@ const PX_DIBUJO: usize = 60_000_000;
 pub const PPP_PDF: f64 = 200.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Tipo { WebP, Gif, Bmp, Ico, Avif, Svg, Pdf }
+pub enum Tipo { WebP, Gif, Bmp, Ico, Avif, Jxl, Svg, Pdf }
 
 /// Qué es el archivo, por sus primeros bytes (y por la extensión solo en SVG, que es texto).
 /// None: lo abre el núcleo (PNG, JPG, TIFF, PSD…) o es un formato que el núcleo explica.
@@ -31,6 +32,8 @@ pub fn tipo(nombre: &str, b: &[u8]) -> Option<Tipo> {
     if b.len() >= 14 && b.starts_with(b"BM") { return Some(Tipo::Bmp); }
     if b.len() >= 6 && (b[0..4] == [0, 0, 1, 0] || b[0..4] == [0, 0, 2, 0]) && u16::from_le_bytes([b[4], b[5]]) > 0 && (n.ends_with(".ico") || n.ends_with(".cur")) { return Some(Tipo::Ico); }
     if b.len() >= 12 && &b[4..8] == b"ftyp" && (&b[8..12] == b"avif" || &b[8..12] == b"avis") { return Some(Tipo::Avif); }
+    // JPEG XL: el código suelto (FF 0A) o en su caja ISOBMFF (00 00 00 0C «JXL » 0D 0A 87 0A)
+    if b.starts_with(&[0xFF, 0x0A]) || (b.len() >= 12 && b[0..12] == *b"\0\0\0\x0CJXL \r\n\x87\n") { return Some(Tipo::Jxl); }
     match fnuc::sniff(b) {
         TipoNuc::Pdf => return Some(Tipo::Pdf),
         TipoNuc::Svg => return Some(Tipo::Svg),
@@ -56,6 +59,7 @@ pub fn abrir(nombre: &str, b: &[u8], pagina: usize, fuentes: &Path) -> Option<Re
         Tipo::Bmp => raster(b, image::ImageFormat::Bmp),
         Tipo::Ico => raster(b, image::ImageFormat::Ico),
         Tipo::Avif => Err("es una imagen AVIF, que la versión de escritorio todavía no abre. Expórtala como PNG o JPG.".to_string()),
+        Tipo::Jxl => jxl(b),
         Tipo::Svg => svg(b).map(|(w, h, premul)| Abierto { im: de_premul(w, h, premul), paginas: 1, ppp: 0 }),
         Tipo::Pdf => return Some(pdf(b, pagina, fuentes).map_err(|e| format!("No pude abrir «{nombre}»: {e}"))),
     };
@@ -110,6 +114,62 @@ fn raster(b: &[u8], f: image::ImageFormat) -> Result<Abierto, String> {
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width() as usize, rgba.height() as usize);
     Ok(Abierto { im: de_rgba(w, h, rgba.into_raw()), paginas: 1, ppp: 0 })
+}
+
+/// JPEG XL con jxl-oxide: primero solo la cabecera (el tamaño, ya girado según su orientación) y los topes; luego la
+/// imagen entera con un tope de memoria, girada, en sRGB de 8 bits (lo que no está en sRGB se convierte con la gestión del
+/// color de jxl-oxide; un perfil ICC incrustado que no sepa convertir sin un CMS externo se queda en su espacio) y la
+/// primera imagen si es una animación. Sin hilos de rayon: un archivo dañado puede hacer saltar un pánico dentro del
+/// lector, y así se atrapa en este hilo y sale como un error (un pánico en un hilo suelto de rayon cerraría la app).
+fn jxl(b: &[u8]) -> Result<Abierto, String> {
+    match entrada::atrapar(|| jxl_leer(b)) {
+        Ok(r) => r,
+        Err(_) => Err("el archivo está dañado (el lector de JPEG XL no pudo con él)".into()),
+    }
+}
+fn jxl_leer(b: &[u8]) -> Result<Abierto, String> {
+    use jxl_oxide::{AllocTracker, EnumColourEncoding, InitializeResult, JxlImage, JxlThreadPool, RenderingIntent};
+    let danado = |e: &dyn std::fmt::Display| format!("el archivo está dañado o usa una variante que no leo ({e})");
+    // 1. la cabecera: el tamaño antes de reservar nada
+    let mut un = JxlImage::builder().pool(JxlThreadPool::none()).build_uninit();
+    un.feed_bytes(b).map_err(|e| danado(&e))?;
+    let (w, h) = match un.try_init().map_err(|e| danado(&e))? {
+        InitializeResult::Initialized(i) => (i.width() as usize, i.height() as usize),
+        InitializeResult::NeedMoreData(_) => return Err("el archivo está cortado (falta la cabecera)".into()),
+    };
+    comprobar_tam(w, h)?;
+    // 2. la imagen, con un tope de memoria (jxl-oxide trabaja con muestras de 32 bits por canal)
+    let lim = memoria_lector() as usize;
+    if (w * h).saturating_mul(4 * 4) > lim { return Err(format!("la imagen mide {w} × {h} px, más de lo que cabe en la memoria libre")); }
+    let abrir = || JxlImage::builder().pool(JxlThreadPool::none()).alloc_tracker(AllocTracker::with_limit(lim)).read(std::io::Cursor::new(b)).map_err(|e| danado(&e));
+    let mut im = abrir()?;
+    if im.num_loaded_keyframes() == 0 { return Err("el archivo está cortado (no trae ninguna imagen entera)".into()); }
+    let ya_srgb = im.image_header().metadata.colour_encoding.is_srgb();
+    if !ya_srgb { im.request_color_encoding(EnumColourEncoding::srgb(RenderingIntent::Relative)); }
+    let render = match im.render_frame(0) {
+        Ok(r) => r,
+        // sin CMS externo, un perfil ICC no se convierte: se dibuja en su espacio de color
+        Err(_) if !ya_srgb => { im = abrir()?; im.render_frame(0).map_err(|e| danado(&e))? }
+        Err(e) => return Err(danado(&e)),
+    };
+    let fmt = im.pixel_format();
+    if fmt.has_black() { return Err("es un JPEG XL en CMYK, que no leo. Expórtalo en RGB (PNG o JPG).".into()); }
+    let asociado = im.image_header().metadata.ec_info.iter().find(|e| e.is_alpha()).and_then(|e| e.alpha_associated()).unwrap_or(false);
+    let mut st = render.stream();
+    let (sw, sh, nc) = (st.width() as usize, st.height() as usize, st.channels() as usize);
+    comprobar_tam(sw, sh)?;
+    if !(1..=4).contains(&nc) { return Err(format!("es un JPEG XL con {nc} canales, que no leo")); }
+    let mut buf = vec![0u8; sw * sh * nc];
+    st.write_to_buffer(&mut buf);
+    // gris, gris y alfa, RGB o RGBA
+    let mut rgba = vec![0u8; sw * sh * 4];
+    for (o, i) in rgba.chunks_exact_mut(4).zip(buf.chunks_exact(nc)) {
+        let (c, a) = match nc { 1 => ([i[0]; 3], 255), 2 => ([i[0]; 3], i[1]), 3 => ([i[0], i[1], i[2]], 255), _ => ([i[0], i[1], i[2]], i[3]) };
+        // alfa asociada (premultiplicada): se deshace para tener RGBA normal
+        let c = if asociado && a > 0 && a < 255 { c.map(|v| ((v as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8) } else { c };
+        o.copy_from_slice(&[c[0], c[1], c[2], a]);
+    }
+    Ok(Abierto { im: de_rgba(sw, sh, rgba), paginas: 1, ppp: 0 })
 }
 
 /// Escala a la que se dibuja un SVG o una página: tamaño propio; si es pequeño (lado mayor < 1024 px) se amplía por un
@@ -180,13 +240,16 @@ mod pruebas {
         assert_eq!(tipo("x.png", b"\x89PNG\r\n\x1a\n"), None);
         assert_eq!(tipo("a.svg", b"  <svg xmlns='http://www.w3.org/2000/svg'/>"), Some(Tipo::Svg));
         assert_eq!(tipo("a.pdf", b"%PDF-1.7\n"), Some(Tipo::Pdf));
+        assert_eq!(tipo("x", b"\xFF\x0A\x00"), Some(Tipo::Jxl));
+        assert_eq!(tipo("x", b"\0\0\0\x0CJXL \r\n\x87\n\0\0\0\x14ftyp"), Some(Tipo::Jxl));
     }
 
     #[test]
     fn archivos_rotos_dan_error_no_panico() {
         let f = Path::new(".");
         for (n, b) in [("a.gif", &b"GIF89a\xff\xff\xff\xff"[..]), ("a.webp", &b"RIFF\x10\0\0\0WEBPVP8 \0\0\0\0"[..]), ("a.bmp", &b"BM\0\0\0\0\0\0\0\0\0\0\0\0\0\0"[..]),
-                       ("a.svg", &b"<svg"[..]), ("a.pdf", &b"%PDF-1.4\n%%EOF"[..]), ("a.ico", &b"\0\0\x01\0\x01\0\xff\xff"[..])] {
+                       ("a.svg", &b"<svg"[..]), ("a.pdf", &b"%PDF-1.4\n%%EOF"[..]), ("a.ico", &b"\0\0\x01\0\x01\0\xff\xff"[..]),
+                       ("a.jxl", &b"\xff\x0a\xff\xff\xff"[..]), ("b.jxl", &b"\0\0\0\x0CJXL \r\n\x87\n"[..])] {
             match abrir(n, b, 0, f) { Some(Err(_)) => {}, Some(Ok(_)) => panic!("{n}: abrió un archivo roto"), None => panic!("{n}: no lo reconoció") }
         }
     }
@@ -223,6 +286,24 @@ mod pruebas {
         println!("formatos dañados: {ok} se abren, {err} dan error o no se reconocen, {} pánicos", malos.len());
         for m in malos.iter().take(10) { println!("  {m}"); }
         assert!(malos.is_empty());
+    }
+
+    /// Los JPEG XL sin pérdidas de prueba/formatos (código suelto y en su caja) se abren igual píxel a píxel que el PNG
+    /// del que salen (prueba/imagenes/openmoji_castillo.png, abierto por el núcleo).
+    #[test]
+    fn jxl_sin_perdidas_igual_que_el_png() {
+        let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba");
+        let png = recrear_nucleo::entrada::abrir_archivo(&d.join("imagenes/openmoji_castillo.png")).unwrap();
+        for n in ["castillo.jxl", "castillo_caja.jxl"] {
+            let b = std::fs::read(d.join("formatos").join(n)).unwrap();
+            assert_eq!(tipo(n, &b), Some(Tipo::Jxl), "{n}");
+            let a = abrir(n, &b, 0, Path::new(".")).unwrap().unwrap_or_else(|e| panic!("{n}: {e}"));
+            assert_eq!((a.im.w, a.im.h), (png.w, png.h), "{n}: tamaño");
+            let dist = a.im.rgba.chunks_exact(4).zip(png.rgba.chunks_exact(4)).filter(|(p, q)| p != q).count();
+            assert_eq!(dist, 0, "{n}: {dist} píxeles distintos del PNG");
+            assert_eq!(a.im.premul, png.premul, "{n}: lo premultiplicado (la transparencia) no es lo del PNG");
+            println!("{n}: {} × {} px, idéntico al PNG", a.im.w, a.im.h);
+        }
     }
 
     #[test]

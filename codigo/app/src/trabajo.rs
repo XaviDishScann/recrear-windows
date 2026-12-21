@@ -9,9 +9,9 @@ use recrear_nucleo::{entrada, escena_ant, exportar, nucleo, pintor, precision, s
 use std::sync::Arc;
 
 /// Las extensiones que ofrece el diálogo «Abrir». Soltar un archivo abre cualquiera: se reconoce por su contenido.
-pub const EXTENSIONES: &[&str] = &["png", "jpg", "jpeg", "pdf", "svg", "svgz", "webp", "gif", "bmp", "ico", "tif", "tiff", "psd"];
+pub const EXTENSIONES: &[&str] = &["png", "jpg", "jpeg", "pdf", "svg", "svgz", "webp", "gif", "bmp", "ico", "jxl", "tif", "tiff", "psd"];
 /// Los formatos, para el texto de la zona de soltar.
-pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
+pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, JPEG XL, TIFF o PSD";
 
 /// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
 /// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).

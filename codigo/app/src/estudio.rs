@@ -16,12 +16,17 @@
 //!   el mismo hueco (con 3 o más); una zona borrada se mueve entera.
 //! - Buscar y reemplazar (Ctrl+F) en todos los textos: ir de uno a otro (Intro), cambiar el elegido o todos de una vez
 //!   (un solo deshacer); sin «Aa», sin distinguir mayúsculas y minúsculas.
+//! - Capas (F7, botón «Capas»): a la izquierda, de delante a atrás, cada texto, el relleno de cada zona borrada, cada
+//!   pieza pegada o duplicada y, abajo, «Recreación (N piezas)». Clic: elegir (Mayús: añadir); doble clic: ir a ella; lo
+//!   que se elige en el lienzo se marca en la lista. El ojo oculta mientras se edita (se exporta igual) y el candado
+//!   bloquea (se ve, no se elige); ninguno de los dos se deshace ni cuenta como cambio. Al frente, subir, bajar y al fondo
+//!   (Ctrl+Mayús+], Ctrl+], Ctrl+[, Ctrl+Mayús+[) cambian el orden dentro de su capa y sí se deshacen.
 //! - Borrar zona (E): arrastrar un rectángulo (un sello, una firma, una mancha) y se rellena con lo de alrededor, como el
 //!   relleno según el contenido de Photoshop; el relleno se elige entero con un clic y se mueve, se borra o se deshace.
 //!
 //! Lo pinta y lo mide `recrear_estudio` por zonas; aquí solo se sube a la GPU la zona que cambió.
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
-use recrear_estudio::{Estudio, Ref};
+use recrear_estudio::{Capa, Estudio, Orden, Ref};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Herramienta { Elegir, Texto, Cuentagotas, Borrar }
@@ -58,6 +63,12 @@ pub struct Vista {
     nota_desde: Option<std::time::Instant>,
     /// buscar y reemplazar (Ctrl+F): lo que se busca, por qué se cambia, si distingue mayúsculas y por cuál va
     pub buscar: Option<Busqueda>,
+    /// el panel de capas (F7): si se ve, lo elegido la última vez que se miró (para llevar la lista a lo que se elige en
+    /// el lienzo), las filas que se veían y el alto de la lista
+    pub capas: bool,
+    capas_sel: Vec<Ref>,
+    capas_rango: std::ops::Range<usize>,
+    capas_alto: f32,
 }
 
 #[derive(Default, Clone)]
@@ -66,7 +77,8 @@ pub struct Busqueda { pub q: String, pub por: String, pub exacto: bool, pub i: u
 impl Default for Vista {
     fn default() -> Self {
         Vista { herramienta: Herramienta::Elegir, k: 1.0, vb: (0.0, 0.0), lienzo: Rect::NOTHING, ajustado: false, tex: None, arrastre: None, espacio: false,
-            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None, buscar: None, nota_vista: String::new(), nota_desde: None }
+            escribiendo_pct: None, ultima_tecla: std::time::Instant::now(), color_txt: String::new(), tiempos: vec![], leyendo: false, texto_listo: false, nota: String::new(), buscar_fuente: String::new(), texto_caja: None, buscar: None, nota_vista: String::new(), nota_desde: None,
+            capas: false, capas_sel: vec![], capas_rango: 0..0, capas_alto: 0.0 }
     }
 }
 
@@ -131,6 +143,8 @@ impl Vista {
             ui.selectable_value(&mut self.herramienta, Herramienta::Texto, "Texto").on_hover_text("Un texto nuevo: clic donde quieras (T)");
             ui.selectable_value(&mut self.herramienta, Herramienta::Cuentagotas, "Cuentagotas").on_hover_text("Clic en la imagen: lo elegido toma el color exacto del Original en ese punto (I)");
             ui.selectable_value(&mut self.herramienta, Herramienta::Borrar, "Borrar zona").on_hover_text("Arrastra un rectángulo sobre lo que quieras quitar (un sello, una firma, una mancha): se rellena con lo de alrededor (E)");
+            ui.separator();
+            ui.toggle_value(&mut self.capas, "Capas").on_hover_text("Panel de capas: elegir, ocultar, bloquear y ordenar lo que hay en la imagen (F7)");
             ui.separator();
             if ui.add_enabled(!est.hist.is_empty(), egui::Button::new("Deshacer")).on_hover_text("Ctrl+Z").clicked() { est.deshacer(); }
             if ui.add_enabled(!est.fut.is_empty(), egui::Button::new("Rehacer")).on_hover_text("Ctrl+Mayús+Z").clicked() { est.rehacer(); }
@@ -300,6 +314,94 @@ impl Vista {
         if c != recrear_estudio::Estilo::default() { est.estilo(&c); }
     }
 
+    /// El panel de capas (F7), de delante a atrás: cada texto, el relleno de cada zona borrada, cada pieza puesta a mano y,
+    /// abajo, la recreación entera. Clic en una fila: elegirla (Mayús: añadirla); doble clic: ir a ella. El ojo la oculta
+    /// mientras se edita (se exporta igual) y el candado la bloquea (se ve, pero no se elige). Arriba, al frente, subir,
+    /// bajar y al fondo lo elegido (Ctrl+Mayús+], Ctrl+], Ctrl+[, Ctrl+Mayús+[), que sí se deshace.
+    fn panel_capas(&mut self, ui: &mut egui::Ui, est: &mut Estudio, acento: Color32) {
+        let flojo = ui.visuals().weak_text_color(); let texto = ui.visuals().text_color();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Capas").strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let hay = !est.sel.is_empty();
+                // de derecha a izquierda: al fondo, bajar, subir, al frente
+                for (o, ayuda) in [(Orden::AlFondo, "Al fondo (Ctrl+Mayús+[)"), (Orden::Bajar, "Bajar una capa (Ctrl+[)"), (Orden::Subir, "Subir una capa (Ctrl+])"), (Orden::AlFrente, "Al frente (Ctrl+Mayús+])")] {
+                    if boton_orden(ui, o, ayuda, hay).clicked() { est.ordenar(o); }
+                }
+            });
+        });
+        ui.add_space(4.0);
+        let filas = est.capas();
+        let alto = 26.0;
+        // lo elegido en el lienzo: la lista va a su fila si no se ve
+        let mut ir: Option<f32> = None;
+        if est.sel != self.capas_sel {
+            if let Some(k) = est.sel.first().map(|&r| est.capa_de(r)).and_then(|c| filas.iter().position(|f| f.capa == c)) {
+                if !self.capas_rango.contains(&k) || self.capas_rango.end.saturating_sub(self.capas_rango.start) == 0 { ir = Some((k as f32 * alto - self.capas_alto / 2.0 + alto / 2.0).max(0.0)); }
+            }
+            self.capas_sel = est.sel.clone();
+        }
+        let mut sa = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("capas_lista");
+        if let Some(o) = ir { sa = sa.vertical_scroll_offset(o); }
+        let mayus = ui.input(|i| i.modifiers.shift);
+        let mut accion: Option<(Capa, u8)> = None; // 0 elegir, 1 ocultar/enseñar, 2 bloquear/desbloquear, 3 ir a ella
+        let out = sa.show_rows(ui, alto, filas.len(), |ui, rango| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            self.capas_rango = rango.clone();
+            for k in rango {
+                let f = &filas[k];
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), alto), Sense::CLICK);
+                let (oculta, bloqueada) = (est.capa_oculta(&f.capa), est.capa_bloqueada(&f.capa));
+                let elegida = est.miembros(&f.capa).iter().any(|q| est.sel.contains(q));
+                let nombre = nombre_capa(est, f);
+                let resp = resp.on_hover_text(match (&f.capa, bloqueada) { (Capa::Recreacion, _) => "La imagen recreada: no se elige desde aquí (clic en el lienzo)", (_, true) => "Bloqueada: se ve, pero no se elige", _ => "Clic: elegir (Mayús: añadir). Doble clic: ir a ella" });
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, elegida, format!("Capa {nombre}")));
+                let p = ui.painter_at(r);
+                if elegida { p.rect_filled(r.shrink2(egui::vec2(0.0, 1.0)), 6, acento.gamma_multiply(0.22)); } else if resp.hovered() { p.rect_filled(r.shrink2(egui::vec2(0.0, 1.0)), 6, ui.visuals().widgets.hovered.weak_bg_fill); }
+                // el ojo y el candado
+                let ojo = Rect::from_center_size(Pos2::new(r.left() + 12.0, r.center().y), egui::vec2(20.0, 20.0));
+                let candado = Rect::from_center_size(Pos2::new(r.left() + 32.0, r.center().y), egui::vec2(18.0, 20.0));
+                let ro = ui.interact(ojo, ui.scope_id().with(("capa_ojo", k)), Sense::CLICK).on_hover_text(if oculta { "Enseñar" } else { "Ocultar mientras editas (se exporta igual)" });
+                ro.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {nombre}", if oculta { "Enseñar" } else { "Ocultar" })));
+                let rc = ui.interact(candado, ui.scope_id().with(("capa_candado", k)), Sense::CLICK).on_hover_text(if bloqueada { "Desbloquear" } else { "Bloquear: se ve, pero no se elige" });
+                rc.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {nombre}", if bloqueada { "Desbloquear" } else { "Bloquear" })));
+                icono_ojo(&p, ojo, !oculta, if ro.hovered() { texto } else if oculta { flojo.gamma_multiply(0.6) } else { flojo });
+                if bloqueada || rc.hovered() || resp.hovered() { icono_candado(&p, candado, bloqueada, if rc.hovered() { texto } else if bloqueada { texto } else { flojo.gamma_multiply(0.5) }); }
+                // la muestra: «T» para un texto, el color para lo demás
+                let m = Rect::from_center_size(Pos2::new(r.left() + 52.0, r.center().y), egui::vec2(14.0, 14.0));
+                match &f.capa {
+                    Capa::Texto(i) => { p.text(m.center(), egui::Align2::CENTER_CENTER, "T", egui::FontId::new(13.0, egui::FontFamily::Name("fuerte".into())), lienzo_color(&est.sc.cajas[*i].fill, texto)); }
+                    Capa::Recreacion => { for (j, c) in [(0, Color32::from_rgb(0xE5, 0x24, 0x3B)), (1, Color32::from_rgb(0x16, 0xA3, 0x4A)), (2, Color32::from_rgb(0x25, 0x63, 0xEB))] { p.rect_filled(Rect::from_min_size(m.min + egui::vec2(j as f32 * 5.0, 0.0), egui::vec2(4.0, 14.0)), 1, c); } }
+                    _ => { let fill = est.miembros(&f.capa).first().map(|&q| match q { Ref::P(i) => est.sc.piezas[i].fill.clone(), Ref::C(i) => est.sc.cajas[i].fill.clone() }).unwrap_or_default();
+                        p.rect_filled(m, 3, lienzo_color(&fill, flojo)); p.rect_stroke(m, 3, Stroke::new(1.0, flojo.gamma_multiply(0.5)), StrokeKind::Inside); }
+                }
+                let col = if oculta { flojo.gamma_multiply(0.7) } else if matches!(f.capa, Capa::Recreacion) { flojo } else { texto };
+                let mut job = egui::text::LayoutJob::simple_singleline(nombre.clone(), egui::FontId::proportional(13.0), col);
+                job.wrap = egui::text::TextWrapping { max_width: r.right() - (r.left() + 64.0) - 4.0, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+                let g = ui.painter().layout_job(job);
+                p.galley(Pos2::new(r.left() + 64.0, r.center().y - g.size().y / 2.0), g, col);
+                if ro.clicked() { accion = Some((f.capa.clone(), 1)); }
+                else if rc.clicked() { accion = Some((f.capa.clone(), 2)); }
+                else if resp.double_clicked() { accion = Some((f.capa.clone(), 3)); }
+                else if resp.clicked() { accion = Some((f.capa.clone(), 0)); }
+            }
+        });
+        self.capas_alto = out.inner_rect.height();
+        if let Some((c, que)) = accion {
+            match que {
+                1 => { let o = est.capa_oculta(&c); est.ocultar(&c, !o); }
+                2 => { let b = est.capa_bloqueada(&c); est.bloquear(&c, !b); }
+                3 => { if est.elegir_capa(&c, false) { if let Some(b) = est.caja_sel() { self.ir_a(b); } } }
+                _ => { est.elegir_capa(&c, mayus); }
+            }
+            self.capas_sel = est.sel.clone();
+        }
+        if est.hay_ocultas() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("Lo oculto solo no se ve mientras editas: «Listo» y exportar lo llevan.").weak().size(11.5));
+        }
+    }
+
     /// El Estudio entero. Devuelve Listo o Cancelar cuando se pulsan.
     pub fn ui(&mut self, ui: &mut egui::Ui, est: &mut Estudio) -> Accion {
         let ctx = ui.ctx().clone();
@@ -309,6 +411,9 @@ impl Vista {
             acc = self.barra(ui, est, acento);
             if self.buscar.is_some() { ui.add_space(4.0); self.barra_buscar(ui, est); }
         });
+        if self.capas {
+            egui::Panel::left("estudio_capas").resizable(false).default_size(224.0).frame(egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(8, 10))).show(ui, |ui| self.panel_capas(ui, est, acento));
+        }
         if !est.sel.is_empty() && est.tx.is_none() {
             egui::Panel::right("estudio_inspector").resizable(false).default_size(264.0).frame(egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| self.inspector(ui, est));
         }
@@ -476,6 +581,9 @@ impl Vista {
                         egui::Key::I if !cmd => self.herramienta = Herramienta::Cuentagotas,
                         egui::Key::E if !cmd => self.herramienta = Herramienta::Borrar,
                         egui::Key::D if cmd => { est.duplicar(); }
+                        egui::Key::F7 => self.capas = !self.capas,
+                        egui::Key::CloseBracket if cmd => { est.ordenar(if modifiers.shift { Orden::AlFrente } else { Orden::Subir }); }
+                        egui::Key::OpenBracket if cmd => { est.ordenar(if modifiers.shift { Orden::AlFondo } else { Orden::Bajar }); }
                         egui::Key::F if cmd => { if self.buscar.is_none() { self.buscar = Some(Busqueda::default()); } else if let Some(b) = self.buscar.as_mut() { b.foco = false; } }
                         egui::Key::Num0 => self.ajustar(est.sc.w, est.sc.h),
                         egui::Key::Num1 => { let f = 1.0 / self.k; self.zoom(f, None); }
@@ -492,4 +600,64 @@ impl Vista {
             }
         }
     }
+}
+
+/// El nombre de una fila del panel de capas: el texto mismo, «Relleno N», «Forma» o la recreación con cuántas piezas tiene.
+pub fn nombre_capa(est: &Estudio, f: &recrear_estudio::Fila) -> String {
+    match &f.capa {
+        Capa::Texto(i) => { let t: String = est.sc.cajas[*i].plain().split_whitespace().collect::<Vec<_>>().join(" "); if t.is_empty() { "(texto vacío)".into() } else { t.chars().take(80).collect() } }
+        Capa::Zona(t) => format!("Relleno {}", t.trim_start_matches("zona:")),
+        Capa::Pieza(i) => { let e = &est.sc.piezas[*i]; if e.runs.is_some() { "Forma (relleno)".into() } else { format!("Forma {} × {}", e.bb[2].round(), e.bb[3].round()) } }
+        Capa::Recreacion => format!("Recreación ({} piezas)", crate::app::miles(f.n)),
+    }
+}
+
+fn lienzo_color(hex: &str, si_no: Color32) -> Color32 {
+    match u32::from_str_radix(hex.get(1..7).unwrap_or(""), 16) { Ok(v) => Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8), Err(_) => si_no }
+}
+
+/// Un ojo: abierto (la capa se ve) o cerrado (una raya con pestañas).
+fn icono_ojo(p: &egui::Painter, r: Rect, abierto: bool, c: Color32) {
+    let (cx, cy, w, h) = (r.center().x, r.center().y, 7.0f32, 4.2f32);
+    let curva = |arriba: bool| -> Vec<Pos2> { (0..=12).map(|k| { let t = k as f32 / 12.0; let x = -w + 2.0 * w * t; let y = h * (1.0 - (x / w).powi(2)); Pos2::new(cx + x, cy + if arriba { -y } else { y }) }).collect() };
+    let s = Stroke::new(1.3, c);
+    if abierto {
+        p.add(egui::Shape::line(curva(true), s)); p.add(egui::Shape::line(curva(false), s));
+        p.circle_filled(Pos2::new(cx, cy), 2.0, c);
+    } else {
+        p.add(egui::Shape::line(curva(false), s));
+        for x in [-4.0f32, 0.0, 4.0] { let y = h * (1.0 - (x / w).powi(2)); p.line_segment([Pos2::new(cx + x, cy + y), Pos2::new(cx + x * 1.25, cy + y + 2.5)], s); }
+    }
+}
+
+/// Un candado: cerrado (bloqueada) o abierto.
+fn icono_candado(p: &egui::Painter, r: Rect, cerrado: bool, c: Color32) {
+    let (cx, cy) = (r.center().x, r.center().y + 2.0);
+    let cuerpo = Rect::from_center_size(Pos2::new(cx, cy + 1.5), egui::vec2(10.0, 7.5));
+    p.rect_filled(cuerpo, 1.5, c);
+    let dx = if cerrado { 0.0 } else { 3.5 };
+    let arco: Vec<Pos2> = (0..=10).map(|k| { let a = std::f32::consts::PI * (1.0 + k as f32 / 10.0); Pos2::new(cx + dx + 3.2 * a.cos(), cy - 2.5 + 3.6 * a.sin()) }).collect();
+    let mut puntos = vec![Pos2::new(cx + dx - 3.2, cuerpo.top())]; puntos.extend(arco); puntos.push(Pos2::new(cx + dx + 3.2, if cerrado { cuerpo.top() } else { cy - 2.5 }));
+    p.add(egui::Shape::line(puntos, Stroke::new(1.4, c)));
+}
+
+/// Un botón pequeño de orden (al frente, subir, bajar, al fondo) con su flecha dibujada.
+fn boton_orden(ui: &mut egui::Ui, o: Orden, ayuda: &str, activo: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(24.0, 22.0), if activo { Sense::CLICK } else { Sense::hover() });
+    let resp = resp.on_hover_text(ayuda);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, activo, ayuda));
+    let v = ui.visuals();
+    if activo && resp.hovered() { ui.painter().rect_filled(r, 6, v.widgets.hovered.weak_bg_fill); }
+    let c = if activo { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) };
+    let (cx, cy) = (r.center().x, r.center().y); let s = Stroke::new(1.5, c);
+    let arriba = matches!(o, Orden::AlFrente | Orden::Subir);
+    let d = if arriba { -1.0 } else { 1.0 };
+    p_flecha(ui.painter(), cx, cy, d, s);
+    if matches!(o, Orden::AlFrente | Orden::AlFondo) { ui.painter().line_segment([Pos2::new(cx - 5.0, cy + d * 6.5), Pos2::new(cx + 5.0, cy + d * 6.5)], s); }
+    resp
+}
+fn p_flecha(p: &egui::Painter, cx: f32, cy: f32, d: f32, s: Stroke) {
+    p.line_segment([Pos2::new(cx, cy - d * 5.0), Pos2::new(cx, cy + d * 4.0)], s);
+    p.line_segment([Pos2::new(cx - 4.0, cy + d * 0.5), Pos2::new(cx, cy + d * 4.5)], s);
+    p.line_segment([Pos2::new(cx + 4.0, cy + d * 0.5), Pos2::new(cx, cy + d * 4.5)], s);
 }

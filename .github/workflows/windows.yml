@@ -93,6 +93,14 @@ jobs:
             if ($LASTEXITCODE) { Write-Host "FALLO ventana" $c[1]; $mal++ } else { Write-Host "OK ventana" $c[1] }
           }
           exit $mal
+      - name: Panel de capas del Estudio en la ventana (F7, ocultar, duplicar, al fondo, deshacer, «Listo» con capas ocultas)
+        if: (success() || failure()) && !inputs.solo_arranque
+        shell: pwsh
+        working-directory: codigo/app
+        env:
+          WGPU_BACKEND: dx12
+          RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/capas
+        run: cargo test --release --locked --test capas -- --nocapture
       - name: Reunir el programa, el instalador y el .exe portable
         if: always()
         shell: pwsh

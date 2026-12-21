@@ -1,7 +1,8 @@
 """Genera los archivos de prueba de los formatos que abre la app de escritorio además de PNG/JPG/TIFF/PSD.
 Todos salen de prueba/imagenes/openmoji_castillo.png (OpenMoji, CC BY-SA 4.0) o están escritos aquí a mano.
-Uso: python prueba/formatos/generar.py   (necesita Pillow; los archivos ya generados están en el repositorio)"""
-import os, zlib
+Uso: python prueba/formatos/generar.py   (necesita Pillow y, para el JPEG XL, ffmpeg con libjxl; los archivos ya generados
+están en el repositorio)"""
+import os, struct, subprocess, zlib
 from PIL import Image
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -44,4 +45,18 @@ def pdf(paginas):
     return bytes(out)
 
 open(os.path.join(AQUI, "documento.pdf"), "wb").write(pdf(["Factura 2025", "Pagina 2"]))
+
+def jxl():
+    """JPEG XL sin pérdidas (distancia 0) del castillo con su transparencia: el código suelto (FF 0A, como lo escribe
+    libjxl) y el mismo código en su caja ISOBMFF (firma «JXL », ftyp y jxlc), que es como lo guardan muchos programas.
+    Los dos se tienen que abrir igual píxel a píxel que el PNG."""
+    suelto = os.path.join(AQUI, "castillo.jxl")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", os.path.join(AQUI, "..", "imagenes", "openmoji_castillo.png"),
+                    "-pix_fmt", "rgba", "-c:v", "libjxl", "-distance", "0", "-effort", "7", suelto], check=True)
+    cs = open(suelto, "rb").read()
+    assert cs[:2] == b"\xff\x0a", "libjxl no escribió el código suelto"
+    caja = lambda t, d: struct.pack(">I", 8 + len(d)) + t + d
+    open(os.path.join(AQUI, "castillo_caja.jxl"), "wb").write(b"\0\0\0\x0cJXL \r\n\x87\n" + caja(b"ftyp", b"jxl \0\0\0\0jxl ") + caja(b"jxlc", cs))
+
+jxl()
 print("hecho:", sorted(f for f in os.listdir(AQUI) if f != "generar.py"))
