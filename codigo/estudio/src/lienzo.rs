@@ -69,7 +69,7 @@ pub fn pintar_pieza(cv: &Canvas, e: &Pieza, camino_hecho: Option<&Path>, t: Opti
 
 /// Una caja de texto, como editable::pintar: cada tramo con su fuente, su giro alrededor del centro de su caja.
 pub fn pintar_caja(cv: &Canvas, e: &Caja, cat: &Catalogo) {
-    let Some(cara) = ed::cara_de_it(cat, &e.font, e.wt, e.it) else { return; };
+    let Some(cara) = ed::cara_caja(cat, e) else { return; };
     let l = ed::maquetar(e, cat);
     cv.save();
     if let Some(t) = e.t.as_ref().filter(|t| t.dx != 0.0 || t.dy != 0.0 || t.rot != 0.0) {
