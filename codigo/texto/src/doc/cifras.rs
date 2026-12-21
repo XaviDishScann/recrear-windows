@@ -12,6 +12,7 @@ use std::sync::Arc;
 // cuando su similitud coseno con la tinta es mayor que 0,80.
 const UMBRAL: f32 = 0.20;
 
+#[derive(Clone)]
 struct Muestra {
     x: usize,
     y: usize,
@@ -186,6 +187,28 @@ impl Modelo {
         mejor
     }
 
+    pub(super) fn contorno(
+        &self,
+        src: &Img,
+        f: &crate::ocr::Fuente,
+        texto: &str,
+        a: Encaje,
+    ) -> Option<crate::afinar::Afinado> {
+        // El contorno sin hinting se coloca al subpíxel. Se conserva el cuerpo reconocido
+        // y el avance natural para que al editar otra cifra siga cabiendo en la celda.
+        let medir = |x, y, vueltas| {
+            crate::afinar::linea_lim(
+                src, &self.cara, texto, a.size, 0.0, 0.0, x, y, 0.0, &f.fill, &f.bg, 0.20, 0.08, vueltas,
+            )
+        };
+        let inicial = medir(a.x, a.y, 0)?;
+        let desplazado = medir(a.x, a.y, 80)
+            .filter(|r| (r.x - a.x).abs() <= 1.0 && (r.y - a.y).abs() <= 1.0)
+            .and_then(|r| medir(r.x, r.y, 0))
+            .filter(|r| r.err < inicial.err);
+        Some(desplazado.unwrap_or(inicial))
+    }
+
     pub(super) fn encaje(&self, src: &Img, fila: &Fila) -> Option<Encaje> {
         let m = Muestra::de(src, &fila.p)?;
         self.medir(&m, &fila.f.as_ref()?.text).filter(|a| a.error < UMBRAL)
@@ -270,9 +293,331 @@ fn votar(muestras: &[(Muestra, &str)], filas: &[Fila], candidatas: &[Fam]) -> Op
     Some(modelos.swap_remove(k))
 }
 
+// Una tabla puede tener referencias en negrita e importes en otra familia.
+// Se agrupa por la tinta real de cada línea, sin exigir ancho uniforme. Las
+// coordenadas se comparan con la primera fila para que la columna no derive.
+fn grupo(ms: &[(usize, Muestra)], usados: &[bool], k: usize) -> Vec<usize> {
+    let m = &ms[k].1;
+    (0..3)
+        .map(|lado| {
+            let eje = |a: &Muestra| [a.x, a.x + a.w / 2, a.x + a.w][lado];
+            let mut grupo = vec![k];
+            let mut fin = m.y + m.h;
+            for j in k + 1..ms.len() {
+                let n = &ms[j].1;
+                if n.y > fin + 5 * m.h {
+                    break;
+                }
+                if !usados[j] && n.y >= fin && m.h.abs_diff(n.h) <= 3 && eje(m).abs_diff(eje(n)) <= (m.h / 2).max(3) {
+                    grupo.push(j);
+                    fin = n.y + n.h;
+                }
+            }
+            grupo
+        })
+        .max_by_key(Vec::len)
+        .unwrap()
+}
+
+fn sin_bordes(t: &str) -> &str {
+    t.trim_matches(['|', ']', '[', '¦'])
+        .trim()
+        .trim_end_matches(['.', ','])
+        .trim()
+}
+
+// Es solo una hipótesis para reconocer la fuente. Para aceptar cualquier
+// cambio se vuelven a comparar por separado los píxeles de cada alternativa.
+fn plantilla(t: &str, signo: Option<char>) -> String {
+    let s = sin_bordes(t)
+        .replace(['–', '—'], "-")
+        .replace(", ", ",")
+        .replace(". ", ".");
+    match signo {
+        Some(c) if s.ends_with(c) || s.ends_with(|d: char| d.is_ascii_digit()) => {
+            format!("{} {c}", s.trim_end_matches(c).trim_end())
+        }
+        _ => s,
+    }
+}
+
+fn opciones(texto: &str, signo: Option<char>, decimales: &[usize]) -> Vec<String> {
+    let t = sin_bordes(texto);
+    let mut o = vec![texto.to_owned(), t.to_owned(), plantilla(texto, signo)];
+    if t.contains(' ') {
+        o.push(t.replace(' ', ""));
+    }
+    if let Some(c) = signo.filter(|&c| t.ends_with(c) || t.ends_with(|d: char| d.is_ascii_digit())) {
+        let b = t.trim_end_matches(c).trim_end();
+        o.push(format!("{b}{c}"));
+        // Un porcentaje a veces se leyó como dos signos, con un dígito
+        // aislado entre el importe y el %. Nunca se recorta un dígito unido.
+        if c == '%' && t.ends_with(c) {
+            if let Some((a, resto)) = b.rsplit_once(' ') {
+                if resto.len() == 1
+                    && resto.as_bytes()[0].is_ascii_digit()
+                    && a.rsplit_once(['.', ','])
+                        .is_some_and(|(_, cola)| cola.len() >= 2 && cola.bytes().all(|d| d.is_ascii_digit()))
+                {
+                    o.push(format!("{a} {c}"));
+                    o.push(format!("{a}{c}"));
+                }
+            }
+        }
+    }
+    if t.bytes().all(|d| d.is_ascii_digit()) {
+        for &d in decimales {
+            if t.len() > d {
+                let (a, b) = t.split_at(t.len() - d);
+                for c in ['.', ','] {
+                    o.push(format!("{a}{c}{b}"));
+                }
+            }
+        }
+    }
+    for (i, c) in t.char_indices() {
+        if matches!(c, '.' | ',') {
+            let mut v = t.to_owned();
+            v.replace_range(i..i + 1, if c == ',' { "." } else { "," });
+            o.push(v);
+        }
+    }
+    o.sort();
+    o.dedup();
+    o
+}
+
+fn lectura(
+    modelo: &Modelo,
+    m: &Muestra,
+    t: &str,
+    signo: Option<char>,
+    decimales: &[usize],
+) -> Option<(String, Encaje)> {
+    let mut a: Vec<_> = opciones(t, signo, decimales)
+        .into_iter()
+        .filter_map(|s| modelo.medir(m, &s).map(|e| (s, e)))
+        .collect();
+    a.sort_by(|a, b| a.1.error.total_cmp(&b.1.error));
+    let (mejor, e) = a.first()?;
+    if e.error >= 0.13 {
+        return None;
+    }
+    let original = a.iter().find(|(s, _)| s == t);
+    if mejor != t {
+        let pierde_digito = super::ndig(mejor) != super::ndig(t);
+        let mejora = original.map_or(1.0, |(_, q)| q.error) - e.error;
+        let margen = a.get(1).map_or(1.0, |(_, q)| q.error) - e.error;
+        let seguro = if pierde_digito {
+            e.error < 0.05 && mejora > 0.20 && margen > 0.10
+        } else {
+            e.error < 0.11 && mejora > 0.01 && margen > 0.005
+        };
+        if !seguro {
+            return original.filter(|(_, q)| q.error < 0.13).cloned();
+        }
+    }
+    Some((mejor.clone(), *e))
+}
+
+fn aplicar(src: &Img, modelo: &Modelo, fam: &Fam, r: &mut Fila, texto: String, a: Encaje, log: &mut super::DocLog) {
+    let Some(f) = r.f.as_mut() else { return };
+    if f.text == texto
+        && f.nombre() == modelo.cara.fam
+        && f.wt == modelo.cara.wt
+        && !f.it
+        && (f.size - a.size).abs() < 0.01
+    {
+        return;
+    }
+    // El editor dibuja sin hinting. Se verifica también el contorno
+    // vectorial contra el ajuste anterior, como en fuente_de_lo_corto.
+    let Some(e0) = crate::afinar::error_tal_cual(src, f) else {
+        return;
+    };
+    let Some(ajuste) = modelo.contorno(src, f, &texto, a) else {
+        return;
+    };
+    if ajuste.err > 3.0 * e0 {
+        return;
+    }
+    if texto != f.text {
+        log.var_log.push(format!("{} → {} (columna)", f.text, texto));
+        r.read_text.get_or_insert_with(|| f.text.clone());
+        r.variant = Some("columna".into());
+        r.text = texto.clone();
+        f.text = texto;
+    }
+    f.fam = fam.f.clone();
+    f.src = fam.f.src;
+    f.wt = modelo.cara.wt;
+    f.it = false;
+    f.x = ajuste.x;
+    f.y = ajuste.y;
+    f.size = a.size;
+    f.ang = 0.;
+    f.esc = 1.;
+    f.sp = 0.;
+    f.ws = 0.;
+    if let Some(c) = crate::afinar::color_texto(src, &modelo.cara, f) {
+        f.fill = c;
+    }
+}
+
+pub(super) fn columnas(src: &Img, filas: &mut [Fila], todas: &[Fam], log: &mut super::DocLog) {
+    if [
+        "RECREAR_SIN_COLUMNAS_CIFRAS",
+        "RECREAR_SIN_CORTO",
+        "RECREAR_SIN_CUADRICULA",
+    ]
+    .iter()
+    .any(|n| std::env::var_os(n).is_some())
+    {
+        return;
+    }
+    let mut ms: Vec<_> = filas
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| {
+            let t = &r.f.as_ref()?.text;
+            if super::ndig(t) < 2 || t.chars().filter(|d| d.is_alphabetic()).count() > 1 || t.chars().count() > 20 {
+                return None;
+            }
+            let mut p = r.p.clone();
+            // Un grado de error en una caja estrecha cambia el muestreo de la
+            // última cifra. Solo se endereza si la deriva total es subpíxel.
+            if p.ang.abs() <= 0.035 && p.w * p.ang.abs() <= 1.0 {
+                p.ang = 0.;
+            }
+            let m = Muestra::de(src, &p)?;
+            (m.h <= 19).then_some((i, m))
+        })
+        .collect();
+    if ms.len() < 3 {
+        return;
+    }
+    ms.sort_by_key(|(_, m)| m.y);
+    let mut usados = vec![false; ms.len()];
+    // Hasta ocho muestras por columna para el voto. Se limita ese coste
+    // por página, sin limitar las filas que puede verificar el ganador.
+    let mut presupuesto = 120;
+    // Con catálogos muy grandes se reutiliza la preselección de la etapa
+    // anterior y las familias de documento, incluidas las fuentes del SO.
+    let candidatas: Vec<_> = todas
+        .iter()
+        .filter(|fam| {
+            todas.len() <= 512
+                || super::COMUNES.contains(&fam.f.nombre.as_str())
+                || filas
+                    .iter()
+                    .filter_map(|r| r.f.as_ref())
+                    .any(|f| f.nombre() == fam.f.nombre || f.cand.iter().any(|c| c.0 == fam.f.nombre))
+        })
+        .cloned()
+        .collect();
+    for k in 0..ms.len() {
+        if usados[k] {
+            continue;
+        }
+        let indices = grupo(&ms, &usados, k);
+        if indices.len() < 3 {
+            continue;
+        }
+        let n = indices.len().min(8);
+        if presupuesto < n {
+            break;
+        }
+        presupuesto -= n;
+        for &j in &indices {
+            usados[j] = true;
+        }
+        let textos: Vec<_> = indices
+            .iter()
+            .map(|&j| filas[ms[j].0].f.as_ref().unwrap().text.as_str())
+            .collect();
+        let signo = ['%', '€', '£', '$']
+            .into_iter()
+            .find(|&c| textos.iter().filter(|t| t.ends_with(c)).count() * 2 > textos.len());
+        let decimales: Vec<_> = (1..=3)
+            .filter(|&d| {
+                textos
+                    .iter()
+                    .filter(|t| {
+                        t.rsplit_once(['.', ','])
+                            .is_some_and(|(_, cola)| cola.len() == d && cola.bytes().all(|b| b.is_ascii_digit()))
+                    })
+                    .count()
+                    >= 2
+            })
+            .collect();
+        let votos: Vec<_> = textos.iter().take(n).map(|t| plantilla(t, signo)).collect();
+        let muestra: Vec<_> = indices
+            .iter()
+            .zip(&votos)
+            .map(|(&j, t)| (ms[j].1.clone(), t.as_str()))
+            .collect();
+        let Some(modelo) = votar(&muestra, filas, &candidatas) else {
+            continue;
+        };
+        for j in indices {
+            let (i, m) = &ms[j];
+            let f = filas[*i].f.as_ref().unwrap();
+            if let Some((texto, a)) = lectura(&modelo, m, &f.text, signo, &decimales) {
+                aplicar(src, &modelo, &candidatas[modelo.indice], &mut filas[*i], texto, a, log);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn agrupa_por_margen_sin_unir_otra_tabla_ni_duplicar_filas() {
+        let celda = |x, y, w| {
+            (
+                0,
+                Muestra {
+                    x,
+                    y,
+                    w,
+                    h: 10,
+                    tinta: vec![],
+                    energia: 1.,
+                },
+            )
+        };
+        let ms = [
+            celda(4, 0, 40),
+            celda(8, 0, 36),
+            celda(20, 20, 24),
+            celda(13, 40, 31),
+            celda(95, 40, 35),
+            celda(3, 140, 41),
+        ];
+        assert_eq!(grupo(&ms, &[false; 6], 0), vec![0, 2, 3]);
+        assert_eq!(grupo(&ms, &[false, false, true, false, false, false], 0), vec![0, 3]);
+    }
+
+    #[test]
+    fn conserva_signos_y_digitos_unidos() {
+        for t in ["-829.301 %", "+617,00%", "1 456,000 %", "0088", "72:15", "A–414"] {
+            let especiales = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+            let opciones = opciones(t, Some('%'), &[1, 2, 3]);
+            assert!(opciones.contains(&t.to_owned()));
+            for s in opciones {
+                assert_eq!(especiales(&s), especiales(t));
+                if t.starts_with(['-', '+']) {
+                    assert!(s.starts_with(&t[..1]));
+                }
+            }
+        }
+        assert!(!opciones("5893", None, &[]).contains(&"58.93".into()));
+        assert!(opciones("5893", None, &[2]).contains(&"58.93".into()));
+        assert!(!opciones("8,10 7", Some('%'), &[]).contains(&"8,10 %".into()));
+        assert!(opciones("8,10 7 %", Some('%'), &[]).contains(&"8,10 %".into()));
+    }
 
     #[test]
     fn la_medida_tolera_contraste_y_penaliza_tinta_ajena() {
@@ -488,6 +833,7 @@ mod pruebas {
             "no se probó el voto por píxeles"
         );
         super::super::fuente_de_lo_corto(&src, &mut filas, &candidatas, &vec![None; datos.len()]);
+        columnas(&src, &mut filas, &candidatas, &mut Default::default());
         for (fila, esperado) in filas.iter().zip(datos) {
             let f = fila.f.as_ref().unwrap();
             assert_eq!((f.nombre(), f.wt, f.size, f.text.as_str()), esperado);

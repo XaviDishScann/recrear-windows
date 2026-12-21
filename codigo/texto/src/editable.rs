@@ -4,6 +4,7 @@
 //! docSetText, docFitBox, docValidate (las 8 comprobaciones) y docJSON. Lo que no cambias se ve tal cual la recreación
 //! (la caja limpia no se pinta); lo que cambias sale con su fuente medida y sus letras viejas pasan a una capa oculta.
 //! Los índices son de caracteres (la web usa UTF-16; para el texto latino es lo mismo).
+mod cuadricula;
 use crate::analisis::{num_fmt, Analisis, Linea, NumFmt, Relacion, Tipo};
 use crate::fuentes::{Cara, Catalogo};
 use crate::texto_norm::norm;
@@ -63,6 +64,7 @@ pub struct Caja {
     /// nativo: escala horizontal de la fuente (1 = tal cual): la caja mide, maqueta y dibuja con la cara estrechada o
     /// ensanchada, y el SVG la lleva como una transformación del texto (que sigue siendo texto editable)
     pub esc: f64,
+    pub(crate) raster: Option<cuadricula::Perfil>,
     pub fit: Option<&'static str>, pub min_size: f64, pub max_h: f64, pub valign: Option<&'static str>,
     // lo del documento
     pub sem: Sem, pub edit: Edicion, pub doc_low: bool, pub doc_text: Vec<String>, pub doc_offs: Vec<usize>, pub doc_letters: usize,
@@ -70,7 +72,7 @@ pub struct Caja {
 }
 impl Caja {
     pub fn nueva(x: f64, y: f64, font: &str, wt: u16, size: f64, fill: &str, tracking: f64, text: &str) -> Caja {
-        Caja { id: String::new(), uid: String::new(), z: 0.0, layer: CAPA_TEXTOS, by: "ocr", del: false, bb: [0.0; 4], x, y, anchor: "left", max_width: 0.0, lead: 1.2,
+        Caja { raster: None, id: String::new(), uid: String::new(), z: 0.0, layer: CAPA_TEXTOS, by: "ocr", del: false, bb: [0.0; 4], x, y, anchor: "left", max_width: 0.0, lead: 1.2,
             font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, esc: 1.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
             sem: Sem::default(), edit: Edicion::default(), doc_low: false, doc_text: vec![], doc_offs: vec![], doc_letters: 0, doc_room: None, doc_clean: false, doc_sig: String::new(),
             doc_free: false, doc_merged: None, doc_geo: vec![], is_doc: false }
@@ -868,6 +870,18 @@ pub fn pintar_zona(sc: &EscenaDoc, x0: i64, y0: i64, w: usize, h: usize, fuera: 
     let mut buf = vec![0u8; w * h * 4]; assert!(s.read_pixels(&info, &mut buf, w * 4, (0, 0)));
     buf
 }
+pub(crate) fn calibrar(cajas: &mut [Caja], src: &crate::lienzo::Img, cat: &Catalogo) {
+    cuadricula::calibrar(cajas, src, cat);
+}
+
+/// El lienzo parcial y el dibujo completo deben tomar la misma decisión.
+pub fn pintar_tramo(cv: &skia_safe::Canvas, e: &Caja, cara: &Cara, r: &Run, y: f64, pa: &skia_safe::Paint) {
+    if cuadricula::pintar(cv, e, cara, r, y, pa).is_none() {
+        let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, y);
+        cv.draw_path(&p, pa);
+    }
+}
+
 /// La escena como la pinta el lienzo de la app (paintScene): el fondo, las piezas a la vista y las cajas que ya no son la línea original.
 pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>) {
     use skia_safe::{surfaces, AlphaType, ColorType, ImageInfo, Paint, Rect};
@@ -885,7 +899,7 @@ pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>)
             if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
                 cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
             let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
-            for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
+            for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
             cv.restore();
         }
     }
@@ -905,7 +919,7 @@ pub fn pintar_textos(sc: &EscenaDoc, cat: &Catalogo) -> Vec<u8> {
         if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
             cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
         let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
-        for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
+        for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
         cv.restore();
     }
     let info = ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);

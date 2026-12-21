@@ -1,0 +1,1573 @@
+{
+  "casos": [
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "000.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.025320718146905303,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 21.878125000000004,
+          "espaciado": 0.4822069407435804,
+          "espacios": -1.03693125,
+          "tracking": 22.04059720581998
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "001.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.062311666821420114,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 31.488480186721993,
+          "espaciado": -0.4440084329462994,
+          "espacios": 2.6491003479253115,
+          "tracking": -14.100662537962949
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "002.png",
+        "cuerpo": 14.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.004424204762464074,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 14.628750721847931,
+          "espaciado": -0.2685103094691627,
+          "espacios": 1.1314207659107234,
+          "tracking": -18.354971970924666
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "003.png",
+        "cuerpo": 44.125,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0003592087993417574,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 44.238212877792385,
+          "espaciado": 0.9916446874413347,
+          "espacios": 0.0,
+          "tracking": 22.416020515583284
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "004.png",
+        "cuerpo": 27.875,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0022582415313370154,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 28.09060546875,
+          "espaciado": -0.8202879340308036,
+          "espacios": 0.0,
+          "tracking": -29.201504216181835
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "005.png",
+        "cuerpo": 36.625,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "DejaVu Sans Mono",
+        "fuente": "DejaVuSansMono.ttf",
+        "peso": 400,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.031504553098671395,
+        "familia": "DejaVu Sans Mono",
+        "geometria": {
+          "cuerpo": 36.88099511278195,
+          "espaciado": -0.1490229268442572,
+          "espacios": 1.8232743122180453,
+          "tracking": -4.0406427860350735
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "006.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.016143310007772332,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 21.867632812500002,
+          "espaciado": 0.4996944027779704,
+          "espacios": -1.1033941250000001,
+          "tracking": 22.850868544506312
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "007.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.03834232493182339,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 31.43890762448133,
+          "espaciado": -0.42653209231835565,
+          "espacios": 2.704916381950208,
+          "tracking": -13.56701375928905
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "008.png",
+        "cuerpo": 14.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0026159312060784813,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 14.576676422574625,
+          "espaciado": -0.23388368658685585,
+          "espacios": 1.1357859141791042,
+          "tracking": -16.045062660830187
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "009.png",
+        "cuerpo": 44.125,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0004873109138091843,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 44.172457627118646,
+          "espaciado": 1.0298821839216348,
+          "espacios": 0.0,
+          "tracking": 23.315030207632432
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "010.png",
+        "cuerpo": 27.875,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0014038888687722844,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 28.099807692307692,
+          "espaciado": -0.8115260331709331,
+          "espacios": 0.0,
+          "tracking": -28.880127652727243
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "011.png",
+        "cuerpo": 36.625,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Bold.ttf",
+        "peso": 700,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.018490100492522345,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 36.756467563291146,
+          "espaciado": -0.07517732448447856,
+          "espacios": 1.8829295490506333,
+          "tracking": -2.0452815373248354
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "012.png",
+        "cuerpo": 21.75,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.02417517691180846,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 21.86206725404919,
+          "espaciado": 0.505742605082718,
+          "espacios": -1.072329902129574,
+          "tracking": 23.133338636539353
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "013.png",
+        "cuerpo": 31.375,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.05562204469637586,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 31.478293568464732,
+          "espaciado": -0.43957503507419515,
+          "espacios": 2.6346224325726144,
+          "tracking": -13.964385779620716
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "014.png",
+        "cuerpo": 14.5,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.004686556686224368,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 14.673972406698006,
+          "espaciado": -0.27968537989416664,
+          "espacios": 1.1664885065137722,
+          "tracking": -19.059963596940044
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "015.png",
+        "cuerpo": 44.125,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.00048299751508007563,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 44.168752431011825,
+          "espaciado": 1.0365373462285277,
+          "espacios": 0.0,
+          "tracking": 23.46766184640417
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "016.png",
+        "cuerpo": 27.875,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.003614316166203602,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 28.07952585482903,
+          "espaciado": -0.7869569590099802,
+          "espacios": 0.0,
+          "tracking": -28.02600596172965
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "017.png",
+        "cuerpo": 36.625,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Oblique.ttf",
+        "peso": 400,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.02992971303827114,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 36.72171875,
+          "espaciado": -0.04209747346841869,
+          "espacios": 1.84000875,
+          "tracking": -1.1463916968325099
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "018.png",
+        "cuerpo": 21.75,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.014188171341310358,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 21.84376917613636,
+          "espaciado": 0.5098284854890978,
+          "espacios": -1.096466852272727,
+          "tracking": 23.33976711519501
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "019.png",
+        "cuerpo": 31.375,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.04044257900570338,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 31.380797928320497,
+          "espaciado": -0.3683192769029231,
+          "espacios": 2.5843534761187676,
+          "tracking": -11.737090871437747
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "020.png",
+        "cuerpo": 14.5,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0027393903897878088,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 14.617667410714287,
+          "espaciado": -0.26062087619206503,
+          "espacios": 1.1342075892857142,
+          "tracking": -17.82916992632068
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "021.png",
+        "cuerpo": 44.125,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0007019160494863921,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 44.1615604266881,
+          "espaciado": 1.0354353892668817,
+          "espacios": 0.0,
+          "tracking": 23.446530857662772
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "022.png",
+        "cuerpo": 27.875,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0013943369823707175,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 27.964550781249994,
+          "espaciado": -0.7412737165178527,
+          "espacios": 0.0,
+          "tracking": -26.507621106321178
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "023.png",
+        "cuerpo": 36.625,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "Nimbus Mono PS",
+        "fuente": "NimbusMonoPS-BoldItalic.otf",
+        "peso": 700,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.019100789675223384,
+        "familia": "Nimbus Mono PS",
+        "geometria": {
+          "cuerpo": 36.602448652188464,
+          "espaciado": 0.0135969710197974,
+          "espacios": 1.8625410887400617,
+          "tracking": 0.3714770874757975
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "024.png",
+        "cuerpo": 21.75,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.03469722690572692,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 21.84193599120846,
+          "espaciado": 0.5227503400494988,
+          "espacios": -1.0566857017186706,
+          "tracking": 23.933333577202575
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "025.png",
+        "cuerpo": 31.375,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0762584446671957,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 31.416837890624997,
+          "espaciado": -0.39735544311340126,
+          "espacios": 2.645940125,
+          "tracking": -12.647849681650325
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "026.png",
+        "cuerpo": 14.5,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.014589721094330255,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 14.002507812499996,
+          "espaciado": 0.039214811424130754,
+          "espacios": 1.0709375,
+          "tracking": 2.80055629671735
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "027.png",
+        "cuerpo": 44.125,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.001033027180241335,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 44.00509812557137,
+          "espaciado": 1.1370439701414543,
+          "espacios": 0.0,
+          "tracking": 25.838914547965018
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "028.png",
+        "cuerpo": 27.875,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0052459706393277366,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 27.911601562500007,
+          "espaciado": -0.7057634718899095,
+          "espacios": 0.029296875,
+          "tracking": -25.28566733476598
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "029.png",
+        "cuerpo": 36.625,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Italic.otf",
+        "peso": 400,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.04899651347742295,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 36.601625,
+          "espaciado": 0.00974669282298879,
+          "espacios": 1.8880508749999998,
+          "tracking": 0.2662912595544266
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "030.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.02721548551013741,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 21.845794921875004,
+          "espaciado": 0.5202267070163487,
+          "espacios": -1.0953965000000003,
+          "tracking": 23.81358558371462
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "031.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.05921443995603162,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 31.429848958333338,
+          "espaciado": -0.40989790059542164,
+          "espacios": 2.6356415833333333,
+          "tracking": -13.041675801204923
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "032.png",
+        "cuerpo": 14.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.005271391593331388,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 14.702508896797148,
+          "espaciado": -0.28094144759294176,
+          "espacios": 1.114515680604982,
+          "tracking": -19.10840180849291
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "033.png",
+        "cuerpo": 44.125,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.001045234163469664,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 44.17166666666668,
+          "espaciado": 1.0260943224316423,
+          "espacios": 0.0,
+          "tracking": 23.229694504734752
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "034.png",
+        "cuerpo": 27.875,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0018516757687950713,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 27.98659549551241,
+          "espaciado": -0.7401901633227145,
+          "espacios": 0.0,
+          "tracking": -26.448024499493066
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "035.png",
+        "cuerpo": 36.625,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "C059",
+        "fuente": "C059-Roman.otf",
+        "peso": 400,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.03523108061458765,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 36.70751146788991,
+          "espaciado": -0.04190582955106159,
+          "espacios": 1.8940619839449542,
+          "tracking": -1.141614559944194
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "036.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.029130795668423935,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 21.842349137931038,
+          "espaciado": 0.516188652442609,
+          "espacios": -1.0567134698275864,
+          "tracking": 23.63246962050455
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "037.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.061467721574989635,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 31.37790492957746,
+          "espaciado": -0.3698185389179931,
+          "espacios": 2.5637921654929574,
+          "tracking": -11.785953834329918
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "038.png",
+        "cuerpo": 14.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.00421020913535654,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 14.614891101562499,
+          "espaciado": -0.23686247024130141,
+          "espacios": 1.0939958203125002,
+          "tracking": -16.206926797831432
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "039.png",
+        "cuerpo": 44.125,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0008438058717061957,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 44.20888433959071,
+          "espaciado": 1.00323471081517,
+          "espacios": 0.0,
+          "tracking": 22.693056515717945
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "040.png",
+        "cuerpo": 27.875,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0016589577794405026,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 27.92306712563531,
+          "espaciado": -0.7091287840025343,
+          "espacios": 0.0,
+          "tracking": -25.395805582958506
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "041.png",
+        "cuerpo": 36.625,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "URW Bookman",
+        "fuente": "URWBookman-Light.otf",
+        "peso": 300,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.03586451368041544,
+        "familia": "URW Bookman",
+        "geometria": {
+          "cuerpo": 36.6764178152668,
+          "espaciado": -0.028638949763313437,
+          "espacios": 1.8939032401770755,
+          "tracking": -0.7808546054732828
+        },
+        "peso": 300
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "042.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "Gestión Pública"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.01849202113208467,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 21.82094306424344,
+          "espaciado": 0.5280593429142453,
+          "espacios": -1.0471326780557901,
+          "tracking": 24.199657244857658
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "043.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "MÉTODO 153.921"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.04819254977793806,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 31.38732850609756,
+          "espaciado": -0.37898976021781533,
+          "espacios": 2.623454649390244,
+          "tracking": -12.07461030473459
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "044.png",
+        "cuerpo": 14.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.1875,
+        "espacios": 1.125,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "Volar a Málaga"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.03536762897436803,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 13.644586925152,
+          "espaciado": 0.24757895686890558,
+          "espacios": 0.9591734068266928,
+          "tracking": 18.144848079829107
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "045.png",
+        "cuerpo": 44.125,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 1.0625,
+        "espacios": 0.0,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "AVENTURA"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0005806298398553686,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 44.20697300659265,
+          "espaciado": 1.0055675836280298,
+          "espacios": 0.0,
+          "tracking": 22.74680927549751
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "046.png",
+        "cuerpo": 27.875,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.6875,
+        "espacios": 0.0,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "Edición técnica"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0015285802028522466,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 27.887598678510138,
+          "espaciado": -0.6917096945183313,
+          "espacios": 0.0,
+          "tracking": -24.80348711599019
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "047.png",
+        "cuerpo": 36.625,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.0,
+        "espacios": 1.875,
+        "familia": "P052",
+        "fuente": "P052-Bold.otf",
+        "peso": 700,
+        "texto": "Trabajo Global"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.02641909702698582,
+        "familia": "P052",
+        "geometria": {
+          "cuerpo": 36.68532637407546,
+          "espaciado": -0.029000410902737916,
+          "espacios": 1.8877077629408294,
+          "tracking": -0.790518001857869
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "048.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "מערכת עריכה"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.025448596727383258,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 21.78370791207107,
+          "espaciado": 0.5456917377377148,
+          "espacios": -1.072072403186274,
+          "tracking": 25.050452381218765
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "049.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "מערכת עריכה"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0770667097144612,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 31.4557265625,
+          "espaciado": -0.41726275372222277,
+          "espacios": 2.62822475,
+          "tracking": -13.265080776091922
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "050.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "دراسة الكتاب"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.023906390461140407,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 21.855394844357974,
+          "espaciado": -0.04154905557877392,
+          "espacios": -1.1075765200389103,
+          "tracking": -1.9010892218906725
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "051.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "دراسة الكتاب"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.05965102034057226,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 31.557046875000005,
+          "espaciado": -0.07631517741698018,
+          "espacios": 2.5889890000000007,
+          "tracking": -2.418324430650014
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "052.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": 0.5625,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "מערכת עריכה"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.01313878611823633,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 21.827406338553313,
+          "espaciado": 0.5115480457713164,
+          "espacios": -1.0145770028337062,
+          "tracking": 23.436043560877835
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "053.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": -0.375,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "מערכת עריכה"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.04195837111946531,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 31.503978413654618,
+          "espaciado": -0.44989448637055185,
+          "espacios": 2.6351538027108434,
+          "tracking": -14.280561028303532
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "054.png",
+        "cuerpo": 21.75,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": -1.0625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "دراسة الكتاب"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.010697141698987651,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 21.891976773003474,
+          "espaciado": -0.07575111673613319,
+          "espacios": -1.0137932567361112,
+          "tracking": -3.4602227803177272
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "055.png",
+        "cuerpo": 31.375,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": 2.625,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "دراسة الكتاب"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.033572236080145756,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 31.481780078895465,
+          "espaciado": -0.04577927497636314,
+          "espacios": 2.578700887573965,
+          "tracking": -1.4541514127103736
+        },
+        "peso": 700
+      }
+    }
+  ],
+  "catalogo": 15
+}

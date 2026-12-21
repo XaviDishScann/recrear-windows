@@ -420,6 +420,8 @@ impl Identificador {
             ui.label("Búsqueda manual sin clave");
             ui.hyperlink_to("WhatFontIs", WEB);
             ui.hyperlink_to("WhatTheFont", ALTERNATIVA);
+            ui.hyperlink_to("Adobe Fonts", "https://fonts.adobe.com/");
+            ui.hyperlink_to("Matcherator", "https://www.fontsquirrel.com/matcherator");
         });
         ui.separator();
         ui.strong("Consulta opcional a WhatFontIs");
@@ -485,6 +487,7 @@ impl Identificador {
                             ui.hyperlink_to(&c.nombre, &c.url);
                         }
                         ui.weak(format!("{} · {}", c.sitio, c.licencia));
+                        if ui.small_button("Copiar nombre").clicked() {ui.ctx().copy_text(c.nombre.clone());}
                     });
                 }
             }

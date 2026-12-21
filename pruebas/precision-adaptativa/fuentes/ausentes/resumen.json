@@ -1,0 +1,85 @@
+{
+  "casos": 56,
+  "familias_disponibles_por_consulta": 14,
+  "con_propuesta": 52,
+  "sin_propuesta": 4,
+  "empates": 0,
+  "margen_hasta_0_01": 13,
+  "primera_con_medida": 18,
+  "alguna_medida_entre_cinco_primeras": 18,
+  "total_finalistas": 308,
+  "finalistas_con_medida": 32,
+  "maximo_error_con_familia": 0.0770667097144612,
+  "cortes": [
+    {
+      "error_maximo": 0.01,
+      "lineas_correctas_con_familia": 22,
+      "lineas_ajenas_sin_familia": 0,
+      "finalistas_ajenas_sin_familia": 0
+    },
+    {
+      "error_maximo": 0.05,
+      "lineas_correctas_con_familia": 49,
+      "lineas_ajenas_sin_familia": 0,
+      "finalistas_ajenas_sin_familia": 0
+    },
+    {
+      "error_maximo": 0.12,
+      "lineas_correctas_con_familia": 56,
+      "lineas_ajenas_sin_familia": 18,
+      "finalistas_ajenas_sin_familia": 32
+    },
+    {
+      "error_maximo": 0.24,
+      "lineas_correctas_con_familia": 56,
+      "lineas_ajenas_sin_familia": 44,
+      "finalistas_ajenas_sin_familia": 194
+    }
+  ],
+  "escrituras": {
+    "latino": {
+      "casos": 48,
+      "propuesta": 48,
+      "primera_con_medida": 18
+    },
+    "hebreo": {
+      "casos": 4,
+      "propuesta": 0,
+      "primera_con_medida": 0
+    },
+    "arabe": {
+      "casos": 4,
+      "propuesta": 4,
+      "primera_con_medida": 0
+    }
+  },
+  "tres_mas_parecidas": [
+    {
+      "archivo": "014.png",
+      "retirada": "DejaVu Sans",
+      "sugerida": "Nimbus Sans",
+      "peso": 400,
+      "cursiva": true,
+      "error": 0.06567778973932556,
+      "medida": true
+    },
+    {
+      "archivo": "032.png",
+      "retirada": "C059",
+      "sugerida": "URW Bookman",
+      "peso": 300,
+      "cursiva": false,
+      "error": 0.08251390875867624,
+      "medida": true
+    },
+    {
+      "archivo": "010.png",
+      "retirada": "DejaVu Serif",
+      "sugerida": "URW Bookman",
+      "peso": 600,
+      "cursiva": false,
+      "error": 0.08537829562860462,
+      "medida": true
+    }
+  ]
+}

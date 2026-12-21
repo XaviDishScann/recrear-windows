@@ -28,13 +28,13 @@ pub fn memoria() -> (u64, u64) {
 }
 
 /// Cuánta memoria puede pedir de una vez un paso que se reparte en tandas: la cuarta parte de la disponible,
-/// entre 256 MB y 16 GB. Se puede fijar con RECREAR_MEMORIA_MB (para las pruebas).
+/// como máximo 16 GB. Se puede fijar con RECREAR_MEMORIA_MB (para las pruebas).
 /// Si hay varias teselas trabajando a la vez, el tope se reparte entre ellas.
 pub fn presupuesto_bytes() -> usize {
     let n = CONCURRENTES.load(std::sync::atomic::Ordering::Relaxed).max(1);
-    if let Some(mb) = std::env::var("RECREAR_MEMORIA_MB").ok().and_then(|v| v.parse::<usize>().ok()) { return (mb << 20) / n; }
+    if let Some(mb) = std::env::var("RECREAR_MEMORIA_MB").ok().and_then(|v| v.parse::<usize>().ok()) { return mb.saturating_mul(1 << 20).max(1) / n; }
     let (_, libre) = memoria();
-    ((libre / 4).clamp(256 << 20, 16 << 30) as usize / n).max(64 << 20)
+    ((libre / 4).min(16 << 30) as usize / n).max(1 << 20)
 }
 
 static CONCURRENTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
@@ -51,6 +51,42 @@ pub fn hilos() -> usize { std::thread::available_parallelism().map(|n| n.get()).
 /// El número de teselas a la vez no cambia el resultado. Se puede fijar con RECREAR_TESELAS (para las pruebas).
 pub fn teselas_a_la_vez(px_tesela: usize, bytes_px: u64) -> usize {
     if let Some(n) = std::env::var("RECREAR_TESELAS").ok().and_then(|v| v.parse::<usize>().ok()) { return n.max(1); }
-    let (_, libre) = memoria(); let por = (px_tesela as u64).max(1) * bytes_px;
-    (((libre * 6 / 10) / por) as usize).clamp(1, rayon::current_num_threads().max(1))
+    cupo(memoria().1,px_tesela,bytes_px,rayon::current_num_threads())
+}
+
+mod topologia;
+pub use topologia::{detectar,Topologia};
+
+/// La variante compatible y la AVX2 usan la misma política. Un ajuste explícito
+/// de Rayon prevalece sobre el tamaño automático.
+pub fn iniciar() {
+    if std::env::var_os("RAYON_NUM_THREADS").is_some() {return}
+    let h=topologia::limite(hilos(),detectar());
+    let _ = rayon::ThreadPoolBuilder::new().num_threads(h).build_global();
+}
+
+/// Número de tareas que caben simultáneamente, aun si se agotó la memoria
+/// estimada. La aplicación debe poder terminar al menos una de ellas.
+fn cupo(libre:u64,px:usize,bytes_px:u64,hilos:usize)->usize{
+    let por=(px.max(1) as u64).saturating_mul(bytes_px.max(1));
+    let tope=(libre/10).saturating_mul(6);
+    ((tope/por) as usize).clamp(1,hilos.max(1))
+}
+
+/// Límite para la estimación de ruido y la preparación de color, antes
+/// de reservar las teselas de la reconstrucción propiamente dicha.
+pub fn preprocesar(px:usize,bytes_px:u64)->usize{
+    cupo(memoria().1,px,bytes_px,rayon::current_num_threads())
+}
+
+#[cfg(test)]
+mod pruebas{
+    use super::*;
+    #[test] fn respeta_memoria_y_paralelismo(){
+        assert_eq!(cupo(0,0,0,0),1);
+        assert_eq!(cupo(2<<30,2048*2048,1600,16),1);
+        assert_eq!(cupo(32<<30,2048*2048,1600,16),3);
+        assert_eq!(cupo(32<<30,2048*2048,28,12),12);
+        assert_eq!(cupo(u64::MAX,usize::MAX,1600,16),1);
+    }
 }

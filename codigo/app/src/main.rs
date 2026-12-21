@@ -133,6 +133,7 @@ fn arrancar_gpu() {
 
 fn main() -> eframe::Result {
     recrear_nucleo::cpu::relanzar_si_conviene();
+    recrear_nucleo::equipo::iniciar();
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let opciones = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_title("Recrear").with_inner_size([1280.0, 820.0]).with_drag_and_drop(true), ..Default::default() };
     if args.get(1).map(|a| a == "--autoprueba").unwrap_or(false) && args.len() >= 4 {

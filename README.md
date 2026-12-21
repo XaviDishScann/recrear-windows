@@ -4,18 +4,24 @@ Recrear como programa nativo de Windows, escrito en Rust (sin Chromium, Electron
 **Para usarlo, compilarlo y probarlo en tu equipo: [COMPILAR.md](COMPILAR.md)** (`.\compilar.ps1 -Pruebas`). Ya no se compara con la app
 web: la referencia es su propia calidad, que cada cambio tiene que igualar o mejorar (`prueba/linea-base.json`).
 
-## Rama de precisión y edición
+## Precisión y edición · 0.6.0 RC 1
+
+**[Resultados de la candidata, pruebas y límites](pruebas/precision-adaptativa/)**
+
+En el menú **•••**, elige **PDF y SVG** para dibujar a 1×, 2×, 4× u 8× y reducir al tamaño final por área. Al abrir un documento grande, Recrear limita el factor según la memoria disponible y el tamaño de la página. **Comprobar este equipo** muestra el perfil del equipo. **Afinar contornos** indica carga de CPU y tandas por segundo.
+
+### Mediciones anteriores
 
 [Resultados medidos y límites](pruebas/validacion-precision.md) · [Identificación con dos líneas](pruebas/benchmarks-texto/contraste/) · [Edición de tablas difíciles](pruebas/benchmarks-texto/fase2/estres-documentos/)
 
-La rama `mejoras/precision-estudio` reúne [la auditoría](pruebas/auditoria-arquitectura.md), las [pruebas de edición](pruebas/fase-7/precision-estudio/), el [control del lienzo y de resvg](pruebas/precision-1a1/), la [medición del tramo final de AVX2](pruebas/rendimiento/) y el [borrado con fondo oculto](pruebas/relleno-dificil/). Las tasas de coincidencia de formas, los píxeles corregidos, el ajuste de tipografía y la reconstrucción de lo tapado se evalúan por separado.
+El historial de trabajo reúne [la auditoría](pruebas/auditoria-arquitectura.md), las [pruebas de edición](pruebas/fase-7/precision-estudio/), el [control del lienzo y de resvg](pruebas/precision-1a1/), la [medición del tramo final de AVX2](pruebas/rendimiento/) y el [borrado con fondo oculto](pruebas/relleno-dificil/). Las tasas de coincidencia de formas, los píxeles corregidos, el ajuste de tipografía y la reconstrucción de lo tapado se evalúan por separado.
 
 En **Estudio**, selecciona piezas o texto para alinearlos respecto a la selección o al lienzo. Distribuye por huecos o centros. **L** abre la lupa y **F** fija el punto de comparación. Elige 4×, 8× o 16× para inspeccionar el original, el resultado y la diferencia RGBA.
 
 ### Identificar una fuente
 
 1. Selecciona una caja o dibuja un recorte de una sola línea en **Identificar fuente**. Si es un PDF, el panel muestra los nombres declarados en esa página cuando se pueden extraer.
-2. Abre **Comparar con fuentes locales**, comprueba la transcripción y pulsa **Medir ajuste local**. Se comparan las formas de los glifos. El error relativo de tinta no representa una probabilidad. Puedes contrastar otra línea del mismo estilo para resolver un empate y aplicar la familia, el peso y la cursiva con deshacer.
+2. Abre **Comparar con fuentes locales**, comprueba la transcripción y pulsa **Medir ajuste local**. Se comparan las formas de los glifos. El error relativo de tinta no representa una probabilidad. Puedes contrastar otra línea del mismo estilo para resolver un empate y aplicar la familia, el peso y la cursiva con deshacer. Activa **Aplicar también tamaño y espaciado** para usar las medidas de la primera muestra si hay suficiente información. **Palabras** ajusta la separación adicional en píxeles. **Añadir carpeta** compara familias TTF, OTF y TTC propias sin instalar ni adjuntar los archivos al SVG.
 3. Si falta una fuente, usa las búsquedas manuales o la API de [WhatFontIs](https://www.whatfontis.com/). La [API](https://www.whatfontis.com/API-identify-fonts-from-image.html) requiere una clave, escrita en el panel o disponible mediante `RECREAR_WHATFONTIS_KEY`. La app solo envía el PNG mostrado y la clave al confirmar cada consulta. La búsqueda incluye familias comerciales. La compra y la instalación quedan fuera de la aplicación. Para uso empresarial, [consulta las condiciones del proveedor](https://www.whatfontis.com/contact-api.html).
 4. Con `RECREAR_SIN_RED=1` antes de abrir la aplicación se desactivan las consultas y los enlaces externos del identificador. El procesamiento local, la comparación, la copia y el guardado del recorte siguen disponibles. No introduzcas claves en el repositorio ni envíes material confidencial.
 

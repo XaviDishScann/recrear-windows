@@ -921,7 +921,10 @@ pub fn analyze_tiled(data: &[u8], ww: usize, hh: usize, opts: &Opts, tile: usize
     let win = |t: &[usize; 4]| -> [usize; 4] { let x0 = t[0].saturating_sub(mg); let y0 = t[1].saturating_sub(mg); let x1 = (t[0] + t[2] + mg).min(ww); let y1 = (t[1] + t[3] + mg).min(hh); [x0, y0, x1 - x0, y1 - y0] };
     let pick = |k: usize| -> Vec<[usize; 4]> { if tiles.len() <= k { return tiles.clone(); } (0..k).map(|i| tiles[floor((i as f64 + 0.5) * tiles.len() as f64 / k as f64) as usize]).collect() };
     // 1. ruido: mediana de varias teselas repartidas
-    let sg: Vec<(f64, f64)> = pick(5).par_iter().map(|t| { let d = recorte(data, ww, *t); let c = to_lab(&d, t[2] * t[3]); (noise_of(&c, t[2], t[3]), noise_near(&c, t[2], t[3])) }).collect();
+    let area_max = (tile + 2 * mg).pow(2);
+    let mut sg = Vec::new();
+    for grupo in pick(5).chunks(crate::equipo::preprocesar(area_max, 24)) {
+        sg.extend(grupo.par_iter().map(|t| { let d = recorte(data, ww, *t); let c = to_lab(&d, t[2] * t[3]); (noise_of(&c, t[2], t[3]), noise_near(&c, t[2], t[3])) }).collect::<Vec<_>>());    }
     let med = |mut a: Vec<f64>| -> f64 { a.sort_by(|p, q| cmpf(*p, *q)); a[a.len() >> 1] };
     let sg_far = med(sg.iter().map(|v| v.0).collect()); let sg_near = med(sg.iter().map(|v| v.1).collect());
     let sigma = sg_far; let ruido = Ruido { s: sg_far, e: max(sg_far, sg_near), c: opts.jpeg }; marca("ruido");
@@ -929,8 +932,12 @@ pub fn analyze_tiled(data: &[u8], ww: usize, hh: usize, opts: &Opts, tile: usize
     // 2. muestras de color de toda la imagen y color del borde, en el orden de las teselas
     let mut bins: OMap<[f64; 4]> = OMap::new(); let mut border: [Vec<f64>; 3] = [vec![], vec![], vec![]];
     let st = (round(max(ww as f64, hh as f64) / 1024.0) as usize).max(1);
-    let lote = rayon::current_num_threads().max(1);
-    for grupo in tiles.chunks(lote) {
+    let mut pendientes = &tiles[..];
+    while !pendientes.is_empty() {
+        // Las imágenes ruidosas conservan tanto Lab original como filtrado.
+        let lote = crate::equipo::preprocesar(area_max, if sigma > 0.35 { 56 } else { 32 });
+        let (grupo, resto) = pendientes.split_at(lote.min(pendientes.len()));
+        pendientes = resto;
         let preps: Vec<Prep> = grupo.par_iter().map(|t| { let r = win(t); prep(&recorte(data, ww, r), r[2], r[3], sigma) }).collect();
         for (t, p) in grupo.iter().zip(preps.iter()) {
             let r = win(t);
@@ -968,7 +975,7 @@ pub fn analyze_tiled(data: &[u8], ww: usize, hh: usize, opts: &Opts, tile: usize
     // cuántas teselas a la vez se decide antes de cada grupo con la memoria libre de ese momento (las piezas ya hechas ocupan)
     let mut g0 = 0usize;
     while g0 < ids.len() {
-        let lote_r = crate::equipo::teselas_a_la_vez((tile + 2 * mg) * (tile + 2 * mg), if ruido.c || sigma >= 0.15 { 1600 } else { 900 }); crate::equipo::fijar_concurrentes(lote_r);
+        let lote_r = crate::equipo::teselas_a_la_vez((tile + 2 * mg) * (tile + 2 * mg), if ruido.c || sigma >= 0.15 { 1600 } else { 900 }).min(ids.len()-g0); crate::equipo::fijar_concurrentes(lote_r);
         let grupo = &ids[g0..(g0 + lote_r).min(ids.len())]; g0 += grupo.len();
         marca(&format!("grupo de {} teselas", grupo.len()));
         let fase: Vec<(Prep, Fase1)> = grupo.par_iter().map(|&ti| { let t = &tiles[ti]; let r = win(t); let p = prep(&recorte(data, ww, r), r[2], r[3], sigma); let f = reconstruct_a(&p, &inks, &z, bg_k, ruido, [r[0] as f64, r[1] as f64]); (p, f) }).collect();

@@ -69,6 +69,12 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         if recrear_nucleo::cpu::avanzada() { "AVX2 (CPU moderna)" } else { "para cualquier PC" }, recrear_nucleo::equipo::hilos(), total as f64 / 1e9, libre as f64 / 1e9));
     paso();
 
+    let topo = recrear_nucleo::equipo::detectar();
+    let equipo = if topo.fisicos>0 {
+        format!("{} núcleos físicos · {} clases de rendimiento · {} grupos · ",topo.fisicos,topo.clases,topo.grupos)
+    } else { String::new() };
+    poner("Recursos", Estado::Bien,format!("{equipo}{} procesadores lógicos · {} hilos de cálculo · {} MiB para la tanda actual",topo.logicos,rayon::current_num_threads(),recrear_nucleo::equipo::presupuesto_bytes() >> 20));
+
     // 2. recreación 1:1 de cada muestra
     for (nombre, bytes) in MUESTRAS {
         let t = std::time::Instant::now();
@@ -91,7 +97,7 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
 
     // 3. la gráfica frente al procesador
     let g = recrear_nucleo::entrada::atrapar(|| -> (Estado, String) {
-        if let Some(n) = recrear_nucleo::comparar::instalado() { return (Estado::Bien, format!("{n}: comprobada contra el procesador al arrancar; hace las comparaciones de las imágenes grandes")); }
+        if let Some(n) = recrear_nucleo::comparar::instalado() { return (Estado::Bien, format!("{n}: comparación verificada con el procesador")); }
         match recrear_gpu::Gpu::sin_comprobar() {
             None => (Estado::Aviso, "No se pudo probar una GPU compatible. Se usa el procesador.".into()),
             Some(g) if g.tipo == "Cpu" => (Estado::Aviso, format!("Solo hay emulación por software ({}). GPU física sin probar.", g.describe())),

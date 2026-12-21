@@ -338,7 +338,9 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         cb.translate((-wx as f32, -wy as f32)); ca.translate((-wx as f32, -wy as f32));
         for &k in &todas { if k == t.pieza { continue; } let p = &sc.piezas[k]; let c = camino(&p.paths, false); if k < t.pieza { cb.draw_path(&c, &pintura(p.fill)); } else { ca.draw_path(&c, &pintura(p.fill)); } }
     }
-    let base = sb.image_snapshot(); let encima: Image = sa.image_snapshot();
+    let base = sb.image_snapshot();
+    // Una capa superior vacía no altera el fondo. Evita componerla en cada ensayo.
+    let encima: Option<Image> = todas.last().is_some_and(|&k| k > t.pieza).then(|| sa.image_snapshot());
     let mut g = surfaces::raster_n32_premul((wwi, whi)).expect("lienzo");
     let mut paths = pz.paths.clone();
     // nativo: cada prueba dibuja solo los trozos (subtrazados) de la pieza que tocan la zona del nodo: uno que no la toca
@@ -352,13 +354,20 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
     let mut visibles: Vec<_> = if entera { (0..paths.len()).collect() } else { Vec::new() };
     let mut movidos = 0usize; let mut cambios = Vec::new(); let mut arreglados = 0usize;
     let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| u.0 < v.0 || (u.0 == v.0 && (u.1 < v.1 || (u.1 == v.1 && u.2 < v.2)));
-    let info = |w: i32, h: i32| ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);
+    let formato = g.image_info().color_type();
+    let info = |w: i32, h: i32| ImageInfo::new((w, h), formato, AlphaType::Premul, None);
     let mut buf = Vec::new();
     for ci in 0..cajas.len() {
         let (s, i, c) = cajas[ci];
         let (sx, sy, sw, sh) = ((c[0] - wx) as i32, (c[1] - wy) as i32, c[2] as i32, c[3] as i32);
-        let refpx = { let mut v = vec![0u8; (sw * sh * 4) as usize]; for r in 0..sh as usize { let o = ((c[1] as usize + r) * sc.w + c[0] as usize) * 4; v[r * sw as usize * 4..(r + 1) * sw as usize * 4].copy_from_slice(&original[o..o + sw as usize * 4]); } v };
-        buf.resize((sw * sh * 4) as usize, 0);
+        let mut refpx = { let mut v = vec![0u8; (sw * sh * 4) as usize]; for r in 0..sh as usize { let o = ((c[1] as usize + r) * sc.w + c[0] as usize) * 4; v[r * sw as usize * 4..(r + 1) * sw as usize * 4].copy_from_slice(&original[o..o + sw as usize * 4]); } v };
+        // N32 es BGRA en Windows. Una sola permutación de la referencia evita
+        // convertir y copiar toda la ventana en cada ensayo. El fondo es opaco.
+        buf.resize(refpx.len(), 0);
+        if formato == ColorType::BGRA8888 {
+            for p in refpx.chunks_exact_mut(4) { p.swap(0, 2); }
+        }
+        let info_lectura = info(sw, sh);
         let zona = [c[0] as f64, c[1] as f64, (c[0] + c[2]) as f64, (c[1] + c[3]) as f64];
         // Las cajas conservan su margen durante todos los intentos de un nodo.
         // Filtrar una vez y leer los vértices actuales evita clonar todos los trazados en cada paso.
@@ -376,9 +385,9 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
             let trazado = curva.probar(&paths[s][i], i == 0);
             cv.draw_path(&trazado, &tinta);
             cv.translate((wx as f32, wy as f32));
-            cv.draw_image(&encima, (0, 0), None);
+            if let Some(capa) = &encima { cv.draw_image(capa, (0, 0), None); }
             cv.restore();
-            assert!(g.read_pixels(&info(sw, sh), buf, (sw * 4) as usize, (sx, sy)));
+            assert!(g.read_pixels(&info_lectura, buf, (sw * 4) as usize, (sx, sy)));
             ensayo::error(buf, &refpx, thr)
         };
         let n = paths[s].len();
@@ -475,7 +484,22 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
             [(x0 - hz).clamp(0, w as i64) / celda, (y0 - hz).clamp(0, h as i64) / celda,
              (x1 + hz).clamp(0, w as i64) / celda, (y1 + hz).clamp(0, h as i64) / celda].map(|v| v as usize)
         }).collect();
-        let olas = planificar(&zonas, cw as usize, ch as usize);
+        let mut olas = planificar(&zonas, cw as usize, ch as usize);
+        let hilos = rayon::current_num_threads().max(1);
+        if hilos > 1 {
+            // Mantener la secuencia entre zonas dependientes. Dentro de una ola,
+            // atender antes los trabajos largos y dejar los cortos para repartir.
+            for ola in &mut olas {
+                if ola.len() > hilos {
+                    ola.sort_unstable_by_key(|&ti| {
+                        let t = &tandas[ti];
+                        let [x,y,u,v] = zonas[ti];
+                        let coste = t.nodos.iter().map(|&(s,_)| sc.piezas[t.pieza].paths[s].len() + 32).sum::<usize>();
+                        (std::cmp::Reverse(coste + (u+1-x)*(v+1-y)), ti)
+                    });
+                }
+            }
+        }
         drop(zonas);
         log.olas += olas.len();
         let candidatos = cand.len();
@@ -490,12 +514,14 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
         let mut medido = std::time::Instant::now();
         for ola in &olas {
             if ctl.parar() { log.parado = true; break; }
-            let res: Vec<(usize, Vec<(usize, usize, Node)>)> = ola.par_iter().map(|&ti| {
-                if ctl.parar() { return (0, vec![]); }
+            let cursor = AtomicUsize::new(0);
+            let res: Vec<_> = (0..ola.len()).into_par_iter().with_max_len(1).map(|_| {
+                let ti = ola[cursor.fetch_add(1, Relaxed)];
+                if ctl.parar() { return (ti, 0, vec![]); }
                 let (mv, cambios, arreglados) = afinar_tanda(sc, &idx, &tandas[ti], original, thr);
                 ctl.hechas.fetch_add(1, Relaxed); ctl.arreglados.fetch_add(arreglados, Relaxed); ctl.movidos.fetch_add(mv, Relaxed);
-                (mv, cambios) }).collect();
-            for (&ti, (mv, cambios)) in ola.iter().zip(res) {
+                (ti, mv, cambios) }).collect();
+            for (ti, mv, cambios) in res {
                 log.probados += tandas[ti].nodos.len();
                 if mv > 0 { movidos += mv; let p = &mut sc.piezas[tandas[ti].pieza]; for (s, i, q) in cambios { p.paths[s][i] = q; } p.bb = caja_pieza(&p.paths); }
             }

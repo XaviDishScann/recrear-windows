@@ -77,7 +77,7 @@ pub fn pintar_caja(cv: &Canvas, e: &Caja, cat: &Catalogo) {
         cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32));
     }
     let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
-    for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, ln.y - r.shift); cv.draw_path(&p, &pa); } }
+    for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } ed::pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
     cv.restore();
 }
 

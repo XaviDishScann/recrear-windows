@@ -10,6 +10,8 @@
 use recrear_nucleo::entrada::{self, Imagen};
 use recrear_nucleo::formatos::{self as fnuc, Tipo as TipoNuc};
 use std::path::Path;
+mod muestreo;
+pub use muestreo::muestreo_predeterminado;
 
 /// Lado máximo (px) y superficie máxima de lo que se abre aquí (los mismos topes que el lector PNG del núcleo).
 const LADO_MAX: usize = 1_000_000;
@@ -44,6 +46,8 @@ pub fn tipo(nombre: &str, b: &[u8]) -> Option<Tipo> {
 
 /// Lo abierto y lo que hay que saber de ello: `paginas` > 1 en un PDF de varias páginas; `ppp` la resolución del dibujo.
 pub struct Abierto {
+    /// Factor efectivo por eje del dibujo intermedio. Uno en imágenes raster.
+    pub muestreo: u8,
     pub im: Imagen, pub paginas: usize, pub ppp: u32,
     pub texto_pdf: Option<recrear_texto::pdf::TextoPag>,
     pub fuentes_pdf: Vec<String>,
@@ -53,6 +57,11 @@ pub struct Abierto {
 /// `pagina`: la página de un PDF (desde 0). `fuentes`: la carpeta de fuentes libres (para dibujar el texto de un PDF que
 /// no trae sus fuentes con las mismas medidas que tendrá al editarlo).
 pub fn abrir(nombre: &str, b: &[u8], pagina: usize, fuentes: &Path) -> Option<Result<Abierto, String>> {
+    abrir_con_muestreo(nombre, b, pagina, fuentes, muestreo_predeterminado())
+}
+
+/// Elegir la integración de cobertura por apertura, sin cambiar el entorno de otros hilos.
+pub fn abrir_con_muestreo(nombre: &str, b: &[u8], pagina: usize, fuentes: &Path, nivel: u8) -> Option<Result<Abierto, String>> {
     let t = tipo(nombre, b)?;
     let r = match t {
         Tipo::WebP => raster(b, image::ImageFormat::WebP),
@@ -60,8 +69,8 @@ pub fn abrir(nombre: &str, b: &[u8], pagina: usize, fuentes: &Path) -> Option<Re
         Tipo::Bmp => raster(b, image::ImageFormat::Bmp),
         Tipo::Ico => raster(b, image::ImageFormat::Ico),
         Tipo::Avif => Err("es una imagen AVIF, que la versión de escritorio todavía no abre. Expórtala como PNG o JPG.".to_string()),
-        Tipo::Svg => svg(b).map(|(w, h, premul)| Abierto { im: de_premul(w, h, premul), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() }),
-        Tipo::Pdf => return Some(pdf(b, pagina, fuentes).map_err(|e| format!("No pude abrir «{nombre}»: {e}"))),
+        Tipo::Svg => svg(b, nivel).map(|(w, h, premul, muestreo)| Abierto { muestreo, im: de_premul(w, h, premul), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() }),
+        Tipo::Pdf => return Some(pdf(b, pagina, fuentes, nivel).map_err(|e| format!("No pude abrir «{nombre}»: {e}"))),
     };
     Some(r.map_err(|e| format!("No pude abrir «{nombre}»: {e}")))
 }
@@ -113,7 +122,7 @@ fn raster(b: &[u8], f: image::ImageFormat) -> Result<Abierto, String> {
     let img = r.decode().map_err(|e| format!("el archivo está dañado o usa una variante que no leo ({e})"))?;
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width() as usize, rgba.height() as usize);
-    Ok(Abierto { im: de_rgba(w, h, rgba.into_raw()), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() })
+    Ok(Abierto { muestreo: 1, im: de_rgba(w, h, rgba.into_raw()), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
 /// Escala a la que se dibuja un SVG o una página: tamaño propio; si es pequeño (lado mayor < 1024 px) se amplía por un
@@ -127,7 +136,7 @@ fn escala_dibujo(w0: f64, h0: f64, minimo: f64) -> f64 {
 }
 
 /// SVG (o SVGZ) dibujado con resvg y las fuentes del sistema; devuelve RGBA premultiplicado.
-fn svg(b: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+fn svg(b: &[u8], nivel: u8) -> Result<(usize, usize, Vec<u8>, u8), String> {
     use resvg::{tiny_skia, usvg};
     let datos: Vec<u8> = fnuc::svgz(b).map(String::into_bytes).unwrap_or_else(|| b.to_vec());
     let fr = usvg::FontdbResolver::system();
@@ -138,13 +147,15 @@ fn svg(b: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     let k = escala_dibujo(w0, h0, 1024.0);
     let (w, h) = (((w0 * k).ceil() as usize).max(1), ((h0 * k).ceil() as usize).max(1));
     comprobar_tam(w, h)?;
-    let mut pm = tiny_skia::Pixmap::new(w as u32, h as u32).ok_or("no hay memoria para dibujar el SVG")?;
-    resvg::render(&t, tiny_skia::Transform::from_scale(w as f32 / w0 as f32, h as f32 / h0 as f32), &mut pm.as_mut());
-    Ok((w, h, pm.take()))
+    let factor = muestreo::factor(w, h, nivel);
+    let (mw, mh) = (w * factor as usize, h * factor as usize);
+    let mut pm = tiny_skia::Pixmap::new(mw as u32, mh as u32).ok_or("no hay memoria para dibujar el SVG")?;
+    resvg::render(&t, tiny_skia::Transform::from_scale(mw as f32 / w0 as f32, mh as f32 / h0 as f32), &mut pm.as_mut());
+    Ok((w, h, muestreo::reducir(pm.take(), w, h, factor)?, factor))
 }
 
 /// Una página de un PDF, dibujada a PPP_PDF (o menos si no cabe) con hayro.
-fn pdf(b: &[u8], pagina: usize, fuentes: &Path) -> Result<Abierto, String> {
+fn pdf(b: &[u8], pagina: usize, fuentes: &Path, nivel: u8) -> Result<Abierto, String> {
     let doc = recrear_texto::pdf::abrir(b.to_vec()).ok_or("el PDF está dañado, cifrado o no es un PDF")?;
     let n = recrear_texto::pdf::n_paginas(&doc);
     if n == 0 { return Err("el PDF no tiene páginas".into()); }
@@ -153,15 +164,27 @@ fn pdf(b: &[u8], pagina: usize, fuentes: &Path) -> Result<Abierto, String> {
     if !(pw.is_finite() && ph.is_finite()) || pw <= 0.0 || ph <= 0.0 { return Err("la página no tiene tamaño".into()); }
     let mut esc = PPP_PDF / 72.0;
     if (pw * esc).ceil() * (ph * esc).ceil() > PX_DIBUJO as f64 { esc *= (PX_DIBUJO as f64 / ((pw * esc).ceil() * (ph * esc).ceil())).sqrt() * 0.999; }
+    // Hayro y Vello CPU representan los lados con u16. Una página muy
+    // alargada puede rebasarlo aun cuando su superficie sea pequeña.
+    if pw.max(ph) * esc > u16::MAX as f64 {
+        return Err(format!(
+            "la página del PDF supera los {} px por lado a {:.1} ppp. Divídela en páginas más cortas para conservar el detalle.",
+            u16::MAX, esc * 72.0
+        ));
+    }
     comprobar_tam((pw * esc).ceil() as usize, (ph * esc).ceil() as usize)?;
     let cat = recrear_texto::fuentes::Catalogo::cargar(fuentes);
-    let (w, h, rgba) = recrear_texto::pdf::dibujar(&doc, i, esc, &cat).ok_or("no pude dibujar la página")?;
+    let factor = muestreo::factor((pw * esc).ceil() as usize, (ph * esc).ceil() as usize, nivel);
+    let (mw, mh, datos) = recrear_texto::pdf::dibujar_muestreado(&doc, i, esc, &cat, factor)
+        .ok_or("no pude dibujar la página")?;
+    let (w, h) = (mw / factor as usize, mh / factor as usize);
+    let rgba = muestreo::reducir(datos, w, h, factor)?;
     comprobar_tam(w, h)?;
     // Conservar los tramos de la misma página, a la escala exacta usada al pintarla.
     // Un fallo al leer la capa opcional no debe impedir abrir la imagen ni usar OCR.
     let texto_pdf = recrear_texto::pdf::texto_directo(&doc, i, esc, &cat);
     let fuentes_pdf = entrada::atrapar(|| recrear_texto::pdf::fuentes_declaradas(&doc, i)).unwrap_or_default();
-    Ok(Abierto { im: de_rgba(w, h, rgba), paginas: n, ppp: (esc * 72.0).round() as u32, texto_pdf, fuentes_pdf })
+    Ok(Abierto { muestreo: factor, im: de_rgba(w, h, rgba), paginas: n, ppp: (esc * 72.0).round() as u32, texto_pdf, fuentes_pdf })
 }
 
 #[cfg(test)]
@@ -179,6 +202,34 @@ mod pruebas {
             let im2 = de_rgba(1, 1, vec![v as u8, v as u8, v as u8, a as u8]);
             assert_eq!(im2.rgba[..3], r[..3], "v={v} a={a}");
         } }
+    }
+
+    #[test]
+    fn pdf_alargado_no_se_recorta_en_silencio() {
+        let mut b = include_bytes!("../../../prueba/formatos/documento.pdf").to_vec();
+        let i = b.windows(7).position(|v| v == b"595 842").unwrap();
+        b[i..i + 7].copy_from_slice(b"25000 1");
+        let mensaje = pdf(&b, 0, Path::new("."), 1).err().expect("PDF sin recortar");
+        assert!(mensaje.contains("65535"), "{mensaje}");
+    }
+
+    #[test]
+    fn integra_un_borde_transparente_sin_halo_oscuro() {
+        let b = br##"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="2"><rect width="0.5" height="2" fill="#ff0000"/></svg>"##;
+        let a = abrir_con_muestreo("borde.svg", b, 0, Path::new("."), 4).unwrap().unwrap();
+        assert_eq!((a.im.w, a.im.h), (1024, 2));
+        assert_eq!(a.im.rgba[..4], [255, 127, 127, 255]);
+        assert_eq!(a.im.rgba[4..8], [255, 255, 255, 255]);
+        assert_eq!(a.im.premul.unwrap()[..4], [128, 0, 0, 128]);
+    }
+
+    #[test]
+    fn el_nivel_vectorial_no_cambia_un_raster() {
+        let b = include_bytes!("../../../prueba/formatos/castillo.webp");
+        let abrir = |nivel| abrir_con_muestreo("foto.webp", b, 0, Path::new("."), nivel).unwrap().unwrap();
+        let (a, b) = (abrir(1), abrir(8));
+        assert_eq!((a.muestreo, b.muestreo), (1, 1));
+        assert_eq!(a.im.rgba, b.im.rgba);
     }
 
     #[test]

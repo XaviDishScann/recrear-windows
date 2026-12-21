@@ -2,10 +2,17 @@
 //! Esto verifica la regla en el contexto, no garantiza qué había detrás del objeto.
 use std::collections::{HashMap, HashSet};
 
+mod gradientes;
+
 type Color = [u8; 3];
 type Tramos = (Vec<Color>, Vec<Vec<i32>>);
 
-pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]) -> Option<Tramos> {
+pub(super) fn tramos(
+    px: &[u8],
+    w: usize,
+    h: usize,
+    [x0, y0, x1, y1]: [usize; 4],
+) -> Option<Tramos> {
     if w.checked_mul(h)?.checked_mul(4)? != px.len() || x0 >= x1 || x1 > w || y0 >= y1 || y1 > h {
         return None;
     }
@@ -40,8 +47,8 @@ pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]
     // Período 1 en un eje permite un degradado discreto arbitrario en el otro.
     let horizontal = |x, y, p| color(a + (x - a) % p, y);
     let vertical = |x, y, p| color(x, c + (y - c) % p);
-    let periodo_x = (1..=mx / 3).find(|&p| coincide(&|x, y| horizontal(x, y, p)));
-    let periodo_y = (1..=my / 3).find(|&p| coincide(&|x, y| vertical(x, y, p)));
+    let mut periodo_x = (1..=mx / 3).find(|&p| coincide(&|x, y| horizontal(x, y, p)));
+    let mut periodo_y = (1..=my / 3).find(|&p| coincide(&|x, y| vertical(x, y, p)));
 
     // Una tabla de paso irregular puede no tener período en ningún eje.
     // Solo prolongamos reglas finas del mismo color sobre papel uniforme.
@@ -65,6 +72,7 @@ pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]
         let (u, v) = (color(x, c), color(a, y));
         [0, 1, 2].map(|j| (u[j] as i16 + v[j] as i16 - papel[j] as i16).clamp(0, 255) as u8)
     };
+    let mut gradiente = None;
     let mut paso = None;
     let mut aditivo = false;
     if periodo_x.is_none() && periodo_y.is_none() {
@@ -77,23 +85,66 @@ pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]
         if !es_tabla {
             // Un píxel aislado en una esquina no demuestra una orientación.
             // Exigir variación en ambos ejes junto al hueco.
-            let varia_x =
-                (x0..x1).any(|x| color(x, y0 - 1) != color(x + 1, y0 - 1) || color(x, y1) != color(x + 1, y1));
-            let varia_y =
-                (y0..y1).any(|y| color(x0 - 1, y) != color(x0 - 1, y + 1) || color(x1, y) != color(x1, y + 1));
+            let varia_x = (x0..x1).any(|x| {
+                color(x, y0 - 1) != color(x + 1, y0 - 1) || color(x, y1) != color(x + 1, y1)
+            });
+            let varia_y = (y0..y1).any(|y| {
+                color(x0 - 1, y) != color(x0 - 1, y + 1) || color(x1, y) != color(x1, y + 1)
+            });
             if varia_x && varia_y {
                 let max_x = (mx / 3).min(5);
                 let max_y = (my / 3).min(5);
                 paso = (1..=max_x)
-                    .flat_map(|dx| (1..=max_y).flat_map(move |dy| [(dx, dy, true), (dx, dy, false)]))
+                    .flat_map(|dx| {
+                        (1..=max_y).flat_map(move |dy| [(dx, dy, true), (dx, dy, false)])
+                    })
                     .find(|&p| coincide(&|x, y| diagonal(x, y, p)));
             }
             if paso.is_none() {
                 aditivo = coincide(&suma)
-                    && (a..x0).chain(x1..b).map(|x| color(x, c)).collect::<HashSet<_>>().len() >= 6
-                    && (c..y0).chain(y1..d).map(|y| color(a, y)).collect::<HashSet<_>>().len() >= 6;
+                    && (a..x0)
+                        .chain(x1..b)
+                        .map(|x| color(x, c))
+                        .collect::<HashSet<_>>()
+                        .len()
+                        >= 6
+                    && (c..y0)
+                        .chain(y1..d)
+                        .map(|y| color(a, y))
+                        .collect::<HashSet<_>>()
+                        .len()
+                        >= 6;
                 if !aditivo {
-                    return None;
+                    // Un período mayor necesita más contexto. Medirlo solo si
+                    // fallan las reglas cortas para no invalidar un patrón local.
+                    let zona = [x0, y0, x1, y1];
+                    let px_largo = periodo_largo(
+                        zona,
+                        w,
+                        false,
+                        &|x, y| px[4 * (y * w + x) + 3] == 255,
+                        &color,
+                    );
+                    let py_largo = periodo_largo(
+                        zona,
+                        h,
+                        true,
+                        &|x, y| px[4 * (y * w + x) + 3] == 255,
+                        &color,
+                    );
+                    if px_largo.is_some() || py_largo.is_some() {
+                        periodo_x = px_largo.filter(|&p| coincide(&|x, y| horizontal(x, y, p)));
+                        periodo_y = py_largo.filter(|&p| coincide(&|x, y| vertical(x, y, p)));
+                        if periodo_x.is_none() && periodo_y.is_none() {
+                            return None;
+                        }
+                    } else {
+                        let g = gradientes::ajustar(zona, [mx, my], &color)?;
+                        if !coincide(&|x, y| g.color(x, y)) {
+                            return None;
+                        }
+                        gradiente = Some(g);
+                    }
                 }
             }
         }
@@ -118,7 +169,9 @@ pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]
                 (None, None) => match paso {
                     Some(p) => diagonal(x, y, p),
                     None if aditivo => suma(x, y),
-                    None => tabla(x, y),
+                    None => gradiente
+                        .as_ref()
+                        .map_or_else(|| tabla(x, y), |g| g.color(x, y)),
                 },
             };
             let j = *indice.entry(rgb).or_insert_with(|| {
@@ -142,7 +195,49 @@ pub(super) fn tramos(px: &[u8], w: usize, h: usize, [x0, y0, x1, y1]: [usize; 4]
     Some((paleta, filas))
 }
 
-fn reglas(borde: impl ExactSizeIterator<Item = Color>, papel: Color, tinta: &mut Option<Color>) -> bool {
+// Comprueba tres ciclos completos a cada lado de la máscara y la fase
+// a través del hueco, más las dos franjas transversales. El marco se
+// amplía únicamente a lo largo del eje estudiado, hasta 96 px por lado.
+fn periodo_largo(
+    [x0, y0, x1, y1]: [usize; 4],
+    longitud: usize,
+    vertical: bool,
+    opaco: &impl Fn(usize, usize) -> bool,
+    color: &impl Fn(usize, usize) -> Color,
+) -> Option<usize> {
+    let (a, b, c, d) = if vertical {
+        (y0, y1, x0, x1)
+    } else {
+        (x0, x1, y0, y1)
+    };
+    let maximo = (a.min(longitud - b) / 3).min(32);
+    let posicion = |u, v| if vertical { (v, u) } else { (u, v) };
+    (13..=maximo).find(|&p| {
+        let inicio = a - p * 3;
+        let fin = b + p * 3;
+        for v in c.saturating_sub(8)..d + 8 {
+            let franjas = if (c..d).contains(&v) {
+                [inicio..a, b..fin]
+            } else {
+                [inicio..fin, fin..fin]
+            };
+            for u in franjas.into_iter().flatten() {
+                let (x, y) = posicion(u, v);
+                let (i, j) = posicion(inicio + (u - inicio) % p, v);
+                if !opaco(x, y) || color(x, y) != color(i, j) {
+                    return false;
+                }
+            }
+        }
+        true
+    })
+}
+
+fn reglas(
+    borde: impl ExactSizeIterator<Item = Color>,
+    papel: Color,
+    tinta: &mut Option<Color>,
+) -> bool {
     let largo = borde.len();
     let (mut n, mut ancho, mut lineas) = (0, 0, 0);
     for rgb in borde {
@@ -165,6 +260,68 @@ fn reglas(borde: impl ExactSizeIterator<Item = Color>, papel: Color, tinta: &mut
 #[cfg(test)]
 mod pruebas {
     use super::tramos;
+
+    fn valida(zona: [usize; 4], color: impl Fn(usize, usize) -> [u8; 3]) {
+        let (w, h) = (202, 187);
+        let [x0, y0, x1, y1] = zona;
+        let mut px = vec![0; 4 * w * h];
+        for (k, q) in px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (k % w, k / w);
+            if x < x0 || x >= x1 || y < y0 || y >= y1 {
+                q[..3].copy_from_slice(&color(x, y));
+                q[3] = 255;
+            }
+        }
+        let (paleta, filas) = tramos(&px, w, h, zona).expect("debe reconstruir el patrón");
+        let mut n = 0;
+        for (c, fila) in paleta.into_iter().zip(filas) {
+            for t in fila.chunks_exact(3) {
+                let y = t[1] as usize;
+                for x in t[0] as usize..(t[0] + t[2]) as usize {
+                    let a = &mut px[4 * (w * y + x) + 3];
+                    assert_eq!(*a, 0); // no duplicar, ni pintar nada fuera
+                    *a = 255;
+                    n += 1;
+                    assert_eq!(c, color(x, y));
+                }
+            }
+        }
+        assert_eq!(n, (x1 - x0) * (y1 - y0));
+        // El centro no influye. Una discrepancia en la parte visible
+        // invalida la hipótesis, aunque solo cambie un canal un nivel.
+        px[4 * ((y0 - 1) * w + x0)] ^= 1;
+        assert!(tramos(&px, w, h, zona).is_none());
+    }
+
+    #[test]
+    fn planos_de_color_independientes() {
+        valida([84, 68, 98, 82], |x, y| {
+            [
+                ((7 * x + 6 * y + 8) / 17) as u8,
+                ((3 * x + 4 * y + 3) / 9) as u8,
+                ((1000 + 5 * x - y) / 12) as u8,
+            ]
+        });
+    }
+
+    #[test]
+    fn radial_con_centro_a_medio_pixel() {
+        valida([78, 82, 143, 119], |x, y| {
+            let t = (((x as f64 - 104.5).powi(2) + (y as f64 - 91.0).powi(2)).sqrt() * 0.75).round()
+                as u8;
+            [214 - t, 34 + t, 196 - t]
+        });
+    }
+
+    #[test]
+    fn conserva_desplazamientos_de_fase_largos() {
+        valida([78, 82, 138, 119], |x, y| {
+            [((3 * x + y * y) % 19) as u8, (y % 8) as u8, 117]
+        });
+        valida([78, 82, 138, 119], |x, y| {
+            [((x * x + 5 * y) % 17) as u8, (x % 8) as u8, 117]
+        });
+    }
 
     #[test]
     fn descarta_patrones_insuficientes() {
@@ -192,7 +349,10 @@ mod pruebas {
             p[0] = x as u8;
             p[1] = (x / 256) as u8;
         }
-        assert_eq!(tramos(&px, 300, 64, [18, 18, 274, 44]).unwrap().0.len(), 256);
+        assert_eq!(
+            tramos(&px, 300, 64, [18, 18, 274, 44]).unwrap().0.len(),
+            256
+        );
         assert!(tramos(&px, 300, 64, [18, 18, 275, 44]).is_none());
     }
 

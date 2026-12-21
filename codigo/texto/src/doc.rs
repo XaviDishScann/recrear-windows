@@ -1165,15 +1165,7 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
         // esta línea, no imponemos la familia mayoritaria a un campo distinto.
         let x = match &modelo {
             Some(m) => m.encaje(src, &rows[i]).and_then(|a| {
-                // El contorno sin hinting se coloca al subpíxel. Se conserva el cuerpo reconocido
-                // y el avance natural para que al editar otra cifra siga cabiendo en la celda.
-                let medir = |x, y, vueltas| crate::afinar::linea_lim(src, &m.cara, &f.text, a.size, 0.0, 0.0,
-                    x, y, 0.0, &f.fill, &f.bg, 0.20, 0.08, vueltas);
-                let inicial = medir(a.x, a.y, 0)?;
-                let desplazado = medir(a.x, a.y, 80)
-                    .filter(|r| (r.x - a.x).abs() <= 1.0 && (r.y - a.y).abs() <= 1.0)
-                    .and_then(|r| medir(r.x, r.y, 0)).filter(|r| r.err < inicial.err);
-                Some(desplazado.unwrap_or(inicial))
+                m.contorno(src, f, &f.text, a)
             }),
             None => ajusta(i, &gana.f, w),
         }.filter(|a| a.err <= 3.0 * e0);
@@ -1314,6 +1306,8 @@ pub fn doc_fit(src: &Img, rows: &mut Vec<Fila>, todas: &[Fam], d: &mut DocLog) {
         tiempo("fuente de lo corto", &mut t);
         partir_estilos(src, rows);
         tiempo("tramos de estilo", &mut t);
+        cifras::columnas(src, rows, todas, d);
+        tiempo("columnas de cifras", &mut t);
     }) }
     if DEPURA_TIEMPOS.load(std::sync::atomic::Ordering::Relaxed) { let v: Vec<u64> = T_AFINAR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed) / 1000).collect(); eprintln!("  tiempo afinar por paso (ms): elegir {} lectura {} color {} primera {} confusiones {}", v[0], v[1], v[2], v[3], v[4]);
         let e: Vec<u64> = crate::afinar::T_ELEGIR.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect();

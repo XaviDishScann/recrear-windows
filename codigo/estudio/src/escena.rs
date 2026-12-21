@@ -2,6 +2,7 @@
 //! con el orden, la rejilla y la elección por geometría de p20_lienzo.js).
 mod alinear;
 mod continuidad;
+mod gama;
 mod cursor;
 pub use alinear::Alinear;
 
@@ -49,7 +50,7 @@ fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unw
 
 /// Un cambio de estilo de los textos elegidos (inspector): lo que es None no cambia.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub esc: Option<f64> }
+pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub ws: Option<f64>, pub esc: Option<f64> }
 
 pub struct Estudio {
     pub sc: EscenaDoc,
@@ -375,12 +376,14 @@ impl Estudio {
                 let i = ((y - v[1]) as usize * vw + (x - v[0]) as usize) * 4; for c in 0..3 { let q = win[i + c] as f64; s[c] += q; s2[c] += q * q; } n += 1.0;
             } }
             let liso = n > 0.0 && (0..3).all(|c| (s2[c] / n - (s[c] / n).powi(2)).max(0.0).sqrt() < 6.0);
+            let mut neuronal = false;
             let t: Vec<f32> = if liso {
                 let mut val: Vec<f32> = (0..vw * vh).flat_map(|i| [win[4 * i] as f32, win[4 * i + 1] as f32, win[4 * i + 2] as f32]).collect();
                 recrear_texto::fondo::armonico(&mut val, &hueco, vw, vh); val
-            } else if let Some(t) = recrear_texto::relleno_nn::global().and_then(|red| red.rellenar(&win, vw, vh, &hueco)) { t }
+            } else if let Some(t) = recrear_texto::relleno_nn::global().and_then(|red| red.rellenar(&win, vw, vh, &hueco)) { neuronal = true; t }
             else { match recrear_texto::fondo::rellena(&win, &hueco, None, vw, vh, None, 2000.0) { Some(t) => t, None => return 0 } };
-            let Some((pal, idx)) = recrear_texto::fondo::paleta(&t, &hueco, vw, vh, 256) else { return 0 };
+            let tinta = if neuronal { gama::paleta(&win, &hueco, &t) } else { None };
+            let Some((pal, idx)) = tinta.or_else(|| recrear_texto::fondo::paleta(&t, &hueco, vw, vh, 256)) else { return 0 };
             // un tramo de píxeles por color (x, y, largo), como el fondo de los textos
             let mut runs: Vec<Vec<i32>> = vec![vec![]; pal.len()];
             for y in 0..vh { for x in 0..vw {
@@ -613,7 +616,7 @@ impl Estudio {
         let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
         let cajas: Vec<usize> = self.sel.iter().filter_map(|r| if let Ref::C(i) = r { Some(*i) } else { None }).filter(|&i| !self.sc.cajas[i].del).collect();
         if cajas.is_empty() { return; }
-        let que = format!("estilo {:?}", (c.font.is_some(), c.wt.is_some(), c.it.is_some(), c.size.is_some(), c.tracking.is_some(), c.esc.is_some()));
+        let que = format!("estilo {:?}", (c.font.is_some(), c.wt.is_some(), c.it.is_some(), c.size.is_some(), c.tracking.is_some(), c.ws.is_some(), c.esc.is_some()));
         self.guardar_gesto(&que);
         for i in cajas {
             {
@@ -623,6 +626,7 @@ impl Estudio {
                 if let Some(v) = c.it { e.it = v; }
                 if let Some(s) = c.size { e.size = tf(s.clamp(1.0, 2000.0), 3); }
                 if let Some(t) = c.tracking { e.tracking = tf(t, 3); }
+                if let Some(t) = c.ws { e.ws = tf(t, 3); e.justo = 0.; }
                 if let Some(k) = c.esc { e.esc = tf(k.clamp(0.2, 5.0), 4); }
                 e.bb = ed::maquetar(e, cat).caja;
             }
@@ -773,7 +777,7 @@ impl Estudio {
         if let (Some(e), Some(fu)) = (estilo, self.cat.clone()) {
             let cat = fu.cat(); let d = &mut self.sc.cajas[i];
             let asc0 = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
-            d.font = e.font; d.wt = e.wt; d.it = e.it; d.size = e.size; d.fill = e.fill; d.tracking = e.tracking; d.esc = e.esc;
+            d.font = e.font; d.wt = e.wt; d.it = e.it; d.size = e.size; d.fill = e.fill; d.tracking = e.tracking; d.ws = e.ws; d.esc = e.esc;
             let asc = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
             d.y = tf(d.y - asc0 + asc, 2);
         }

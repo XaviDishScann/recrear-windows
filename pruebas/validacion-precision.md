@@ -1,4 +1,6 @@
-# Precisión de Recrear para Windows
+# Precisión de Recrear para Windows hasta 7fc873b
+
+Para la candidata 0.6.0 RC 1, consulta el [informe actualizado](precision-adaptativa/).
 
 Corte del 21 de diciembre de 2026, rama `mejoras/precision-estudio`. La [auditoría de arquitectura](auditoria-arquitectura.md) describe el punto de partida `0901855`. Este informe distingue las pruebas de cada componente de las que pasan por la interfaz. Cada enlace documenta su versión, datos, criterio y forma de repetición. Las muestras se solapan y no hay una nota global.
 

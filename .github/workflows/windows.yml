@@ -263,7 +263,19 @@ jobs:
           set -euo pipefail
           cd verificado/entrega
           test -s Recrear-instalador.exe
-          unzip -tq Recrear-portable.zip
+          python3 - <<'PYZIP'
+          from zipfile import ZipFile
+          with ZipFile('Recrear-portable.zip') as z:
+              if z.testzip() is not None:
+                  raise SystemExit('CRC incorrecto en el portable')
+              nombres = {f.filename.replace(chr(92), '/').strip('/') for f in z.infolist() if f.file_size}
+              for ejecutable in ('Recrear.exe', 'Recrear-avx2.exe'):
+                  if ejecutable not in nombres:
+                      raise SystemExit('Falta ' + ejecutable)
+              for carpeta in ('fuentes', 'tessdata', 'modelos'):
+                  if not any(n.startswith(carpeta + '/') for n in nombres):
+                      raise SystemExit('Falta ' + carpeta)
+          PYZIP
           sha256sum Recrear-instalador.exe Recrear-portable.zip > SHA256SUMS.txt
           tag=v0.6.0-rc.1
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
@@ -274,3 +286,22 @@ jobs:
           gh release create "$tag" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title 'Recrear 0.6.0 RC 1 · Windows x64' --notes-file ../../pruebas/precision-adaptativa/VERSION.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json url,isDraft,isPrerelease,assets > "$RUNNER_TEMP/version.json"
+          python3 - "$RUNNER_TEMP/version.json" <<'PYVERSION'
+          import hashlib, json, pathlib, sys
+          v = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          if v['isDraft'] or not v['isPrerelease']:
+              raise SystemExit('Estado de publicación incorrecto')
+          print(v['url'])
+          adjuntos = {a['name']: a for a in v['assets']}
+          for nombre in ('Recrear-instalador.exe', 'Recrear-portable.zip', 'SHA256SUMS.txt'):
+              a, dato = adjuntos[nombre], pathlib.Path(nombre)
+              if a['size'] != dato.stat().st_size:
+                  raise SystemExit('Tamaño incorrecto de ' + nombre)
+              with dato.open('rb') as f:
+                  huella = 'sha256:' + hashlib.file_digest(f, 'sha256').hexdigest()
+              if a.get('digest') and a['digest'] != huella:
+                  raise SystemExit('Huella incorrecta de ' + nombre)
+              print(nombre, a['size'], huella)
+          PYVERSION

@@ -5,7 +5,7 @@ Para quien llega en frío (otra persona u otro agente). Cada rama escribe su par
 
 ## Rama de trabajo al 21 de diciembre de 2026
 
-`mejoras/precision-estudio` parte de `0901855`. El [diagnóstico](../pruebas/auditoria-arquitectura.md) describe el punto de partida. Se conserva la línea base. La rama introduce pruebas que distinguen corrección visual, edición, identificación y recuperación de fondo. La consulta a WhatFontIs exige confirmación y clave. [Uso y modo local](../README.md). Esta rama está en evaluación y no se ha fusionado.
+`mejoras/precision-estudio` parte de `0901855`. El [diagnóstico](../pruebas/auditoria-arquitectura.md) describe el punto de partida. Se conserva la línea base. La rama introduce pruebas que distinguen corrección visual, edición, identificación y recuperación de fondo. La consulta a WhatFontIs exige confirmación y clave. [Uso y modo local](../README.md). La versión 0.6.0 RC 1 incorpora [calibración por equipo y pruebas de precisión](../pruebas/precision-adaptativa/). La publicación de la candidata desde main está condicionada a las pruebas de Windows, Estudio y GPU.
 
 ## Objetivo
 
@@ -76,6 +76,8 @@ Notas de cada parte: [texto](texto.md), [gpu.md](gpu.md), [estudio.md](estudio.m
   dañados, texto con carpeta con «ñ», manifiesto, Estudio en paralelo, GPU en cada push.
 
 ## Entrega a Xavi: el instalador
+
+Esta candidata se publica como versión de prueba con instalador, portable y sumas SHA-256. Para otras versiones se conserva el flujo de borrador descrito a continuación.
 
 Xavi usa Recrear con su instalador, sin consola: cada vez que `main` pasa todas las pruebas, CI deja en **Releases**
 un borrador «Recrear X.Y.Z» con `Recrear-instalador.exe` (programa completo: los dos .exe, fuentes, tessdata, modelos y

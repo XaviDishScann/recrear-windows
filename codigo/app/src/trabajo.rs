@@ -15,7 +15,7 @@ pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
 
 /// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
 /// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).
-pub struct Documento { pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
+pub struct Documento { pub muestreo: u8, pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
 
 /// La escena editable de la recreación, para el paquete .zip y para editar.
 pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>) }
@@ -67,24 +67,34 @@ pub fn abrir(ruta: &std::path::Path) -> Result<Documento, String> { abrir_pagina
 /// Abre el archivo (la página `pagina` si es un PDF). PNG, JPG, TIFF y PSD los abre el núcleo como Chrome 153; PDF, SVG,
 /// WebP, GIF, BMP e ICO, `formatos`. El archivo se lee una sola vez.
 pub fn abrir_pagina(ruta: &std::path::Path, pagina: usize) -> Result<Documento, String> {
+    abrir_nivel(ruta, pagina, crate::formatos::muestreo_predeterminado())
+}
+
+/// Sobremuestreo solicitado para la próxima apertura de PDF o SVG. El resultado
+/// informa del nivel que cupo en el presupuesto del equipo.
+pub fn abrir_nivel(ruta: &std::path::Path, pagina: usize, nivel: u8) -> Result<Documento, String> {
     let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let bytes = std::fs::read(ruta).map_err(|e| format!("No pude leer «{nombre}»: {e}"))?;
-    let mut d = abrir_bytes(&nombre, &bytes, pagina)?;
+    let mut d = abrir_bytes_nivel(&nombre, &bytes, pagina, nivel)?;
     d.ruta = ruta.to_path_buf();
     Ok(d)
 }
 
 /// Abre un archivo ya leído (`nombre` decide como en la app: por el contenido, y la extensión donde hace falta).
 pub fn abrir_bytes(nombre: &str, bytes: &[u8], pagina: usize) -> Result<Documento, String> {
+    abrir_bytes_nivel(nombre, bytes, pagina, crate::formatos::muestreo_predeterminado())
+}
+
+pub fn abrir_bytes_nivel(nombre: &str, bytes: &[u8], pagina: usize, nivel: u8) -> Result<Documento, String> {
     let ruta = std::path::PathBuf::from(nombre);
-    if let Some(r) = crate::formatos::abrir(nombre, bytes, pagina, &carpetas_texto().0) {
+    if let Some(r) = crate::formatos::abrir_con_muestreo(nombre, bytes, pagina, &carpetas_texto().0, nivel) {
         let a = r?;
         let pagina = pagina.min(a.paginas.saturating_sub(1));
-        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
+        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, muestreo:a.muestreo, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
     }
     let im = entrada::abrir_con_nombre(nombre, bytes)?;
     let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
-    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
+    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, muestreo:1, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
 /// Un SVG dibujado por resvg (otro programa, que no comparte código con la app) al tamaño `w` × `h`, sobre blanco, en

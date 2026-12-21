@@ -1,0 +1,14 @@
+[
+{"activo":true,"antes":4142,"base":15310,"candidato":3415,"i":0,"objetivo":[3967,2728,545]},
+{"activo":true,"antes":46522,"base":18580,"candidato":4240,"i":1,"objetivo":[45971,16033,3737]},
+{"activo":true,"antes":47834,"base":15364,"candidato":4802,"i":2,"objetivo":[47464,13590,4317]},
+{"activo":true,"antes":9379,"base":38395,"candidato":5130,"i":3,"objetivo":[9091,6555,873]},
+{"activo":true,"antes":87823,"base":39658,"candidato":5950,"i":4,"objetivo":[86586,30033,4363]},
+{"activo":true,"antes":118946,"base":50371,"candidato":6606,"i":5,"objetivo":[118049,44064,6257]},
+{"activo":true,"antes":16326,"base":49150,"candidato":7571,"i":6,"objetivo":[15851,5748,1267]},
+{"activo":true,"antes":168389,"base":53789,"candidato":8954,"i":7,"objetivo":[167040,47818,8198]},
+{"activo":true,"antes":201346,"base":61457,"candidato":9459,"i":8,"objetivo":[200030,53471,8928]},
+{"activo":true,"antes":32262,"base":50984,"candidato":9640,"i":9,"objetivo":[31593,6054,1815]},
+{"activo":true,"antes":301323,"base":43146,"candidato":11853,"i":10,"objetivo":[299119,29238,9075]},
+{"activo":true,"antes":394899,"base":82060,"candidato":12403,"i":11,"objetivo":[392471,64656,11247]}
+]

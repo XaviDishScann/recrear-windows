@@ -440,13 +440,22 @@ impl Vista {
         }
         egui::Grid::new("estilo_texto").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label("Tamaño"); let mut s = e.size;
-            if ui.add(egui::DragValue::new(&mut s).speed(0.25).range(1.0..=2000.0).clamp_existing_to_range(false).suffix(" px").max_decimals(1)).accessible_name("Tamaño de fuente").changed() { c.size = Some(s); }
+            if ui.add(egui::DragValue::new(&mut s).speed(0.25).range(1.0..=2000.0).clamp_existing_to_range(false).suffix(" px").max_decimals(3)).accessible_name("Tamaño de fuente").changed() { c.size = Some(s); }
             ui.end_row();
             ui.label("Ancho"); let mut k = (if e.esc > 0.0 { e.esc } else { 1.0 }) * 100.0;
             if ui.add(egui::DragValue::new(&mut k).speed(0.5).range(20.0..=500.0).clamp_existing_to_range(false).suffix(" %").max_decimals(1)).accessible_name("Escala horizontal").on_hover_text("Escala horizontal de la fuente").changed() { c.esc = Some(k / 100.0); }
             ui.end_row();
             ui.label("Interletraje"); let mut t = e.tracking;
             if ui.add(egui::DragValue::new(&mut t).speed(0.5).range(-500.0..=2000.0).clamp_existing_to_range(false).suffix(" ‰").max_decimals(2)).accessible_name("Interletraje en milésimas").on_hover_text("Espacio adicional en milésimas del tamaño de la fuente. A 20 px, 50 ‰ añade 1 px entre letras.").changed() { c.tracking = Some(t); }
+            ui.end_row();
+            ui.label("Palabras");
+            let mut extra = e.ws;
+            if ui.add(egui::DragValue::new(&mut extra).speed(0.025).range(-e.size..=3.0 * e.size)
+                .clamp_existing_to_range(false).suffix(" px").max_decimals(3))
+                .accessible_name("Separación adicional de palabras")
+                .on_hover_text("Ajuste adicional por espacio. Al cambiarlo se desactiva la justificación automática de la caja.").changed() {
+                c.ws = Some(extra);
+            }
             ui.end_row();
         });
         if c != recrear_estudio::Estilo::default() { est.estilo(&c); }

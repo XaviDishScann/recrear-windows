@@ -7,6 +7,7 @@
 //! 4. «Editar texto» (junto a «Exportar»): la app lee el texto y enseña cada caja en un panel a la derecha; al cambiar una
 //!    (Intro) la recreación se vuelve a pintar con el texto nuevo en su fuente y lo de detrás reconstruido. «Exportar» da
 //!    entonces también el SVG con el texto editable.
+mod rendimiento;
 use crate::trabajo::{self, Modo, Motor};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use std::sync::mpsc;
@@ -49,6 +50,8 @@ pub struct App {
     ver_dif: bool,
     pub motor: Motor,
     pub modo: Modo,
+    muestreo: u8,
+    rendimiento: rendimiento::Medidor,
     /// zoom relativo al encaje (1 = la imagen cabe entera) y desplazamiento en px de pantalla
     zoom: f32,
     pan: Vec2,
@@ -93,7 +96,7 @@ pub struct App {
 
 impl Default for App {
     fn default() -> Self {
-        App { doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
+        App { rendimiento:Default::default(), muestreo: crate::formatos::muestreo_predeterminado(), doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false, estudio_base_editada: false,
@@ -183,7 +186,8 @@ impl App {
 
     pub fn abrir_ruta(&mut self, ctx: &egui::Context, ruta: std::path::PathBuf) {
         if self.ocupado.is_some() { return; }
-        self.en_segundo_plano(ctx, "Abriendo…", move || Msg::Abierto(trabajo::abrir(&ruta)));
+        let nivel = self.muestreo;
+        self.en_segundo_plano(ctx, "Abriendo…", move || Msg::Abierto(trabajo::abrir_nivel(&ruta, 0, nivel)));
     }
 
     /// Otra página del PDF abierto (desde 0).
@@ -192,7 +196,8 @@ impl App {
         let Some(d) = self.doc.as_ref() else { return };
         if pagina >= d.paginas || pagina == d.pagina { return; }
         let ruta = d.ruta.clone();
-        self.en_segundo_plano(ctx, "Abriendo la página…", move || Msg::Abierto(trabajo::abrir_pagina(&ruta, pagina)));
+        let nivel = self.muestreo;
+        self.en_segundo_plano(ctx, "Abriendo la página…", move || Msg::Abierto(trabajo::abrir_nivel(&ruta, pagina, nivel)));
     }
 
     fn elegir(&mut self, ctx: &egui::Context) {
@@ -206,6 +211,7 @@ impl App {
         let (m, o) = (self.motor, self.modo);
         let ctl = std::sync::Arc::new(recrear_nucleo::precision::Control::default());
         if let Some(min) = self.tope_afinado { ctl.poner_tope(Some(min as f64 * 60.0)); }
+        self.rendimiento=Default::default();
         self.afinado = (o == Modo::Afinada).then(|| ctl.clone());
         self.en_segundo_plano(ctx, if o == Modo::Afinada { "Afinando contornos…" } else { "Recreando…" }, move || Msg::Recreado(trabajo::recrear_con(&d, m, o, &ctl)));
     }
@@ -218,6 +224,9 @@ impl App {
             Msg::Abierto(Ok(d)) => {
                 self.tex_orig = Some(textura(ctx, "original", d.im.w, d.im.h, &d.im.rgba));
                 self.tex_rec = None; self.tex_dif = None; self.aviso.clear();
+                if self.muestreo > d.muestreo && d.ruta.extension().and_then(|e|e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(),"pdf"|"svg"|"svgz")) {
+                    self.aviso = format!("Muestreo aplicado {}× de {}× · Límite de tamaño o memoria", d.muestreo,self.muestreo);
+                }
                 self.texto = None; self.lineas.clear(); self.escrito.clear(); self.pintado_texto = None; self.cambios = 0;
                 self.estudio = None; self.en_estudio = false; self.olvidar_lectura_estudio();
                 self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
@@ -404,7 +413,20 @@ impl App {
     fn poner_estudio_texto(&mut self, rs: std::sync::Arc<trabajo::Recursos>, ses: trabajo::Sesion) {
         let Some(d) = self.doc.clone() else { return };
         let n = ses.sc.cajas.iter().filter(|c| !c.del).count();
-        let est = recrear_estudio::Estudio::nuevo(ses.sc, std::sync::Arc::new(d.im.rgba.clone()), Some(rs as std::sync::Arc<dyn recrear_estudio::escena::Fuentes>));
+        // El OCR puede terminar mientras se añaden familias locales. Conservarlas
+        // en el documento sin alterar los recursos compartidos con otros archivos.
+        let mut fuentes: std::sync::Arc<dyn recrear_estudio::escena::Fuentes> = rs;
+        if let Some(previo) = self.estudio.as_ref().and_then(|e| e.cat.as_ref()) {
+            let locales: Vec<_> = previo.cat().familias.iter()
+                .filter(|f| f.licencia == "carpeta local" && fuentes.cat().familia(&f.nombre).is_none())
+                .cloned().collect();
+            if !locales.is_empty() {
+                let mut familias = fuentes.cat().familias.clone();
+                familias.extend(locales);
+                fuentes = std::sync::Arc::new(recrear_texto::fuentes::Catalogo { familias });
+            }
+        }
+        let est = recrear_estudio::Estudio::nuevo(ses.sc, std::sync::Arc::new(d.im.rgba.clone()), Some(fuentes));
         self.estudio_base_editada = false;
         self.estudio = Some(est); self.vista_estudio.escena_nueva(); self.vista_estudio.texto_listo = false;
         self.vista_estudio.nota = format!("{n} textos: un clic elige el texto entero y un doble clic escribe en él.");
@@ -596,7 +618,7 @@ impl App {
         // un recuadro que mide lo que lleva dentro, centrado en la imagen
         egui::Area::new(egui::Id::unique("panel_afinado")).order(egui::Order::Foreground).pivot(egui::Align2::CENTER_CENTER).fixed_pos(zona.center()).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(20, 16)).corner_radius(14).show(ui, |ui| {
-                ui.set_width(500.0);
+                ui.set_width((zona.width()-48.).clamp(290.,500.));
                 ui.horizontal(|ui| {
                     ui.spinner();
                     let que = if p.fase == 1 { "Corrección exacta de lo que queda…".to_string() } else if p.parando { "Deteniendo…".to_string() }
@@ -610,6 +632,9 @@ impl App {
                 if p.fase == 0 && p.ronda > 0 {
                     let falta_txt = match p.falta_ronda_ms() { Some(f) => format!("le falta {} a este ritmo", falta(f)), None => "calculando lo que falta…".into() };
                     ui.label(format!("{} % de la ronda  ·  {falta_txt}", (100.0 * p.parte()).floor()));
+                }
+                if let Some(m)=self.rendimiento.observar(&p) {
+                    ui.label(RichText::new(m).size(12.5).color(flojo)).on_hover_text("Tiempo de CPU de Recrear, incluida la interfaz, dividido entre el tiempo real y los procesadores lógicos disponibles. Puede fluctuar por la resolución del reloj.");
                 }
                 if p.malos0 > 0 {
                     let ahora = p.malos_ahora();
@@ -642,6 +667,26 @@ impl App {
         let libre = self.ocupado.is_none();
         if ui.add_enabled(libre, egui::Button::new("Abrir otra imagen…").shortcut_text("Ctrl+O")).clicked() { ui.close(); self.elegir(ctx); }
         ui.separator();
+        ui.add_enabled_ui(libre, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("PDF y SVG");
+                for n in [1,2,4,8] {
+                    ui.selectable_value(&mut self.muestreo, n, format!("{n}×")).on_hover_text(
+                        "Al abrir un archivo o pasar de página. Dibuja a más resolución y reduce por área. El tamaño final no cambia.");
+                }
+            });
+            if let Some(d) = self.doc.as_ref().filter(|d| d.ruta.extension().and_then(|e|e.to_str()).is_some_and(|e|matches!(e.to_ascii_lowercase().as_str(),"pdf"|"svg"|"svgz"))) {
+                let (nivel,pagina,ruta)=(self.muestreo,d.pagina,d.ruta.clone());
+                if nivel != d.muestreo && self.rec.is_none() && self.texto.is_none() && self.estudio.is_none() {
+                    if ui.button(format!("Redibujar a {nivel}×")).clicked() {
+                        ui.close();
+                        self.en_segundo_plano(ctx, "Dibujando…", move || Msg::Abierto(trabajo::abrir_nivel(&ruta,pagina,nivel)));
+                    }
+                } else {
+                    ui.weak(format!("Página actual {}× · Próxima apertura {nivel}×",d.muestreo));
+                }
+            }
+        });
         let mut afinar = self.modo == Modo::Afinada;
         if ui.add_enabled(libre, egui::Checkbox::new(&mut afinar, "Afinar contornos (más lento)")).on_hover_text("Ajusta cada forma al borde real antes de corregir: menos píxeles en la capa de corrección.").changed() {
             self.modo = if afinar { Modo::Afinada } else { Modo::Exacta };
@@ -667,7 +712,7 @@ impl App {
         ui.separator();
         if ui.add_enabled(libre, egui::Button::new("Comprobar este equipo…")).on_hover_text("Prueba de verdad en este PC: recreación 1:1 de varios formatos, la gráfica frente al procesador y el lector de texto.").clicked() { ui.close(); self.comprobar_equipo(ctx); }
         // qué hace las comparaciones de píxeles (el resultado es el mismo en las dos) y la versión
-        let g = recrear_nucleo::comparar::instalado().map(|n| format!("Comparaciones en la gráfica: {n}")).unwrap_or_else(|| "Comparaciones en el procesador".into());
+        let g = recrear_nucleo::comparar::instalado().map(|n| format!("Comparador · {n}")).unwrap_or_else(|| "Comparaciones en el procesador".into());
         ui.label(RichText::new(g).size(11.5).color(ui.visuals().weak_text_color()));
         ui.label(RichText::new(format!("Recrear {}", env!("CARGO_PKG_VERSION"))).size(11.5).color(ui.visuals().weak_text_color()));
     }

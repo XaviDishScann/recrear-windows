@@ -3,21 +3,19 @@ use crate::{Gpu, Original};
 use recrear_nucleo::comparar::{Comparador, Sesion};
 use std::sync::Arc;
 
-/// Imágenes por debajo de este tamaño van en la CPU: lanzar trabajo a la gráfica cuesta más de lo que ahorra.
-/// RECREAR_GPU_MIN_PX lo cambia (0 = siempre GPU, para las pruebas).
-fn min_px() -> usize { std::env::var("RECREAR_GPU_MIN_PX").ok().and_then(|v| v.parse().ok()).unwrap_or(2_000_000) }
+mod calibrar;
 
-pub struct EnGpu { pub g: Arc<Gpu>, min: usize }
+pub struct EnGpu { pub g: Arc<Gpu>, plan: calibrar::Plan }
 struct S<'a> { g: &'a Gpu, o: Original }
 
 impl Comparador for EnGpu {
     fn sesion<'a>(&'a self, original: &'a [u8], w: usize, h: usize) -> Option<Box<dyn Sesion + 'a>> {
-        if w * h < self.min || w * h == 0 { return None; }
+        if w == 0 || h == 0 || w.checked_mul(h)? < self.plan.sesion? { return None; }
         Some(Box::new(S { g: &self.g, o: self.g.subir(original, w, h) }))
     }
-    fn nombre(&self) -> String { self.g.describe() }
+    fn nombre(&self) -> String { format!("{} · {}", self.g.describe(), self.plan.descripcion()) }
     fn vecinos(&self, base: &[u8], original: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
-        if w * h < self.min || w * h == 0 { return None; }
+        if w == 0 || h == 0 || w.checked_mul(h)? < self.plan.vecinos? { return None; }
         Some(self.g.vecinos(base, original, w, h).bytes())
     }
 }
@@ -31,8 +29,12 @@ impl Sesion for S<'_> {
 /// Una gráfica emulada por software (tipo Cpu, como WARP o llvmpipe) no se usa salvo con RECREAR_GPU_SOFTWARE=1: es más
 /// lenta que el código de la CPU.
 pub fn instalar() -> Option<String> {
-    let g = Gpu::nueva()?;
-    if g.tipo == "Cpu" && std::env::var_os("RECREAR_GPU_SOFTWARE").is_none_or(|v| v == "0") { return None; }
-    let n = g.describe();
-    recrear_nucleo::comparar::instalar(Box::new(EnGpu { g: Arc::new(g), min: min_px() })).then_some(n)
+    let software = std::env::var_os("RECREAR_GPU_SOFTWARE").is_some_and(|v| v != "0");
+    let g = Gpu::validada(software)?;
+    // El ejecutable ya instala en segundo plano. Hasta finalizar las medidas
+    // las sesiones pueden trabajar como siempre en la CPU sin esperar.
+    let plan = calibrar::plan(&g)?;
+    let comparador = EnGpu { g: Arc::new(g), plan };
+    let n = comparador.nombre();
+    recrear_nucleo::comparar::instalar(Box::new(comparador)).then_some(n)
 }

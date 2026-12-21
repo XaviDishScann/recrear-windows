@@ -107,6 +107,7 @@ fn ventana(ancho: f32, alto: f32, tema: egui::Theme) -> Harness<'static, App> {
                 ori: 1,
             };
             let doc = trabajo::Documento {
+                muestreo: 1,
                 nombre: "formas.png".into(),
                 ruta: "formas.png".into(),
                 im,
@@ -692,10 +693,18 @@ fn contraste_local_cruza_dos_lineas_y_aplica_una_fuente_deshacible() {
     pulsar(&mut h, "Medir ajuste local");
     esperar_etiqueta(&mut h, "2 muestra");
     h.get_by_label("Inter 400");
+    pulsar(&mut h, "Aplicar también tamaño y espaciado");
     captura(&mut h, "contraste-local");
     pulsar(&mut h, "Aplicar");
     assert!(!h.state().vista_estudio().identificando());
-    assert_eq!(h.state().estudio().unwrap().sc.cajas[0].wt, 400);
+    let aplicada = &h.state().estudio().unwrap().sc.cajas[0];
+    assert_eq!(aplicada.wt, 400);
+    assert!((aplicada.size - 26.).abs() < 0.5);
+    assert!((aplicada.tracking * aplicada.size / 1000.).abs() < 0.2);
+    assert_eq!(aplicada.esc, 1.0);
     pulsar(&mut h, "Deshacer");
-    assert_eq!(h.state().estudio().unwrap().sc.cajas[0].wt, 700);
+    let anterior = &h.state().estudio().unwrap().sc.cajas[0];
+    assert_eq!(anterior.wt, 700);
+    assert_eq!(anterior.size, 26.);
+    assert_eq!(anterior.tracking, 0.);
 }

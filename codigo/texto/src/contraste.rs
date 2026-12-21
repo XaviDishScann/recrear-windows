@@ -2,12 +2,19 @@
 //! el error relativo del dibujo, nunca una probabilidad de acertar el nombre.
 use crate::{afinar, fuentes::Catalogo, lienzo::Img, ocr};
 
+#[path = "contraste/medida.rs"]
+mod medida;
+pub use medida::Medida;
+
 #[derive(Clone, Debug)]
 pub struct Ajuste {
     pub familia: String,
     pub peso: u16,
     pub cursiva: bool,
+    /// Error usado para ordenar caras, anterior al ajuste adicional de espaciado.
     pub error: f64,
+    /// Geometría medida en la primera muestra. Ausente si falta evidencia.
+    pub medida: Option<Medida>,
 }
 
 pub fn analizar(cat: &Catalogo, imagen: &Img, letras: &str) -> Result<Vec<Ajuste>, String> {
@@ -79,6 +86,9 @@ pub fn analizar(cat: &Catalogo, imagen: &Img, letras: &str) -> Result<Vec<Ajuste
             peso,
             cursiva,
             error: a.rel,
+            medida: fm
+                .cara_estilo(peso, cursiva)
+                .and_then(|cara| medida::obtener(&a, texto, imagen, &f, &cara.escalada(f.esc))),
         })
         .collect();
     filas.sort_by(|a, b| a.error.total_cmp(&b.error));
@@ -89,7 +99,8 @@ pub fn analizar(cat: &Catalogo, imagen: &Img, letras: &str) -> Result<Vec<Ajuste
 }
 
 /// Solo se compara la misma cara (incluido estilo) presente en todas las listas
-/// de finalistas. No se imputa un cero a una muestra ausente.
+/// de finalistas. No se imputa un cero a una muestra ausente. El cuerpo y los
+/// espaciados provienen exclusivamente de la primera línea, la que se va a editar.
 pub fn combinar(muestras: &[Vec<Ajuste>]) -> Vec<Ajuste> {
     let Some(primera) = muestras.first() else {
         return vec![];
@@ -123,6 +134,7 @@ mod pruebas {
             peso,
             cursiva: false,
             error,
+            medida: None,
         }
     }
     #[test]
@@ -145,3 +157,7 @@ mod pruebas {
         assert!(combinar(&[vec![cara("x", 400, 0.0)], vec![]]).is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "contraste/prueba_precision.rs"]
+mod prueba_precision;

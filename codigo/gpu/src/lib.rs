@@ -13,6 +13,7 @@ use wgpu::util::DeviceExt;
 
 pub mod cpu;
 pub mod enchufe;
+mod mascara;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -50,17 +51,19 @@ impl Mascara {
         let (w, wpr) = (self.w, self.wpr);
         let mut m = vec![0u8; self.w * self.h];
         if w == 0 { return m; }
-        m.par_chunks_mut(w).enumerate().for_each(|(y, f)| { let fila = &self.bits[y * wpr..(y + 1) * wpr]; for x in 0..w { f[x] = (fila[x / 32] >> (x % 32) & 1) as u8; } });
+        m.par_chunks_mut(w).enumerate().for_each(|(y, f)| { let fila = &self.bits[y * wpr..(y + 1) * wpr]; mascara::expandir(f, fila); });
         m
     }
 }
 
 impl Gpu {
     /// La gráfica más potente que haya, comprobada contra la CPU. None si no hay, si falla o si no da lo mismo.
-    pub fn nueva() -> Option<Gpu> {
+    pub fn nueva() -> Option<Gpu> { Self::validada(true) }
+
+    fn validada(permitir_software: bool) -> Option<Gpu> {
         if std::env::var_os("RECREAR_SIN_GPU").is_some_and(|v| v != "0") { return None; }
         let g = Self::sin_comprobar()?;
-        if !g.autoprueba() { return None; }
+        if (!permitir_software && g.tipo == "Cpu") || !g.autoprueba() { return None; }
         Some(g)
     }
 

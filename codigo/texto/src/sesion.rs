@@ -84,6 +84,7 @@ impl Sesion {
             if pdf_directo {
                 for e in sc.cajas.iter_mut().filter(|e| e.is_doc) { e.sem.source = "pdf"; }
             } else {
+                ed::calibrar(&mut sc.cajas, &src, &rs.cat);
                 sc.prob_texto = crate::detector_nn::global().and_then(|d| d.mapa_de(orig, w, h));
             }
             Sesion { sc, tipo: an.tipo.r#type, ms_leer: t0.elapsed().as_millis(), todo_editable: false, pdf_directo }

@@ -10,7 +10,8 @@ use hayro::hayro_syntax::object::{Array, Dict, Name, Object, Stream};
 use hayro::hayro_syntax::page::{Page, Resources};
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::{PixmapSettings, RenderCache, RenderSettings};
+use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources as RecursosVello, TargetInit};
+use hayro::{RenderCache, RenderSettings};
 use hayro_font::{CharCode, Font, FontCache, FontGlyph};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -76,15 +77,46 @@ pub struct TextoPag { pub tramos: Vec<Tramo>, pub fuentes: HashMap<String, Fuent
 pub fn abrir(bytes: Vec<u8>) -> Option<Pdf> { Pdf::new(bytes).ok() }
 pub fn n_paginas(pdf: &Pdf) -> usize { pdf.pages().len() }
 
-/// La página `i` (desde 0) dibujada a `escala` (ppp / 72), sobre blanco, en RGBA sin premultiplicar.
+/// Conserva la parte entera del tamaño físico, sin perder una fila o una
+/// columna cuando un número entero de píxeles cae justo debajo en f32.
+/// Una página de 45 puntos a 200 ppp debe medir 125 px en vez de 124.
+fn lado_pdf(puntos: f32, escala: f64) -> Option<u16> {
+    let px = puntos as f64 * escala;
+    if !px.is_finite() || px <= 0.0 || px > u16::MAX as f64 {
+        return None;
+    }
+    // Un solo ULP en el producto de dimensiones no debe truncar un entero.
+    Some(px.next_up().floor().max(1.0) as u16)
+}
+
+/// La página `i` dibujada a `escala` (ppp / 72), sobre blanco, en RGBA sin premultiplicar.
 pub fn dibujar(pdf: &Pdf, i: usize, escala: f64, cat: &Catalogo) -> Option<(usize, usize, Vec<u8>)> {
+    dibujar_muestreado(pdf, i, escala, cat, 1)
+}
+
+/// Lienzo intermedio con bloques completos de muestras. Se calcula primero el
+/// tamaño final para no perder la última fila ni añadir fracciones de bloque.
+pub fn dibujar_muestreado(pdf: &Pdf, i: usize, escala: f64, cat: &Catalogo, factor: u8) -> Option<(usize, usize, Vec<u8>)> {
+    if !matches!(factor, 1 | 2 | 4 | 8) { return None; }
     let page = pdf.pages().get(i)?;
-    let cache = RenderCache::new();
-    // sin «hinting» ni caché de letras: cada letra con su contorno exacto en su sitio exacto (lo que se va a editar)
-    let px = hayro::render(page, &cache, &ajustes(cat), &RenderSettings { hinting: false, glyph_caching: false, ..RenderSettings::default() }, &PixmapSettings { x_scale: escala as f32, y_scale: escala as f32, bg_color: WHITE });
-    let (w, h) = (px.width() as usize, px.height() as usize);
+    let (pw, ph) = page.render_dimensions();
+    let w = lado_pdf(pw, escala)?.checked_mul(factor.into())?;
+    let h = lado_pdf(ph, escala)?.checked_mul(factor.into())?;
+    if factor > 1 && usize::from(w) * usize::from(h) > 16_000_000 { return None; }
+    // El lienzo tiene tamaño propio. La misma transformación de Hayro conserva
+    // las posiciones de dibujo y evita estirar la página al recuperar el borde.
+    let mut ctx = RenderContext::new(w, h);
+    let transform = Affine::scale(escala as f32 as f64 * f64::from(factor)) * page.initial_transform(true).to_kurbo_affine();
+    let ajustes_render = RenderSettings { hinting: false, glyph_caching: false, ..RenderSettings::default() };
+    hayro::render_into(page, &RenderCache::new(), &ajustes(cat), &ajustes_render, &mut ctx, transform);
+    ctx.flush();
+    let mut px = Pixmap::new(w, h);
+    ctx.render_with(&mut px, &mut RecursosVello::default(), RasterizerSettings {
+        target_init: TargetInit::Clear(WHITE),
+        ..Default::default()
+    });
     let rgba = px.take_rgba8(hayro::vello_cpu::peniko::ImageAlphaType::Alpha);
-    Some((w, h, rgba))
+    Some((w as usize, h as usize, rgba))
 }
 
 #[derive(Clone)]
@@ -384,6 +416,39 @@ fn caracteres_visibles(page: &Page<'_>) -> Option<usize> {
 mod pruebas_directo {
     use super::*;
     const DOS_PAGINAS: &[u8] = include_bytes!("../../../prueba/formatos/documento.pdf");
+
+    #[test]
+    fn dimensiones_a_200_ppp_sin_perder_filas() {
+        let escala = 200.0 / 72.0;
+        for k in 1..=2000 {
+            assert_eq!(lado_pdf((k * 9) as f32, escala), Some(k * 25));
+        }
+        assert_eq!(lado_pdf(595.0, escala), Some(1652));
+        assert_eq!(lado_pdf(842.0, escala), Some(2338));
+        assert_eq!(lado_pdf(0.25, escala), Some(1));
+        for lado in [0.0, -1.0, f32::NAN, f32::INFINITY, 25000.0] {
+            assert_eq!(lado_pdf(lado, escala), None);
+        }
+    }
+
+    #[test]
+    fn pdf_recupera_la_ultima_fila_sin_cambiar_el_resto() {
+        let mut datos = DOS_PAGINAS.to_vec();
+        let reemplazar = |b: &mut [u8], viejo: &[u8], nuevo: &[u8]| {
+            let i = b.windows(viejo.len()).position(|v| v == viejo).unwrap();
+            b[i..i + viejo.len()].fill(b' ');
+            b[i..i + nuevo.len()].copy_from_slice(nuevo);
+        };
+        reemplazar(&mut datos, b"595 842", b"378 45");
+        reemplazar(&mut datos, b"72 600 200 120 re", b"0 0 378 0.36 re");
+        let pdf = abrir(datos).unwrap();
+        let cat = Catalogo { familias: vec![] };
+        let (w, h, rgba) = dibujar(&pdf, 0, 200.0 / 72.0, &cat).unwrap();
+        assert_eq!((w, h, rgba.len()), (1050, 125, 1050 * 125 * 4));
+        let (antes, borde) = rgba.split_at(w * (h - 1) * 4);
+        assert!(antes.iter().all(|v| *v == 255));
+        assert!(borde.chunks_exact(4).all(|p| p[0] < 50 && p[2] > 225 && p[3] == 255));
+    }
 
     #[test]
     fn pdf_sin_fuente_local_conserva_la_declaracion() {

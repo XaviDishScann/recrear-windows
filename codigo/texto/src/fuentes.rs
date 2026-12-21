@@ -2,6 +2,8 @@
 //! y se dibujan con sus contornos exactos, sin pasar por el sistema (ni DirectWrite ni fontconfig), así que el
 //! mismo texto sale igual en cualquier PC.
 mod direccion;
+#[cfg(test)]
+mod privadas;
 pub mod desempate;
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use harfrust::font::Font;
@@ -334,8 +336,14 @@ impl Catalogo {
         use read_fonts::types::NameId;
         let mut archivos: Vec<PathBuf> = Vec::new();
         let mut pila: Vec<PathBuf> = dirs.to_vec();
-        while let Some(d) = pila.pop() { let Ok(r) = std::fs::read_dir(&d) else { continue }; for e in r.filter_map(|e| e.ok()) { let p = e.path();
-            if p.is_dir() { if archivos.len() < 20000 { pila.push(p); } continue; }
+        let mut vistos = std::collections::HashSet::new();
+        while let Some(d) = pila.pop() {
+            let Ok(real) = d.canonicalize() else { continue };
+            if !vistos.insert(real) {continue;}
+            let Ok(r) = std::fs::read_dir(&d) else { continue }; for e in r.filter_map(|e| e.ok()) { let p = e.path();
+            let Ok(tipo)=e.file_type() else {continue};
+            if tipo.is_dir() { pila.push(p); continue; }
+            if !tipo.is_file() {continue;}
             let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default(); if matches!(ext.as_str(), "ttf" | "otf" | "ttc") { archivos.push(p); } } }
         archivos.sort();
         // familia → (grosor, cursiva) → (archivo, cara, incrustable)
@@ -349,7 +357,8 @@ impl Catalogo {
                 let nombre = |id: NameId| font.names().get(id).and_then(|x| x.english_or_first()).map(|l| l.name().chars().collect::<String>()).filter(|s| !s.trim().is_empty());
                 let Some(fam) = nombre(NameId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| nombre(NameId::FAMILY_NAME)) else { continue };
                 let at = font.default_attributes();
-                let wt = ((at.weight.value() / 100.0).round() as i32 * 100).clamp(100, 900) as u16;
+                // Incluye pesos intermedios como 350 y 450, sin redondear a centenas.
+                let wt = at.weight.value().round().clamp(1., 1000.) as u16;
                 let it = !matches!(at.style, read_fonts::model::attribute::Style::Normal);
                 let incr = font.tables().os2().map(|o| o.fs_type() & 0x000F != 0x0002).unwrap_or(true);
                 g.entry(fam.trim().to_string()).or_default().entry((wt, it)).or_insert((f.clone(), i, incr));
@@ -363,6 +372,17 @@ impl Catalogo {
             let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect(); let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
             Arc::new(Familia { nombre, pesos, src: 's', cat: String::new(), licencia: "sistema".into(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, indice, incrustable })
         }).filter(|f| !f.pesos.is_empty() || !f.pesos_it.is_empty()).collect()
+    }
+    /// Muestras de una carpeta elegida para este documento. El SVG puede
+    /// nombrarlas, pero nunca se adjunta el archivo de una carpeta privada.
+    pub fn de_carpeta_privada(dir: PathBuf) -> Vec<Arc<Familia>> {
+        let mut familias = Self::de_carpetas(&[dir]);
+        for f in &mut familias {
+            let fm = Arc::get_mut(f).expect("familia recién creada");
+            fm.incrustable=false;
+            fm.licencia="carpeta local".into();
+        }
+        familias
     }
     /// El catálogo con las fuentes del sistema añadidas (las que no tienen ya una familia con su nombre).
     pub fn con_sistema(mut self) -> Catalogo { let ya: std::collections::HashSet<String> = self.familias.iter().map(|f| f.nombre.clone()).collect();

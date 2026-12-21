@@ -9,7 +9,9 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 #[derive(Default)]
 pub(super) struct Local {
     pub texto: String,
-    primera: Option<(Caja, Vec<Ajuste>)>,
+    primera: Option<(Caja, Vec<Ajuste>, bool)>,
+    carpeta: Option<Receiver<Vec<std::sync::Arc<recrear_texto::fuentes::Familia>>>>,
+    aplicar_medida: bool,
     actual: Option<Vec<Ajuste>>,
     sugerencia: String,
     pendiente: Option<Receiver<Result<(Vec<Ajuste>, String), String>>>,
@@ -19,6 +21,7 @@ pub(super) struct Local {
 impl Local {
     pub fn limpiar(&mut self) {
         self.actual = None;
+        self.aplicar_medida = false;
         self.pendiente = None;
         self.texto.clear();
         self.aviso.clear();
@@ -30,6 +33,7 @@ impl Local {
         let cat = est.cat.clone();
         let ctx = ui.ctx().clone();
         let (tx, rx) = mpsc::channel();
+        self.aplicar_medida = false;
         self.pendiente = Some(rx);
         self.actual = None;
         self.aviso.clear();
@@ -80,6 +84,46 @@ impl Local {
         puede_cambiar: bool,
     ) -> bool {
         let mut otra = false;
+        if let Some(rx) = &self.carpeta {
+            match rx.try_recv() {
+                Ok(nuevas) => {
+                    let mut familias = est
+                        .cat
+                        .as_ref()
+                        .map(|c| c.cat().familias.clone())
+                        .unwrap_or_default();
+                    let previas = familias.len();
+                    let mut nombres: std::collections::HashSet<_> =
+                        familias.iter().map(|f| f.nombre.to_lowercase()).collect();
+                    familias.extend(
+                        nuevas
+                            .into_iter()
+                            .filter(|f| nombres.insert(f.nombre.to_lowercase())),
+                    );
+                    let n = familias.len() - previas;
+                    if n > 0 {
+                        est.cat = Some(std::sync::Arc::new(Catalogo { familias }));
+                        self.actual = None;
+                        self.primera = None;
+                        self.sugerencia.clear();
+                    }
+                    self.aviso = if n > 0 {
+                        format!("{n} familias nuevas en este documento. Repite la medición.")
+                    } else {
+                        "No hay familias nuevas compatibles en esta carpeta.".into()
+                    };
+                    self.carpeta = None;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.carpeta = None;
+                    self.aviso = "Lectura de fuentes interrumpida.".into();
+                }
+                Err(TryRecvError::Empty) => {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(150));
+                }
+            }
+        }
         if let Some(rx) = &self.pendiente {
             let r = match rx.try_recv() {
                 Ok(r) => Some(r),
@@ -102,6 +146,22 @@ impl Local {
         let segunda = self.primera.is_some();
         egui::CollapsingHeader::new(if segunda{"Contrastar con la primera muestra"}else{"Comparar con fuentes locales"})
             .id_salt("contraste_local").default_open(segunda).show(ui,|ui|{
+            ui.horizontal_wrapped(|ui| {
+                if let Some(ct) = &est.cat {let n=ct.cat().familias.len(); ui.weak(if n==1 {"1 familia local".into()} else {format!("{n} familias locales")});}
+                if ui.add_enabled(self.carpeta.is_none() && self.pendiente.is_none() && est.cat.is_some(),egui::Button::new("Añadir carpeta…"))
+                    .on_hover_text("Compara fuentes TTF, TTC y OTF propias, sin instalarlas. Se añaden las familias nuevas solo al documento. El SVG las nombra sin adjuntar sus archivos.").clicked() {
+                    if let Some(dir) = rfd::FileDialog::new().set_title("Carpeta de fuentes").pick_folder() {
+                        let (tx,rx)=mpsc::channel();
+                        self.carpeta=Some(rx);
+                        let ctx=ui.ctx().clone();
+                        std::thread::spawn(move || {
+                            let _ = tx.send(Catalogo::de_carpeta_privada(dir));
+                            ctx.request_repaint();
+                        });
+                    }
+                }
+                if self.carpeta.is_some(){ui.spinner();}
+            });
             ui.weak("Transcribe la línea tal como se ve, incluidos signos y espacios. Se procesa en este equipo.");
             let r=ui.add_enabled(self.pendiente.is_none(),egui::TextEdit::singleline(&mut self.texto)
                 .hint_text("Texto exacto del recorte").desired_width(f32::INFINITY))
@@ -109,17 +169,20 @@ impl Local {
             if r.changed(){self.actual=None; self.aviso.clear();}
             ui.horizontal_wrapped(|ui|{
                 let repetida=self.primera.as_ref().is_some_and(|p|p.0==caja);
-                if ui.add_enabled(!repetida && self.pendiente.is_none()&&!self.texto.trim().is_empty(),egui::Button::new("Medir ajuste local")).clicked(){
+                if ui.add_enabled(!repetida && self.carpeta.is_none() && self.pendiente.is_none()&&!self.texto.trim().is_empty(),egui::Button::new("Medir ajuste local")).clicked(){
                     self.buscar(ui,est,png);
                 }
                 if self.pendiente.is_some(){ui.spinner();}
                 if repetida{ui.label("Selecciona otra línea.");}
-                if segunda && ui.button("Quitar primera muestra").clicked(){self.primera=None;}
+                if segunda && ui.add_enabled(self.pendiente.is_none(),egui::Button::new("Quitar primera muestra")).clicked(){
+                    self.primera=None;
+                    self.aplicar_medida=false;
+                }
             });
             if !self.aviso.is_empty(){ui.label(&self.aviso);}
             let Some(filas)=&self.actual else{return};
             let mut muestras=vec![];
-            if let Some((_,f))=&self.primera{muestras.push(f.clone());}
+            if let Some((_,f,_))=&self.primera{muestras.push(f.clone());}
             muestras.push(filas.clone());
             let comparadas=contraste::combinar(&muestras);
             let finales=if comparadas.len()==1{"1 finalista".into()}else{format!("{} finalistas",comparadas.len())};
@@ -135,18 +198,35 @@ impl Local {
                 });
             }
             ui.weak("Error relativo de tinta. Cero indica el mismo dibujo en el área medida.");
-            for a in comparadas.iter().take(5) {
+            if comparadas[0].error > 0.05 {
+                ui.colored_label(ui.visuals().warn_fg_color, "La fuente original podría faltar. Comprueba otra línea o añade su carpeta.")
+                    .on_hover_text("Aviso orientativo con error mayor de 0,05. Un error menor tampoco confirma la identidad.");
+            }
+            let con_espacios=self.primera.as_ref().map_or_else(||self.texto.trim().contains(' '),|p| p.2);
+            if comparadas.iter().take(5).any(|a| a.medida.is_some()) && matches!(est.sel.as_slice(),[Ref::C(_)]) {
+                ui.checkbox(&mut self.aplicar_medida, "Aplicar también tamaño y espaciado")
+                    .on_hover_text("Usa el cuerpo, interletraje y separación de palabras estimados de la primera muestra, en píxeles originales. Se restablece la escala horizontal de la caja.");
+            }
+            for (i,a) in comparadas.iter().take(5).enumerate() {
+                ui.push_id(i,|ui|{
                 ui.horizontal_wrapped(|ui|{
                     ui.label(format!("{} {}{}",a.familia,a.peso,if a.cursiva{" cursiva"}else{""}));
-                    ui.monospace(format!("{:.5}",a.error));
+                    ui.monospace(format!("{:.5}",a.error).replace('.',","));
                     if matches!(est.sel.as_slice(),[Ref::C(_)]) && est.cat.is_some() && ui.small_button("Aplicar").on_hover_text("Aplicar familia, peso y cursiva al texto seleccionado. Se puede deshacer.").clicked(){
-                        est.estilo(&recrear_estudio::Estilo{font:Some(a.familia.clone()),wt:Some(a.peso),it:Some(a.cursiva),..Default::default()});
+                        let m = a.medida.filter(|_| self.aplicar_medida);
+                        est.estilo(&recrear_estudio::Estilo{font:Some(a.familia.clone()),wt:Some(a.peso),it:Some(a.cursiva),
+                            size:m.map(|v|v.cuerpo), tracking:m.map(|v|v.tracking), esc:m.map(|_|1.0),ws:m.filter(|_|con_espacios).map(|v|v.espacios)});
                         ui.close_kind(egui::UiKind::Modal);
                     }
                 });
+                if let Some(m)=a.medida {
+                    let s=if con_espacios {format!(" · palabras {:+.3} px",m.espacios)} else {String::new()};
+                    ui.weak(format!("Cuerpo {:.3} px · letras {:+.3} px{s}",m.cuerpo,m.espaciado).replace('.',","));
+                } else {ui.weak("Sin medida de espaciado fiable.");}
+                });
             }
             if self.primera.is_none()&& ui.add_enabled(puede_cambiar,egui::Button::new("Contrastar con otra línea del mismo estilo")).clicked(){
-                self.primera=Some((caja,filas.clone()));otra=true;
+                self.primera=Some((caja,filas.clone(),con_espacios));otra=true;
             }
         });
         otra

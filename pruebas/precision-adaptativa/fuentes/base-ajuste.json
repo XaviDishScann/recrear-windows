@@ -1,0 +1,901 @@
+{
+  "casos": [
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "000.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.06483974998679812,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.467043096774194,
+          "espaciado": 0.5714859047939077,
+          "espacios": 0.0,
+          "tracking": 23.35737516517695
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "001.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.016459566705282293,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.63202065848934,
+          "espaciado": -0.7229832418764724,
+          "espacios": 0.0,
+          "tracking": -21.496871960738947
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "002.png",
+        "cuerpo": 17.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.003404592688189095,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 17.210509898020398,
+          "espaciado": 0.7727701334733055,
+          "espacios": 1.7294192411517688,
+          "tracking": 44.90105976245316
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "003.png",
+        "cuerpo": 40.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.001039304525512765,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 40.349666666666664,
+          "espaciado": -0.6729035156250006,
+          "espacios": 0.0,
+          "tracking": -16.676804821807714
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "004.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.033633837412340474,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.36923076923077,
+          "espaciado": 0.6271033653846132,
+          "espacios": 0.0,
+          "tracking": 25.733408301767586
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "005.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.008590146127668466,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.77616526791478,
+          "espaciado": -0.8279278192752031,
+          "espacios": 0.0,
+          "tracking": -24.512191147456345
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "006.png",
+        "cuerpo": 17.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.001445143015634467,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 17.38201699430589,
+          "espaciado": 0.6817186880895322,
+          "espacios": 1.733867031850962,
+          "tracking": 39.21976881698217
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "007.png",
+        "cuerpo": 40.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0005379117890362418,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 40.30441056994819,
+          "espaciado": -0.6574266233808259,
+          "espacios": 0.0,
+          "tracking": -16.31153052691005
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "008.png",
+        "cuerpo": 24.375,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Italic.ttf",
+        "peso": 400,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.07348123496416582,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 24.41874052676296,
+          "espaciado": 0.5834350476139889,
+          "espacios": 0.0,
+          "tracking": 23.89292138038584
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "009.png",
+        "cuerpo": 33.5,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Italic.ttf",
+        "peso": 400,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.01793739876658125,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 33.57035506778567,
+          "espaciado": -0.6843678717452141,
+          "espacios": 0.0,
+          "tracking": -20.386077846460967
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "010.png",
+        "cuerpo": 17.25,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Italic.ttf",
+        "peso": 400,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.002508915472797933,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 17.40156249999999,
+          "espaciado": 0.6795325915018768,
+          "espacios": 1.75,
+          "tracking": 39.05009055950448
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "011.png",
+        "cuerpo": 40.25,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "DejaVu Serif",
+        "fuente": "DejaVuSerif-Italic.ttf",
+        "peso": 400,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0016821606207365269,
+        "familia": "DejaVu Serif",
+        "geometria": {
+          "cuerpo": 40.341706063720466,
+          "espaciado": -0.6765256937307356,
+          "espacios": 0.0,
+          "tracking": -16.769883074903944
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "012.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Bold.otf",
+        "peso": 700,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.054874567660649715,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 24.37529296875,
+          "espaciado": 0.6158623142429202,
+          "espacios": 0.0,
+          "tracking": 25.265842549358393
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "013.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Bold.otf",
+        "peso": 700,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.014101645421211348,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 33.663131578947365,
+          "espaciado": -0.7313237378848191,
+          "espacios": 0.0,
+          "tracking": -21.724768421194142
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "014.png",
+        "cuerpo": 17.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Bold.otf",
+        "peso": 700,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0027063250577446132,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 17.339832986582444,
+          "espaciado": 0.7158038627054081,
+          "espacios": 1.7339699228688987,
+          "tracking": 41.28089718391733
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "015.png",
+        "cuerpo": 40.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "Nimbus Roman",
+        "fuente": "NimbusRoman-Bold.otf",
+        "peso": 700,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0011536517182391185,
+        "familia": "Nimbus Roman",
+        "geometria": {
+          "cuerpo": 40.34285714285714,
+          "espaciado": -0.6732130807543569,
+          "espacios": 0.0,
+          "tracking": -16.687293078188734
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "016.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "Nimbus Sans",
+        "fuente": "NimbusSans-Regular.otf",
+        "peso": 400,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.07219418681643996,
+        "familia": "Nimbus Sans",
+        "geometria": {
+          "cuerpo": 24.675878906250002,
+          "espaciado": 0.47880279114236873,
+          "espacios": 0.0,
+          "tracking": 19.40367728993417
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "017.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "Nimbus Sans",
+        "fuente": "NimbusSans-Regular.otf",
+        "peso": 400,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.016183802126598847,
+        "familia": "Nimbus Sans",
+        "geometria": {
+          "cuerpo": 33.826460706845104,
+          "espaciado": -0.8120658834933915,
+          "espacios": 0.0,
+          "tracking": -24.00682384512851
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "018.png",
+        "cuerpo": 17.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "Nimbus Sans",
+        "fuente": "NimbusSans-Regular.otf",
+        "peso": 400,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.003565327475195522,
+        "familia": "Nimbus Sans",
+        "geometria": {
+          "cuerpo": 17.273671875,
+          "espaciado": 0.7449549572262911,
+          "espacios": 1.7233593750000002,
+          "tracking": 43.12661272120471
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "019.png",
+        "cuerpo": 40.25,
+        "cursiva": false,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "Nimbus Sans",
+        "fuente": "NimbusSans-Regular.otf",
+        "peso": 400,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.0007187109487991119,
+        "familia": "Nimbus Sans",
+        "geometria": {
+          "cuerpo": 40.397865885416664,
+          "espaciado": -0.6989761520840204,
+          "espacios": 0.0,
+          "tracking": -17.302303890670267
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "020.png",
+        "cuerpo": 24.375,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "C059",
+        "fuente": "C059-BdIta.otf",
+        "peso": 700,
+        "texto": "Vector Águila"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.04409298916028374,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 24.15521874999999,
+          "espaciado": 0.7271621181567554,
+          "espacios": 0.0,
+          "tracking": 30.103727301445186
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "021.png",
+        "cuerpo": 33.5,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "C059",
+        "fuente": "C059-BdIta.otf",
+        "peso": 700,
+        "texto": "AVATAR 827492"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.011567821260943387,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 33.757217625791284,
+          "espaciado": -0.7916670148848889,
+          "espacios": 0.0,
+          "tracking": -23.45178514594275
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "022.png",
+        "cuerpo": 17.25,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": 0.75,
+        "espacios": 1.75,
+        "familia": "C059",
+        "fuente": "C059-BdIta.otf",
+        "peso": 700,
+        "texto": "Taller de edición"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0017867667067987892,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 17.310251589169226,
+          "espaciado": 0.7211314436250768,
+          "espacios": 1.7411814089169235,
+          "tracking": 41.659212167446384
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "023.png",
+        "cuerpo": 40.25,
+        "cursiva": true,
+        "escritura": "latino",
+        "espaciado": -0.625,
+        "espacios": 0.0,
+        "familia": "C059",
+        "fuente": "C059-BdIta.otf",
+        "peso": 700,
+        "texto": "VIAJES"
+      },
+      "prediccion": {
+        "cursiva": true,
+        "empate": false,
+        "error": 0.0009590574388833499,
+        "familia": "C059",
+        "geometria": {
+          "cuerpo": 40.336114254234346,
+          "espaciado": -0.6889601310888906,
+          "espacios": 0.0,
+          "tracking": -17.080478470148275
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "024.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "ספרים חדשים"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.06255548729358659,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.41015625,
+          "espaciado": 0.6362193298339832,
+          "espacios": 0.0,
+          "tracking": 26.06371394423103
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "025.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "ספרים חדשים"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.021100042772247397,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.74076743532986,
+          "espaciado": -0.789179465338728,
+          "espacios": 0.0,
+          "tracking": -23.389493640040342
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "026.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "الكتاب الجديد"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.05458772281040038,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.176354669464843,
+          "espaciado": 0.3269561701398018,
+          "espacios": 0.0,
+          "tracking": 13.523799373805232
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "027.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans.ttf",
+        "peso": 400,
+        "texto": "الكتاب الجديد"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.01694853616809216,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.37716977964323,
+          "espaciado": -0.0928167775418629,
+          "espacios": 0.0,
+          "tracking": -2.7808462537309544
+        },
+        "peso": 400
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "028.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": 0.375,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "ספרים חדשים"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.03233365532187108,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.422684816753925,
+          "espaciado": 0.6169026480693731,
+          "espacios": 0.0,
+          "tracking": 25.259411596147643
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "029.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "hebreo",
+        "espaciado": -0.5,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "ספרים חדשים"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.010104836205936552,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.76722222222222,
+          "espaciado": -0.8072017957899306,
+          "espacios": 0.0,
+          "tracking": -23.904891864593786
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "030.png",
+        "cuerpo": 24.375,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": 2.125,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "الكتاب الجديد"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.031572934614822266,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 24.394009419152272,
+          "espaciado": 0.2268600372841476,
+          "espacios": 0.0,
+          "tracking": 9.299825764026918
+        },
+        "peso": 700
+      }
+    },
+    {
+      "aviso": null,
+      "original": {
+        "archivo": "031.png",
+        "cuerpo": 33.5,
+        "cursiva": false,
+        "escritura": "arabe",
+        "espaciado": 0.0,
+        "espacios": -1.25,
+        "familia": "DejaVu Sans",
+        "fuente": "DejaVuSans-Bold.ttf",
+        "peso": 700,
+        "texto": "الكتاب الجديد"
+      },
+      "prediccion": {
+        "cursiva": false,
+        "empate": false,
+        "error": 0.009993244841389687,
+        "familia": "DejaVu Sans",
+        "geometria": {
+          "cuerpo": 33.425560000000004,
+          "espaciado": -0.10593697916666873,
+          "espacios": 0.0,
+          "tracking": -3.1693404438599897
+        },
+        "peso": 700
+      }
+    }
+  ],
+  "catalogo": 15
+}
