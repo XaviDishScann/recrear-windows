@@ -115,8 +115,12 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         None => poner("Detector de texto", Estado::Aviso, format!("no está (falta det.onnx en «{}»): solo el texto que ve Tesseract", recrear_texto::lector_nn::carpeta().display())),
     }
     match recrear_texto::relleno_nn::global() {
-        Some(_) => poner("Relleno de fondo", Estado::Bien, "MI-GAN cargado: lo de detrás del texto con dibujo o textura lo reconstruye la red".into()),
-        None => poner("Relleno de fondo", Estado::Aviso, format!("no está (falta migan.onnx en «{}»): se copian parches", recrear_texto::lector_nn::carpeta().display())),
+        Some(_) => poner("Relleno de fondo", Estado::Bien, "MI-GAN cargado y comprobado: lo de detrás del texto con dibujo o textura lo reconstruye la red".into()),
+        None => {
+            let hay = recrear_texto::lector_nn::carpeta().join("migan.onnx").is_file();
+            if hay { poner("Relleno de fondo", Estado::Bien, "MI-GAN no pasa su autoprueba en este programa: lo de detrás del texto se reconstruye copiando parches (sin manchas negras)".into()) }
+            else { poner("Relleno de fondo", Estado::Aviso, format!("no está (falta migan.onnx en «{}»): se copian parches", recrear_texto::lector_nn::carpeta().display())) }
+        }
     }
     paso();
     if let Some(rs) = rs {

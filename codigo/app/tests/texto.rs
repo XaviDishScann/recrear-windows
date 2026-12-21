@@ -291,3 +291,82 @@ fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
     assert_eq!(h.state().distintos(), 0, "tras detener el afinado, la recreación no es idéntica al Original");
     captura(&mut h, &salida, "afinar_detenido");
 }
+
+/// Como lo hizo Xavi en un plano: en el Estudio, doble clic en una coordenada pequeña («00-9», 17 px), borrarla y
+/// escribir «11-6». Lo de detrás de las letras viejas tiene que quedar del color del papel (no negro) y el texto nuevo,
+/// con la tinta del original. RECREAR_PRUEBA_COORD_IMG: la imagen (sin ella no se prueba).
+#[test]
+fn estudio_cambia_una_coordenada_pequena() {
+    let Ok(img) = std::env::var("RECREAR_PRUEBA_COORD_IMG") else { println!("sin RECREAR_PRUEBA_COORD_IMG: no se prueba"); return };
+    let salida = std::path::PathBuf::from(std::env::var("RECREAR_PRUEBA_SALIDA").expect("RECREAR_PRUEBA_SALIDA"));
+    std::fs::create_dir_all(&salida).unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(100_000).build_eframe(|_cc| App::default());
+    h.ctx.set_theme(egui::ThemePreference::Light);
+    h.run_steps(3);
+    h.input_mut().dropped_files.push(std::sync::Arc::new(Archivo(img.into())));
+    h.step(); esperar(&mut h, 600);
+    let original = h.state().documento().unwrap().im.rgba.clone(); let w = h.state().documento().unwrap().im.w;
+    h.get_by_label("Recrear").click(); h.step(); esperar(&mut h, 3600);
+    h.get_by_label("Estudio").click(); h.step(); h.run_steps(3);
+    let t0 = std::time::Instant::now();
+    while h.state().leyendo_estudio() { h.step(); assert!(t0.elapsed().as_secs() < 900); std::thread::sleep(std::time::Duration::from_millis(50)); }
+    h.run_steps(3);
+    let (i, bb) = { let est = h.state().estudio().unwrap();
+        for c in &est.sc.cajas { if !c.del { println!("  [{} {} {} {:.1}px] {:?}", c.font, c.wt, c.fill, c.size, c.plain()); } }
+        let i = est.sc.cajas.iter().position(|c| !c.del && c.plain().trim() == "00-9").expect("no leyó «00-9»"); (i, est.sc.cajas[i].bb) };
+    // acercar a la coordenada y doble clic en ella
+    let c = (bb[0] + bb[2] / 2.0, bb[1] + bb[3] / 2.0);
+    let p = h.state().vista_estudio().a_pantalla(c.0, c.1); clic(&mut h, p, 2);
+    assert!(h.state().estudio().unwrap().tx.is_some(), "el doble clic no dejó escribir");
+    tecla(&mut h, egui::Key::End);
+    for _ in 0..6 { tecla(&mut h, egui::Key::Backspace); }
+    h.input_mut().events.push(egui::Event::Text("11-6".into())); h.step();
+    // lo de detrás se reconstruye al parar de escribir
+    std::thread::sleep(std::time::Duration::from_millis(800)); h.run_steps(5);
+    tecla(&mut h, egui::Key::Escape); h.run_steps(5);
+    let est = h.state().estudio().unwrap();
+    let e = &est.sc.cajas[i];
+    println!("COORDENADA «{}» → «{}» [{} {} {} {:.1}px]", "00-9", e.plain(), e.font, e.wt, e.fill, e.size);
+    // en la zona de la línea (con margen): cuántos píxeles muy oscuros hay antes y después
+    let (x0, y0, x1, y1) = ((bb[0] - 4.0).max(0.0) as usize, (bb[1] - 4.0).max(0.0) as usize, ((bb[0] + bb[2] + 4.0) as usize).min(w), ((bb[1] + bb[3] + 4.0) as usize).min(est.lienzo.h));
+    let oscuros = |px: &[u8]| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4)).filter(|&k| px[k].max(px[k + 1]).max(px[k + 2]) < 60).count();
+    let negros = |px: &[u8]| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4)).filter(|&k| px[k].max(px[k + 1]).max(px[k + 2]) < 3).count();
+    let (o0, o1, n1) = (oscuros(&original), oscuros(&est.lienzo.px), negros(&est.lienzo.px));
+    println!("COORDENADA zona {:?}: oscuros en el original {o0}, después {o1}; negro puro después {n1}", (x0, y0, x1, y1));
+    if std::env::var_os("RECREAR_DEPURA_PRUEBA").is_some() {
+        for (k, p) in est.sc.piezas.iter().enumerate() {
+            let b = p.bb; if p.del || b[0] > x1 as f64 || b[0] + b[2] < x0 as f64 || b[1] > y1 as f64 || b[1] + b[3] < y0 as f64 { continue; }
+            println!("  pieza {k} {} by {} fill {} capa {} z {:.0} runs {} fondo {:?} cover {:?} doc_of {:?} exacta {} bb {:?}", p.id, p.by, p.fill, p.layer, p.z, p.runs.as_ref().map_or(0, |r| r.len() / 3), p.fondo, p.doc_cover, p.doc_of, p.exacta, b.map(|v| v.round()));
+        }
+    }
+    // un recorte ampliado de la zona, antes y después
+    let (cw, ch) = (x1 - x0, y1 - y0); let k = 8;
+    let mut img = vec![255u8; (2 * cw * k + 8) * ch * k * 4];
+    for (n, px) in [&original, &est.lienzo.px].iter().enumerate() { for y in 0..ch * k { for x in 0..cw * k {
+        let s = ((y0 + y / k) * w + x0 + x / k) * 4; let d = (y * (2 * cw * k + 8) + n * (cw * k + 8) + x) * 4; img[d..d + 4].copy_from_slice(&px[s..s + 4]); img[d + 3] = 255; } } }
+    let f = std::io::BufWriter::new(std::fs::File::create(salida.join("coordenada.png")).unwrap());
+    let mut enc = png::Encoder::new(f, (2 * cw * k + 8) as u32, (ch * k) as u32); enc.set_color(png::ColorType::Rgba); enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(&img).unwrap();
+    // el texto nuevo puede ser negro: lo que no puede es que la zona quede mucho más oscura que el original (una mancha)
+    assert!((o1 as f64) < 1.6 * o0 as f64 + 10.0, "lo de detrás de la coordenada quedó oscuro: {o1} píxeles oscuros (el original tenía {o0}), {n1} negro puro");
+}
+
+/// Las redes del texto, dentro del programa (con su tract): el detector encuentra las líneas de la factura y el segundo
+/// lector lee alguna bien (con la tract que admitían wgpu y egui, la red de relleno devolvía ceros sin que nada fallara).
+/// RECREAR_PRUEBA_TEXTO_IMG y RECREAR_MODELOS.
+#[test]
+fn redes_del_texto_funcionan_en_el_programa() {
+    let Ok(img) = std::env::var("RECREAR_PRUEBA_TEXTO_IMG") else { println!("sin RECREAR_PRUEBA_TEXTO_IMG: no se prueba"); return };
+    let im = recrear_nucleo::entrada::abrir_archivo(std::path::Path::new(&img)).unwrap();
+    let Some(det) = recrear_texto::detector_nn::global() else { println!("sin detector: no se prueba"); return };
+    let cajas = det.detectar(&im.rgba, im.w, im.h);
+    println!("REDES detector: {} cajas", cajas.len());
+    let Some(lec) = recrear_texto::lector_nn::global() else { println!("sin lector"); return };
+    let mut leidas = vec![];
+    for c in cajas.iter().take(12) { if let Some((t, p)) = lec.leer_caja(&im.rgba, im.w, im.h, c.caja) { leidas.push((t, p)); } }
+    println!("REDES lector: {:?}", leidas.iter().take(8).collect::<Vec<_>>());
+    let con_letras = leidas.iter().filter(|(t, p)| *p > 0.8 && t.chars().filter(|c| c.is_alphanumeric()).count() >= 4).count();
+    println!("REDES relleno: {}", if recrear_texto::relleno_nn::global().is_some() { "pasa su autoprueba" } else { "apagado (no pasa su autoprueba o no está)" });
+    assert!(cajas.len() >= 10, "el detector apenas encuentra líneas en la factura ({})", cajas.len());
+    assert!(con_letras >= 5, "el segundo lector no lee bien ({con_letras} lecturas seguras)");
+}

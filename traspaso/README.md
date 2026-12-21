@@ -175,6 +175,25 @@ Total ≈ 150/200.
   3,9 s). En Linux, el Tesseract del sistema con OpenMP y la máquina ocupada tarda 100 veces más (29,6 s frente a 0,19 s):
   las pruebas en Linux van con OMP_THREAD_LIMIT=1; el de Windows se compila sin OpenMP.
 
+**Texto editado en negro (21-12)**, informe de Xavi con un plano («00-9» → «11-6» quedaba como una mancha negra):
+- Causa principal: la app fija tract 0.21.10 (tract 0.21.21 exige `half` = 2.4.1 y wgpu 30 pide 2.7) y con esa versión la
+  red de relleno MI-GAN devuelve ceros sin fallar: lo de detrás de un texto editado salía negro en cuanto el fondo tenía
+  textura. Las pruebas de Windows no lo veían (la factura es blanca: relleno liso, sin red) y las medidas de la fase 1
+  se hicieron con el crate de texto (0.21.21). Ahora la red se autoprueba al cargarse y, si no rellena bien un fondo liso,
+  se apaga (va la copia de parches); «Comprobar este equipo» lo dice. El detector y el segundo lector sí funcionan con
+  0.21.10 (prueba `redes_del_texto_funcionan_en_el_programa`). Pendiente: una tract que convivan wgpu y la red (0.23,
+  con su API nueva), medido.
+- La raya del borde de una celda pegada a una línea se leía como texto («00-9|», cuerpo 33 px en vez de 18, Alegreya y
+  gris): se quita y la caja vuelve a ser la de las letras (`doc::sin_raya`).
+- Al tocar una línea, no se cierran los agujeros de piezas del color del texto (eran los ojos de letras no «suyas») y el
+  fondo se reconstruye aunque no se encuentre ninguna pieza suya.
+- Las líneas sin letras (cifras: coordenadas, importes, fechas) eligen juntas una familia de documento habitual (o la
+  de las líneas con letras del documento), grosor normal y el cuerpo medido en su tinta: en un plano con 42
+  coordenadas en Arimo salían Lobster Two, Indie Flower, Martian Mono… (cada una la suya). Con cifras de 18 px la medida
+  no distingue bien familias (el original suele venir ajustado a los píxeles y lo dibujado no): en el plano sintético
+  gana Tinos frente a Arimo por poco.
+- Prueba de ventana `estudio_cambia_una_coordenada_pequena` (plano con etiquetas pegadas al borde).
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;

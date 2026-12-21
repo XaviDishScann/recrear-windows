@@ -20,10 +20,10 @@ const S: usize = 512;
 
 static GLOBAL: OnceLock<Option<RellenoNn>> = OnceLock::new();
 
-/// El relleno del programa (se carga la primera vez). None si no está el modelo o está apagado.
+/// El relleno del programa (se carga la primera vez). None si no está el modelo, está apagado o no pasa su autoprueba.
 pub fn global() -> Option<&'static RellenoNn> {
     if std::env::var_os("RECREAR_SIN_RELLENO_NN").is_some_and(|v| v != "0") { return None; }
-    GLOBAL.get_or_init(|| RellenoNn::cargar(&crate::lector_nn::carpeta()).ok()).as_ref()
+    GLOBAL.get_or_init(|| RellenoNn::cargar(&crate::lector_nn::carpeta()).ok().filter(|r| r.autoprueba())).as_ref()
 }
 
 impl RellenoNn {
@@ -44,6 +44,22 @@ impl RellenoNn {
         let plan = model.into_optimized().map_err(|e| e.to_string())?.into_runnable().map_err(|e| e.to_string())?;
         crate::lector_nn::limpiar_avx();
         Ok(RellenoNn { plan })
+    }
+
+    /// Autoprueba: un fondo liso con grano y un hueco en medio tiene que salir del color del fondo. Con la versión de tract
+    /// que llevaba la app (0.21.10, la que admiten wgpu y egui) la red devolvía ceros: lo de detrás de un texto editado salía
+    /// negro en cuanto el fondo tenía textura (un plano escaneado, un JPEG). Si no la pasa, no se usa (va la copia de parches).
+    pub fn autoprueba(&self) -> bool {
+        let (w, h) = (96usize, 96usize); let base = [200u8, 182, 150];
+        let mut s = 12345u32; let mut azar = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s % 7) as i32 - 3 };
+        let rgba: Vec<u8> = (0..w * h).flat_map(|_| { let d = azar(); [(base[0] as i32 + d) as u8, (base[1] as i32 + d) as u8, (base[2] as i32 + d) as u8, 255] }).collect();
+        let hueco: Vec<u8> = (0..w * h).map(|i| { let (x, y) = (i % w, i / w); (x >= 36 && x < 60 && y >= 40 && y < 56) as u8 }).collect();
+        let Some(r) = self.rellenar(&rgba, w, h, &hueco) else { return false };
+        let (mut m, mut n) = ([0f64; 3], 0f64);
+        for i in 0..w * h { if hueco[i] != 0 { for c in 0..3 { m[c] += r[3 * i + c] as f64; } n += 1.0; } }
+        let ok = n > 0.0 && (0..3).all(|c| (m[c] / n - base[c] as f64).abs() <= 25.0);
+        if !ok { eprintln!("relleno MI-GAN: no pasa la autoprueba (hueco {:.0} {:.0} {:.0} donde el fondo es {:?}); se usa la copia de parches", m[0] / n.max(1.0), m[1] / n.max(1.0), m[2] / n.max(1.0), base); }
+        ok
     }
 
     /// Rellena el hueco (`hueco[i] != 0`) de una ventana RGBA `w` × `h`: devuelve la ventana en RGB (f32), igual fuera del

@@ -671,6 +671,15 @@ pub fn linea_relleno_ctx(c: &Prep, ctx: Option<&Ventana>) -> Vec<f32> {
             out
         } else { pl.copia.clone() };
         if suya.iter().any(|&v| v != 0) { if let Some(r) = red.rellenar(&rgba, v.w, v.h, &hue) {
+            if let Ok(dir) = std::env::var("RECREAR_DEPURA_RED") {
+                let mut a = format!("P6 {} {} 255\n", v.w, v.h).into_bytes(); for i in 0..v.w * v.h { a.extend_from_slice(&rgba[4 * i..4 * i + 3]); }
+                let _ = std::fs::write(format!("{dir}/red_{}_{}_entra.ppm", c.uid, c.n), a);
+                let mut m = format!("P5 {} {} 255\n", v.w, v.h).into_bytes(); m.extend(hue.iter().map(|&x| if x != 0 { 255u8 } else { 0 }));
+                let _ = std::fs::write(format!("{dir}/red_{}_{}_hueco.pgm", c.uid, c.n), m);
+                let mut o = format!("P6 {} {} 255\n", v.w, v.h).into_bytes(); for i in 0..v.w * v.h { for q in 0..3 { o.push(r[3 * i + q].clamp(0.0, 255.0) as u8); } }
+                let _ = std::fs::write(format!("{dir}/red_{}_{}_sale.ppm", c.uid, c.n), o);
+                let nan = r.iter().filter(|x| !x.is_finite()).count(); eprintln!("  red {} {}: ventana {}×{} en ({}, {}), hueco {} px, salida no finita {nan}", c.uid, c.n, v.w, v.h, v.x0, v.y0, hue.iter().filter(|&&x| x != 0).count());
+            }
             for y in 0..c.h { for x in 0..c.w {
                 let i = y * c.w + x; if suya[i] == 0 { continue; }
                 let (xx, yy) = (c.x0 + x as i64 - v.x0, c.y0 + y as i64 - v.y0);

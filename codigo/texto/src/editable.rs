@@ -456,7 +456,10 @@ fn ocr_halo(p: [f64; 5], size: f64, fill: &str, bg: &str, sc: &EscenaDoc, gone: 
 fn poly_area(l: &[[f64; 2]]) -> f64 { let n = l.len(); let mut a = 0.0; let mut j = n.wrapping_sub(1); for i in 0..n { a += (l[j][0] + l[i][0]) * (l[j][1] - l[i][1]); j = i; } a / 2.0 }
 /// ocrHoles: los huecos con forma de letra que el fondo deja debajo de cada letra que se va; devuelve cuántos quitó
 /// (es_letra: fondoHuecoLetra, un contorno interior solo se cierra si sigue el borde de las letras medidas en el Original)
-fn ocr_holes(p: [f64; 5], size: f64, sc: &mut EscenaDoc, gone: &HashSet<usize>, es_letra: Option<&dyn Fn(&[[f64; 2]]) -> bool>) -> usize {
+/// `tinta`: el color del texto de la línea. Los agujeros de una pieza de ese color no se cierran: son los ojos de unas
+/// letras (de la «o», la «e», el «9») que no se escondieron con la línea (no eran «suyas»), y al cerrarlos quedaban como
+/// manchas macizas debajo del texto nuevo (una coordenada de un plano pegada al borde de su celda).
+fn ocr_holes(p: [f64; 5], size: f64, sc: &mut EscenaDoc, gone: &HashSet<usize>, es_letra: Option<&dyn Fn(&[[f64; 2]]) -> bool>, tinta: Option<[f64; 3]>) -> usize {
     let pad = 1.5f64.max(0.12 * size); let hh = p[3].max(1.15 * size) / 2.0 + pad; let hw = p[2] / 2.0 + pad;
     let inside = inside_fn(p, hw, hh); let in0 = inside_fn(p, hw, p[3] / 2.0 + pad);
     let gb: Vec<[f64; 4]> = gone.iter().map(|&k| sc.piezas[k].bb).collect();
@@ -466,6 +469,7 @@ fn ocr_holes(p: [f64; 5], size: f64, sc: &mut EscenaDoc, gone: &HashSet<usize>, 
     let mut n = 0;
     for (k, e) in sc.piezas.iter_mut().enumerate() {
         if e.del || gone.contains(&k) || e.by == "ocr" || e.runs.is_some() { continue; }
+        if let (Some(t), Some(f)) = (tinta, rgb_hex(&e.fill)) { if (f[0] - t[0]).abs().max((f[1] - t[1]).abs()).max((f[2] - t[2]).abs()) < 60.0 { continue; } }
         if e.bb[0] > p[0] + ax || e.bb[0] + e.bb[2] < p[0] - ax || e.bb[1] > p[1] + ay || e.bb[1] + e.bb[3] < p[1] - ay { continue; }
         if e.paths.len() < 2 { continue; }
         let l0: Vec<Vec<[f64; 2]>> = e.paths.iter().map(|sp| sp.iter().flat_map(|q| [[q.x, q.y], [q.ix, q.iy], [q.ox, q.oy]]).collect()).collect();
@@ -623,13 +627,22 @@ pub fn touch_ya(sc: &mut EscenaDoc, i: usize) -> bool {
     if std::env::var_os("RECREAR_DEPURA").is_some() { eprintln!("touch {uid}: cand {} gone {}", cand.len(), gone.len()); for &k in &gone { eprintln!("  gone {} bb {:?} layer {}", sc.piezas[k].id, sc.piezas[k].bb, sc.piezas[k].layer); } }
     for &k in &gone { sc.piezas[k].doc_layer = Some(sc.piezas[k].layer); sc.piezas[k].layer = CAPA_OCULTA; }
     let g: HashSet<usize> = gone.iter().copied().collect();
+    let tinta = rgb_hex(&sc.cajas[i].fill);
     for geo in &geos {
         let hl = if sc.orig.is_some() { crate::fondo::hueco_letra(sc, geo) } else { None };
-        match hl { Some(f) => { ocr_holes(geo.p, geo.size, sc, &g, Some(&*f)); } None => { ocr_holes(geo.p, geo.size, sc, &g, None); } }
+        let t = rgb_hex(&geo.fill).or(tinta);
+        match hl { Some(f) => { ocr_holes(geo.p, geo.size, sc, &g, Some(&*f), t); } None => { ocr_holes(geo.p, geo.size, sc, &g, None, t); } }
     }
-    // y lo de detrás de las letras viejas, a reconstruir (fondo::al_dia, como «Listo»)
-    if !gone.is_empty() && sc.orig.is_some() { sc.pend.push((uid, gone)); }
+    // y lo de detrás de las letras viejas, a reconstruir (fondo::al_dia, como «Listo»). También si no se encontró ninguna
+    // pieza «suya» (las letras se vectorizaron con otra cosa, como el borde de una celda): el relleno se pone encima de
+    // ellas; antes se quedaban a la vista debajo del texto nuevo
+    if sc.orig.is_some() { sc.pend.push((uid, gone)); }
     true
+}
+/// «#RRGGBB» → [r, g, b].
+fn rgb_hex(h: &str) -> Option<[f64; 3]> {
+    if h.len() < 7 || !h.starts_with('#') { return None; }
+    let v = u32::from_str_radix(h.get(1..7)?, 16).ok()?; Some([(v >> 16 & 255) as f64, (v >> 8 & 255) as f64, (v & 255) as f64])
 }
 fn apply_case(v: &str, k: &str) -> String { if k == "upper" { v.to_uppercase() } else if k == "lower" { v.to_lowercase() } else { v.to_string() } }
 /// docNumWrite: el número con el formato del original (separadores, símbolo, decimales)

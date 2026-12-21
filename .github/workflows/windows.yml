@@ -129,6 +129,7 @@ jobs:
           WGPU_BACKEND: dx12
           RECREAR_PRUEBA_TEXTO_IMG: ${{ github.workspace }}/prueba/fase4/factura_0_003.png
           RECREAR_PRUEBA_ESTUDIO_IMG: ${{ github.workspace }}/prueba/fase4/estudio_texto.png
+          RECREAR_PRUEBA_COORD_IMG: ${{ github.workspace }}/prueba/fase4/plano_borde.jpg
           RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/texto
         run: |
           # las fuentes y los idiomas, en una carpeta con «ñ» y tildes (como C:\Users\José\…, donde se instala la app)
