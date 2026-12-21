@@ -40,3 +40,7 @@ Se enlazó en Linux el binario de prueba con los módulos `trabajo.rs` y `format
 El flujo [Windows](../../.github/workflows/windows.yml) y [compilar.ps1](../../compilar.ps1) con `-Pruebas` generan los registros de calidad y las tablas. Para exigir AVX2 también al ejecutar [windows.py](../../prueba/windows.py) fuera de GitHub Actions, se puede añadir `--exigir-avx2`. Sin esa opción, los equipos sin la variante avanzada indican expresamente que no se midió el determinismo entre versiones.
 
 Los controles de integridad del evaluador se ejecutan con `python -m unittest discover -s prueba -p test_integridad.py` en la raíz y `cargo test --release --locked --bin prueba_1a1` en `codigo/app`. Incluyen datos ausentes, filas duplicadas, dimensiones incorrectas, cambios de alfa, búferes truncados y falsa comparación entre CPU. Se contabilizan por separado de la calidad del programa.
+
+## Contraste con el ejecutable de Cargo
+
+Se repitieron 22 de las 50 filas con `prueba_1a1` enlazado por Cargo con la aplicación. Para ambos motores se usaron el PSD generado, las dos últimas imágenes de la lista y los ocho formatos adicionales. Se compararon todas las columnas de la tabla salvo duración y avisos. Las 22 coincidieron con el control por módulos. El SHA-256 del binario de Linux usado en este cruce fue `facda4bd28438243e8b99c9354c874052fd049838e4e1e136e621943b713f73b`.

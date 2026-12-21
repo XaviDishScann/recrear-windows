@@ -6,6 +6,8 @@ web: la referencia es su propia calidad, que cada cambio tiene que igualar o mej
 
 ## Rama de precisión y edición
 
+[Resultados medidos y límites](pruebas/validacion-precision.md) · [Identificación con dos líneas](pruebas/benchmarks-texto/contraste/) · [Edición de tablas difíciles](pruebas/benchmarks-texto/fase2/estres-documentos/)
+
 La rama `mejoras/precision-estudio` reúne [la auditoría](pruebas/auditoria-arquitectura.md), las [pruebas de edición](pruebas/fase-7/precision-estudio/), el [control del lienzo y de resvg](pruebas/precision-1a1/), la [medición del tramo final de AVX2](pruebas/rendimiento/) y el [borrado con fondo oculto](pruebas/relleno-dificil/). Las tasas de coincidencia de formas, los píxeles corregidos, el ajuste de tipografía y la reconstrucción de lo tapado se evalúan por separado.
 
 En **Estudio**, selecciona piezas o texto para alinearlos respecto a la selección o al lienzo. Distribuye por huecos o centros. **L** abre la lupa y **F** fija el punto de comparación. Elige 4×, 8× o 16× para inspeccionar el original, el resultado y la diferencia RGBA.

@@ -546,13 +546,12 @@ impl App {
                 _ => r.svg.clone(),
             },
             Formato::SvgTexto => {
-                let (Some(t), Some(rs)) = (self.texto.as_mut(), self.recursos.clone()) else { return Err("Primero pulsa «Editar texto».".into()) };
-                // todo el texto pasa a editable (no solo lo cambiado); la vista pasa a enseñar eso mismo
-                if t.todo_a_texto() > 0 || self.pintado_texto.is_none() {
-                    let (_, _, px) = t.pintar(&rs); let s = t.svg(&rs).into_bytes();
-                    let ctx = self.ctx.clone(); if let Some(c) = ctx { self.poner_pintado(&c, px); } else { self.pintado_texto = Some(px); }
-                    s
-                } else { t.svg(&rs).into_bytes() }
+                let (Some(t), Some(rs)) = (&self.texto, &self.recursos) else { return Err("Primero pulsa «Editar texto».".into()) };
+                // Convertir todas las cajas puede modificar decenas de miles de píxeles.
+                // La conversión solo pertenece al SVG que se exporta, incluso si falla la escritura.
+                let mut copia = t.clone();
+                copia.todo_a_texto();
+                copia.svg(rs).into_bytes()
             }
             Formato::Png => match &self.pintado_texto { Some(px) => trabajo::png_rgba(d.im.w, d.im.h, px)?, None => trabajo::png(d, r)? },
             Formato::Zip => trabajo::zip(d, r).ok_or("Esta recreación no tiene escena editable.")?.1,
@@ -928,7 +927,7 @@ impl eframe::App for App {
                                     .on_hover_text("Lee el texto de la imagen para cambiarlo en su misma fuente.").clicked() { editar = true; }
                                 egui::Popup::menu(&b).show(|ui| {
                                     ui.set_min_width(230.0);
-                                    if self.texto.is_some() && ui.button("SVG con texto editable (.svg)").clicked() { exportar = Some(Formato::SvgTexto); }
+                                    if self.texto.is_some() && ui.button("SVG con texto editable (.svg)").on_hover_text("Convierte todas las cajas en texto en una copia. El dibujo de las letras puede variar. La vista y el PNG conservan los cambios locales.").clicked() { exportar = Some(Formato::SvgTexto); }
                                     let svg = if editada { "SVG de la edición (.svg)" } else if identica { "SVG idéntico (.svg)" } else { "Recreación (.svg)" };
                                     if ui.button(svg).clicked() { exportar = Some(Formato::Svg); }
                                     if ui.button("Imagen (.png)").clicked() { exportar = Some(Formato::Png); }

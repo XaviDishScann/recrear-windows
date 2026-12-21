@@ -9,6 +9,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 mod cifras;
+mod celdas;
 
 fn re(s: &str) -> Regex { Regex::new(s).unwrap() }
 pub const DOC_GAP: f64 = 1.5;
@@ -675,6 +676,15 @@ pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
         let c = canvas(src, k, ang);
         let ps: Vec<Prop> = leer(lec, &c, 7).iter().map(propose).filter(|q| q.text.chars().any(|ch| ch.is_alphanumeric()) && q.conf >= 20.0).collect();
         for mut q in ps { q.ang = angle(src, &q); q.usar = true; q.found = Some("linea_sola"); out.push(q); }
+    }
+    // Tras las relecturas pueden reaparecer valores de celdas vecinas en una sola caja.
+    if std::env::var_os("RECREAR_SIN_SEPARAR_CELDAS").is_none() {
+        let mut celdas = Vec::with_capacity(out.len());
+        for q in out {
+            if let Some(fila) = celdas::separar(src, &q) { celdas.extend(fila); }
+            else { celdas.push(q); }
+        }
+        out = celdas;
     }
     let nb = vecinas(&out); for (q, n) in out.iter_mut().zip(nb) { q.nbr = n; }
     tiempo("leer: resto", &mut t);

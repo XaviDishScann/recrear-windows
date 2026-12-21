@@ -124,13 +124,18 @@ fn editar_texto_y_exportar() {
     assert!(h.state().lineas_texto().iter().any(|x| x.uid == l.uid && x.texto == nuevo));
     println!("SVG {} bytes, {} <text> de {} cajas", svg.len(), n_text, h.state().lineas_texto().len());
     assert!(n_text >= h.state().lineas_texto().len());
-    // con todo el texto vivo: lo que enseña la app frente al Original, y el SVG dibujado por otro programa (resvg)
-    let px2 = h.state().pintado_actual().unwrap().to_vec();
+    // El SVG totalmente editable se genera en una copia. Exportarlo no puede
+    // cambiar ni un byte de la edición local, del siguiente PNG o de la plantilla.
+    assert!(h.state().pintado_actual().unwrap() == px1);
+    let (ses, rs) = h.state().sesion_texto().unwrap();
+    assert!(!ses.todo_editable);
+    let mut completa = ses.clone();
+    completa.todo_a_texto();
+    let px2 = completa.pintar(rs).2;
     let dif2 = px2.chunks_exact(4).zip(original.chunks_exact(4)).filter(|(a, b)| a[..3] != b[..3]).count();
     let fuera2 = px2.chunks_exact(4).zip(original.chunks_exact(4)).filter(|(a, b)| (0..3).any(|k| (a[k] as i32 - b[k] as i32).abs() > 32)).count();
     println!("TODO EDITABLE: {dif2} píxeles distintos del Original ({:.3} %), {fuera2} con más de 32 niveles", 100.0 * dif2 as f64 / (w * hh) as f64);
-    let (s, rs) = h.state().sesion_texto().unwrap();
-    let (rw, rh, rp) = s.dibujar_svg(&svg, rs).expect("resvg no dibujó el SVG");
+    let (rw, rh, rp) = completa.dibujar_svg(&svg, rs).expect("resvg no dibujó el SVG");
     assert_eq!((rw, rh), (w, hh));
     let cerca = rp.chunks_exact(4).zip(px2.chunks_exact(4)).filter(|(a, b)| (0..3).all(|k| (a[k] as i32 - b[k] as i32).abs() <= 16)).count();
     let pct = 100.0 * cerca as f64 / (w * hh) as f64;
@@ -138,7 +143,7 @@ fn editar_texto_y_exportar() {
     assert!(pct >= 99.0, "el SVG dibujado por resvg no se parece a lo que enseña la app ({pct:.3} %)");
     let (pw, ph, png) = decodificar_png(&std::fs::read(&pp).unwrap());
     assert_eq!((pw, ph), (w, hh));
-    assert!(png == px2, "el PNG exportado no es lo que enseña la app");
+    assert!(png == px1, "exportar SVG cambió píxeles del PNG posterior");
     println!("EXPORTADO {} {}", ps.display(), pp.display());
 
     // LOTES: la caja de la fecha pasa a ser la variable {{fecha}}; con 3 filas de datos salen 3 documentos, cada uno con su
@@ -170,9 +175,9 @@ fn editar_texto_y_exportar() {
         assert!(!sv.contains("{{fecha}}"), "{f}.svg aún lleva la variable");
         let (lw, lh, lp) = decodificar_png(&std::fs::read(dir_lote.join(format!("{f}.png"))).unwrap());
         assert_eq!((lw, lh), (w, hh));
-        // fuera de la caja de la fecha, cada documento es la página de antes (con todo el texto vivo)
+        // Fuera de la caja debe seguir la imagen original, incluso tras exportar el SVG de todas las cajas.
         let mut fuera_l = 0;
-        for (k, (a, b)) in lp.chunks_exact(4).zip(px2.chunks_exact(4)).enumerate() {
+        for (k, (a, b)) in lp.chunks_exact(4).zip(original.chunks_exact(4)).enumerate() {
             if a[..3] == b[..3] { continue; }
             let (x, y) = ((k % w) as f64, (k / w) as f64);
             if x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m { fuera_l += 1; }

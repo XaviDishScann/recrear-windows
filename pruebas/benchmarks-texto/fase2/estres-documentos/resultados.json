@@ -1,0 +1,114 @@
+{
+  "tabla": {
+    "cuerpo": 14,
+    "jpeg": null,
+    "ruido": 0,
+    "lectura": {
+      "celdas": 20,
+      "encontradas": 20,
+      "texto_exacto": 17,
+      "familia_exacta": 18
+    },
+    "edicion": {
+      "objetivo_localizado": true,
+      "sustitucion_exacta": true,
+      "pixeles_objetivo": 196,
+      "cambios_objetivo": 167,
+      "cambios_fuera_16": 0,
+      "cambios_fuera_1": 0,
+      "error_rgb_inicial": 66656,
+      "error_rgb_final": 45960,
+      "reduccion_error_pct": 31.05,
+      "error_objetivo_inicial": 65180,
+      "error_objetivo_final": 31109,
+      "reduccion_objetivo_pct": 52.27,
+      "pixeles_distintos_al_ideal": 642,
+      "edicion_valida": false,
+      "edicion_1a1": false
+    }
+  },
+  "rejilla": {
+    "cuerpo": 11,
+    "jpeg": 70,
+    "ruido": 3,
+    "lectura": {
+      "celdas": 20,
+      "encontradas": 20,
+      "texto_exacto": 15,
+      "familia_exacta": 10
+    },
+    "edicion": {
+      "objetivo_localizado": true,
+      "sustitucion_exacta": true,
+      "pixeles_objetivo": 211,
+      "cambios_objetivo": 163,
+      "cambios_fuera_16": 0,
+      "cambios_fuera_1": 0,
+      "error_rgb_inicial": 48331,
+      "error_rgb_final": 31202,
+      "reduccion_error_pct": 35.44,
+      "error_objetivo_inicial": 42807,
+      "error_objetivo_final": 18157,
+      "reduccion_objetivo_pct": 57.58,
+      "pixeles_distintos_al_ideal": 619,
+      "edicion_valida": false,
+      "edicion_1a1": false
+    }
+  },
+  "sombra": {
+    "cuerpo": 13,
+    "jpeg": 54,
+    "ruido": 7,
+    "lectura": {
+      "celdas": 20,
+      "encontradas": 20,
+      "texto_exacto": 16,
+      "familia_exacta": 13
+    },
+    "edicion": {
+      "objetivo_localizado": true,
+      "sustitucion_exacta": true,
+      "pixeles_objetivo": 422,
+      "cambios_objetivo": 299,
+      "cambios_fuera_16": 0,
+      "cambios_fuera_1": 0,
+      "error_rgb_inicial": 83725,
+      "error_rgb_final": 52582,
+      "reduccion_error_pct": 37.2,
+      "error_objetivo_inicial": 76610,
+      "error_objetivo_final": 39053,
+      "reduccion_objetivo_pct": 49.02,
+      "pixeles_distintos_al_ideal": 805,
+      "edicion_valida": false,
+      "edicion_1a1": false
+    }
+  },
+  "mixta": {
+    "cuerpo": 12,
+    "jpeg": 46,
+    "ruido": 9,
+    "lectura": {
+      "celdas": 20,
+      "encontradas": 20,
+      "texto_exacto": 12,
+      "familia_exacta": 0
+    },
+    "edicion": {
+      "objetivo_localizado": true,
+      "sustitucion_exacta": false,
+      "pixeles_objetivo": 552,
+      "cambios_objetivo": 356,
+      "cambios_fuera_16": 2,
+      "cambios_fuera_1": 3,
+      "error_rgb_inicial": 86369,
+      "error_rgb_final": 64676,
+      "reduccion_error_pct": 25.12,
+      "error_objetivo_inicial": 77298,
+      "error_objetivo_final": 41072,
+      "reduccion_objetivo_pct": 46.87,
+      "pixeles_distintos_al_ideal": 1138,
+      "edicion_valida": false,
+      "edicion_1a1": false
+    }
+  }
+}
