@@ -44,15 +44,60 @@ pub struct LineaTexto {
 }
 
 #[derive(Clone)]
-pub struct Sesion { pub sc: EscenaDoc, pub tipo: String, pub ms_leer: u128, pub todo_editable: bool }
+pub struct Sesion { pub sc: EscenaDoc, pub tipo: String, pub ms_leer: u128, pub todo_editable: bool, pub pdf_directo: bool }
+
+/// La comparación de pdf_doc::filas ya exige contraste RGB ≥ 40. Pedimos además que
+/// la intersección de tinta con la dibujada cubra al menos el 90 % de su unión en
+/// CADA tramo. Un rótulo fiable no justifica descartar el resto de la página.
+fn filas_pdf(src: &Img, tp: &crate::pdf::TextoPag, cat: &Catalogo) -> Option<Vec<Entrada>> {
+    if !tp.simple() || tp.tramos.iter().any(|r| r.x < 0.0 || r.y < 0.0
+        || r.x + r.w > src.w as f64 || r.y > src.h as f64) { return None; }
+    let (filas, log, _) = crate::pdf_doc::filas(src, tp, cat)?;
+    if log.invisibles != 0 || log.incrustada != 0 || filas.len() != tp.tramos.len() { return None; }
+    for (e, t) in filas.iter().zip(&tp.tramos) {
+        let cara = cat.familia(&e.fam)?.cara_estilo(e.wt, e.it)?;
+        if !(0.90..=1.0).contains(&e.sc) || e.text != t.text || e.size != t.size
+            || !e.text.chars().all(|c| cara.tiene(c as u32)) { return None; }
+    }
+    Some(filas)
+}
 
 impl Sesion {
     /// Lee el texto del Original (`orig`, RGBA de `w` × `h`) y monta la capa editable sobre la recreación `rec`.
     /// `exacta`: la escena con la capa «Corrección exacta», para que la capa editable sin cambios sea idéntica al Original.
     pub fn abrir(rec: &recrear_nucleo::nucleo::Result_, exacta: Option<&recrear_nucleo::precision::Escena>, orig: &[u8], w: usize, h: usize, rs: &Recursos) -> Result<Sesion, String> {
+        Self::abrir_con_pdf(rec, exacta, orig, w, h, rs, None)
+    }
+
+    /// Usa los tramos digitales cuando todos concuerdan con el dibujo. Si falta alguno,
+    /// vuelve a leer la página completa por OCR, sin mezclar ni duplicar líneas.
+    pub fn abrir_con_pdf(rec: &recrear_nucleo::nucleo::Result_, exacta: Option<&recrear_nucleo::precision::Escena>,
+        orig: &[u8], w: usize, h: usize, rs: &Recursos, pdf: Option<&crate::pdf::TextoPag>) -> Result<Sesion, String> {
         let t0 = std::time::Instant::now();
-        let mut lector = Lector::nuevo(&rs.tessdata, "spa+eng")?;
         let src = Img { w, h, rgba: orig.to_vec() };
+        let montar = |ent: &[Entrada], pdf_directo: bool| {
+            let an = analizar(ent, w as f64, h as f64);
+            let mut sc = EscenaDoc::de(rec);
+            if let Some(pe) = exacta { sc.poner_exacta(pe); }
+            ed::materializar(&mut sc, &an, &rs.cat);
+            sc.orig = Some(Arc::new(crate::fondo::Orig::de_rgba(w, h, orig)));
+            if pdf_directo {
+                for e in sc.cajas.iter_mut().filter(|e| e.is_doc) { e.sem.source = "pdf"; }
+            } else {
+                sc.prob_texto = crate::detector_nn::global().and_then(|d| d.mapa_de(orig, w, h));
+            }
+            Sesion { sc, tipo: an.tipo.r#type, ms_leer: t0.elapsed().as_millis(), todo_editable: false, pdf_directo }
+        };
+        if let Some(tp) = pdf {
+            let directa = recrear_nucleo::entrada::atrapar(|| {
+                let ent = filas_pdf(&src, tp, &rs.cat)?;
+                let ses = montar(&ent, true);
+                let n = ses.sc.cajas.iter().filter(|e| e.is_doc && !e.del).map(|e| e.doc_geo.len()).sum::<usize>();
+                (n == ent.len()).then_some(ses)
+            });
+            if let Ok(Some(ses)) = directa { return Ok(ses); }
+        }
+        let mut lector = Lector::nuevo(&rs.tessdata, "spa+eng")?;
         let p = detect_doc(&src, &mut lector, &rs.fams);
         let mut rows: Vec<Fila> = p.into_iter().filter(|q| q.usar).enumerate()
             .map(|(i, q)| Fila { text: q.text.clone(), p: q, i, f: None, fs: None, read_text: None, variant: None, kept_read: None }).collect();
@@ -63,13 +108,7 @@ impl Sesion {
             Entrada { text: f.text.clone(), fam: f.nombre().to_string(), wt: f.wt, size: f.size, sp: f.sp, x: f.x, y: f.y, ang: f.ang, fill: f.fill.clone(), conf: r.p.conf, sc: f.sc, w: wl,
                 p: [r.p.cx, r.p.cy, r.p.w, r.p.h, r.p.ang], bg: f.bg.clone(), it: f.it, ws: f.ws, esc: f.esc }
         })).collect();
-        let an = analizar(&ent, w as f64, h as f64);
-        let mut sc = EscenaDoc::de(rec);
-        if let Some(pe) = exacta { sc.poner_exacta(pe); }
-        ed::materializar(&mut sc, &an, &rs.cat);
-        sc.orig = Some(Arc::new(crate::fondo::Orig::de_rgba(w, h, orig)));
-        sc.prob_texto = crate::detector_nn::global().and_then(|d| d.mapa_de(orig, w, h));
-        Ok(Sesion { sc, tipo: an.tipo.r#type.clone(), ms_leer: t0.elapsed().as_millis(), todo_editable: false })
+        Ok(montar(&ent, false))
     }
 
     pub fn lineas(&self, rs: &Recursos) -> Vec<LineaTexto> {

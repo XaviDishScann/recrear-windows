@@ -35,10 +35,12 @@ impl Azar { fn f(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >>
 fn coherencia() {
     let cat = std::env::var("RECREAR_FUENTES").ok().map(|f| Arc::new(recrear_texto::fuentes::Catalogo::cargar(std::path::Path::new(&f))) as Arc<dyn recrear_estudio::escena::Fuentes>);
     let mut fallos = vec![]; let mut resumen = vec![];
-    for ruta in imagenes() {
+    let entradas = imagenes();
+    assert!(!entradas.is_empty(), "el corpus de coherencia está vacío");
+    for ruta in entradas {
         let nombre = ruta.file_name().unwrap().to_string_lossy().into_owned();
         let t0 = std::time::Instant::now();
-        let Some(mut e) = abrir(&ruta, cat.clone()) else { println!("{nombre}: no se pudo recrear, se salta"); continue };
+        let Some(mut e) = abrir(&ruta, cat.clone()) else { fallos.push(format!("{nombre}: no se pudo abrir o recrear")); continue };
         let abrir_ms = t0.elapsed().as_millis();
         let (w, h) = (e.lienzo.w as f64, e.lienzo.h as f64);
         let mut pasos: Vec<(String, usize, usize, usize, u128)> = vec![];

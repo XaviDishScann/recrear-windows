@@ -15,6 +15,11 @@ impl egui::DroppedFile for Archivo {
     fn bytes(&self) -> Result<Vec<u8>, String> { std::fs::read(&self.0).map_err(|e| e.to_string()) }
 }
 
+fn muestra(variable: &str, nombre: &str) -> std::path::PathBuf {
+    std::env::var_os(variable).map(std::path::PathBuf::from).unwrap_or_else(||
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/fase4").join(nombre))
+}
+
 fn esperar(h: &mut Harness<'_, App>, max_s: u64) {
     let t0 = std::time::Instant::now();
     loop {
@@ -98,17 +103,26 @@ fn editar_texto_y_exportar() {
     h.state_mut().exportar_en(Formato::SvgTexto, &ps).unwrap();
     h.state_mut().exportar_en(Formato::Png, &pp).unwrap();
     let svg = std::fs::read_to_string(&ps).unwrap();
-    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let con_nuevo = svg.split("<text").skip(1).find(|t| t.contains(&esc(&nuevo).split('\n').next().unwrap().to_string()));
-    let t = con_nuevo.expect("el SVG no lleva el texto nuevo como <text>");
-    assert!(t.contains(&l.fuente), "el <text> no usa la fuente de la caja ({})", l.fuente);
-    assert!(!svg.split("<text").skip(1).any(|t| t.starts_with(&format!(">{}", esc(&l.texto)))), "el SVG aún lleva el texto viejo");
-    let n_text = svg.matches("<text").count();
-    println!("SVG {} bytes, {} <text> de {} cajas", svg.len(), n_text, h.state().lineas_texto().len());
-    // cada caja entera está en el SVG como texto (una caja de varias líneas lleva un <text> por línea)
+    // Comprobar los grupos de cada caja en el XML ya decodificado. El texto anterior no
+    // se puede buscar con starts_with(">...") porque <text> contiene atributos.
+    let xml = resvg::usvg::roxmltree::Document::parse(&svg).expect("SVG bien formado");
+    let n_text = xml.descendants().filter(|n| n.has_tag_name("text")).count();
     let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-    let todo: String = norm(&svg.split("<text").skip(1).filter_map(|t| t.split_once('>').map(|(_, r)| r.split('<').next().unwrap_or("").to_string())).collect::<Vec<_>>().join(" "));
-    for x in h.state().lineas_texto() { assert!(todo.contains(&esc(&norm(&x.texto))), "la caja «{}» no está como texto en el SVG", x.texto); }
+    for x in h.state().lineas_texto() {
+        let mut grupos = xml.descendants().filter(|n| n.attribute("data-caja") == Some(x.uid.as_str()));
+        let g = grupos.next().unwrap_or_else(|| panic!("falta la caja «{}»", x.texto));
+        assert!(grupos.next().is_none(), "caja duplicada {}", x.uid);
+        let trozos: Vec<_> = g.descendants().filter(|n| n.has_tag_name("text")).collect();
+        assert!(!trozos.is_empty(), "falta <text> en la caja {}", x.uid);
+        let texto = trozos.iter().map(|n| n.text().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+        assert_eq!(norm(&texto), norm(&x.texto), "el SVG difiere de la caja {}", x.uid);
+        if x.uid == l.uid {
+            assert_eq!(norm(&texto), norm(&nuevo));
+            assert!(trozos.iter().all(|n| n.attribute("font-family").unwrap_or_default().trim_matches('\'') == l.fuente));
+        }
+    }
+    assert!(h.state().lineas_texto().iter().any(|x| x.uid == l.uid && x.texto == nuevo));
+    println!("SVG {} bytes, {} <text> de {} cajas", svg.len(), n_text, h.state().lineas_texto().len());
     assert!(n_text >= h.state().lineas_texto().len());
     // con todo el texto vivo: lo que enseña la app frente al Original, y el SVG dibujado por otro programa (resvg)
     let px2 = h.state().pintado_actual().unwrap().to_vec();
@@ -173,6 +187,10 @@ fn editar_texto_y_exportar() {
     let inf = h.state().informe_equipo().expect("sin informe de la comprobación").clone();
     println!("COMPROBACIÓN:\n{}", inf.texto());
     assert!(inf.ok(), "la comprobación del equipo tiene fallos");
+    for nombre in ["Segundo lector", "Detector de texto", "Relleno de fondo", "Texto editable"] {
+        assert!(inf.lineas.iter().any(|l| l.que == nombre && l.estado == recrear_app::comprobar::Estado::Bien),
+            "no se comprobó {nombre}");
+    }
     captura(&mut h, &salida, "t4-comprobacion");
 }
 
@@ -195,10 +213,10 @@ fn tecla(h: &mut Harness<'_, App>, key: egui::Key) {
 /// bloquear la ventana; al acabar, un clic en la «M» elige el texto entero (no la letra), un clic en el número elige su
 /// línea entera (número y nombre) y un doble clic deja escribir con el cursor donde se pinchó. Después, «Afinar
 /// contornos» en la factura enseña por dónde va y «Detener» lo para quedándose con lo afinado (sigue idéntica al Original).
-/// RECREAR_PRUEBA_ESTUDIO_IMG: prueba/fase4/estudio_texto.png (sin ella no se prueba).
+/// RECREAR_PRUEBA_ESTUDIO_IMG: prueba/fase4/estudio_texto.png.
 #[test]
 fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
-    let Ok(img) = std::env::var("RECREAR_PRUEBA_ESTUDIO_IMG") else { println!("sin RECREAR_PRUEBA_ESTUDIO_IMG: no se prueba el Estudio con texto"); return };
+    let img = muestra("RECREAR_PRUEBA_ESTUDIO_IMG", "estudio_texto.png");
     let salida = std::path::PathBuf::from(std::env::var("RECREAR_PRUEBA_SALIDA").expect("RECREAR_PRUEBA_SALIDA"));
     std::fs::create_dir_all(&salida).unwrap();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(100_000).build_eframe(|_cc| App::default());
@@ -264,7 +282,7 @@ fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
     assert!(!h.state().en_estudio());
 
     // «Afinar contornos» en la factura: por dónde va y «Detener»
-    let Ok(factura) = std::env::var("RECREAR_PRUEBA_TEXTO_IMG") else { return };
+    let factura = muestra("RECREAR_PRUEBA_TEXTO_IMG", "factura_0_003.png");
     h.input_mut().dropped_files.push(std::sync::Arc::new(Archivo(factura.into())));
     h.step(); esperar(&mut h, 600);
     h.state_mut().modo = recrear_app::trabajo::Modo::Afinada;
@@ -289,15 +307,21 @@ fn estudio_elige_el_texto_entero_y_afinar_se_puede_detener() {
     println!("AFINAR detenido: {}", h.state().aviso());
     assert!(h.state().aviso().contains("Afinado detenido"), "no avisó de que se detuvo: {}", h.state().aviso());
     assert_eq!(h.state().distintos(), 0, "tras detener el afinado, la recreación no es idéntica al Original");
+    let r = h.state().recreacion().unwrap();
+    let mut sc = r.exacta.as_deref().unwrap().clone();
+    sc.exacta.clear();
+    let formas = recrear_nucleo::precision::pintar(&sc, false);
+    let nota = recrear_nucleo::pintor::nota(&formas, &h.state().documento().unwrap().im.rgba, 0.0, true);
+    assert_eq!(r.nota_formas, nota, "la nota debe medir las formas finales");
     captura(&mut h, &salida, "afinar_detenido");
 }
 
 /// Como lo hizo Xavi en un plano: en el Estudio, doble clic en una coordenada pequeña («00-9», 17 px), borrarla y
 /// escribir «11-6». Lo de detrás de las letras viejas tiene que quedar del color del papel (no negro) y el texto nuevo,
-/// con la tinta del original. RECREAR_PRUEBA_COORD_IMG: la imagen (sin ella no se prueba).
+/// con la tinta del original. RECREAR_PRUEBA_COORD_IMG: la imagen.
 #[test]
 fn estudio_cambia_una_coordenada_pequena() {
-    let Ok(img) = std::env::var("RECREAR_PRUEBA_COORD_IMG") else { println!("sin RECREAR_PRUEBA_COORD_IMG: no se prueba"); return };
+    let img = muestra("RECREAR_PRUEBA_COORD_IMG", "plano_borde.jpg");
     let salida = std::path::PathBuf::from(std::env::var("RECREAR_PRUEBA_SALIDA").expect("RECREAR_PRUEBA_SALIDA"));
     std::fs::create_dir_all(&salida).unwrap();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(100_000).build_eframe(|_cc| App::default());
@@ -327,11 +351,16 @@ fn estudio_cambia_una_coordenada_pequena() {
     let est = h.state().estudio().unwrap();
     let e = &est.sc.cajas[i];
     println!("COORDENADA «{}» → «{}» [{} {} {} {:.1}px]", "00-9", e.plain(), e.font, e.wt, e.fill, e.size);
+    assert!(!e.del && e.plain() == "11-6", "la coordenada editada no se conservó");
+    assert_eq!(original.len(), est.lienzo.px.len());
     // en la zona de la línea (con margen): cuántos píxeles muy oscuros hay antes y después
     let (x0, y0, x1, y1) = ((bb[0] - 4.0).max(0.0) as usize, (bb[1] - 4.0).max(0.0) as usize, ((bb[0] + bb[2] + 4.0) as usize).min(w), ((bb[1] + bb[3] + 4.0) as usize).min(est.lienzo.h));
     let oscuros = |px: &[u8]| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4)).filter(|&k| px[k].max(px[k + 1]).max(px[k + 2]) < 60).count();
     let negros = |px: &[u8]| (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4)).filter(|&k| px[k].max(px[k + 1]).max(px[k + 2]) < 3).count();
     let (o0, o1, n1) = (oscuros(&original), oscuros(&est.lienzo.px), negros(&est.lienzo.px));
+    let tinta_nueva = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y * w + x) * 4))
+        .filter(|&k| original[k] > 140 && est.lienzo.px[k] < 100).count();
+    assert!(tinta_nueva > 0, "no se pintó tinta nueva al sustituir la coordenada");
     println!("COORDENADA zona {:?}: oscuros en el original {o0}, después {o1}; negro puro después {n1}", (x0, y0, x1, y1));
     if std::env::var_os("RECREAR_DEPURA_PRUEBA").is_some() {
         for (k, p) in est.sc.piezas.iter().enumerate() {
@@ -356,17 +385,58 @@ fn estudio_cambia_una_coordenada_pequena() {
 /// RECREAR_PRUEBA_TEXTO_IMG y RECREAR_MODELOS.
 #[test]
 fn redes_del_texto_funcionan_en_el_programa() {
-    let Ok(img) = std::env::var("RECREAR_PRUEBA_TEXTO_IMG") else { println!("sin RECREAR_PRUEBA_TEXTO_IMG: no se prueba"); return };
+    let img = muestra("RECREAR_PRUEBA_TEXTO_IMG", "factura_0_003.png");
     let im = recrear_nucleo::entrada::abrir_archivo(std::path::Path::new(&img)).unwrap();
-    let Some(det) = recrear_texto::detector_nn::global() else { println!("sin detector: no se prueba"); return };
+    let det = recrear_texto::detector_nn::global().expect("no se pudo cargar el detector PP-OCRv5");
     let cajas = det.detectar(&im.rgba, im.w, im.h);
     println!("REDES detector: {} cajas", cajas.len());
-    let Some(lec) = recrear_texto::lector_nn::global() else { println!("sin lector"); return };
+    let lec = recrear_texto::lector_nn::global().expect("no se pudo cargar el lector PP-OCRv5");
     let mut leidas = vec![];
     for c in cajas.iter().take(12) { if let Some((t, p)) = lec.leer_caja(&im.rgba, im.w, im.h, c.caja) { leidas.push((t, p)); } }
     println!("REDES lector: {:?}", leidas.iter().take(8).collect::<Vec<_>>());
     let con_letras = leidas.iter().filter(|(t, p)| *p > 0.8 && t.chars().filter(|c| c.is_alphanumeric()).count() >= 4).count();
-    println!("REDES relleno: {}", if recrear_texto::relleno_nn::global().is_some() { "pasa su autoprueba" } else { "apagado (no pasa su autoprueba o no está)" });
+    for esperado in ["FACTURA", "2025-0981", "15/07/2025"] {
+        assert!(leidas.iter().any(|(t, _)| t.trim() == esperado), "no se leyó «{esperado}» en la factura");
+    }
+    recrear_texto::relleno_nn::global().expect("MI-GAN ausente, desactivado o con autoprueba fallida");
+    println!("REDES relleno: MI-GAN activo tras la prueba de color");
     assert!(cajas.len() >= 10, "el detector apenas encuentra líneas en la factura ({})", cajas.len());
     assert!(con_letras >= 5, "el segundo lector no lee bien ({con_letras} lecturas seguras)");
+}
+
+#[test]
+fn pdf_digital_respeta_pagina_medidas_y_edicion() {
+    use recrear_app::trabajo::{self, Modo, Motor};
+    let rs = trabajo::recursos_texto().expect("recursos de la aplicación");
+    let bytes = include_bytes!("../../../prueba/formatos/documento.pdf");
+    for (pagina, titulo) in ["Factura 2025", "Pagina 2"].iter().enumerate() {
+        let d = trabajo::abrir_bytes("documento.pdf", bytes, pagina).unwrap();
+        assert_eq!((d.pagina, d.paginas), (pagina, 2));
+        assert_eq!(d.fuentes_pdf, ["Helvetica"]);
+        let tp = d.texto_pdf.as_ref().expect("faltan los tramos de la página");
+        assert_eq!(tp.tramos.len(), 2);
+        assert_eq!(tp.tramos[0].text, *titulo);
+        for (tramo, pt) in tp.tramos.iter().zip([28.0, 14.0]) {
+            assert!((tramo.size - pt * 200.0 / 72.0).abs() < 0.001);
+        }
+        let rec = trabajo::recrear(&d, Motor::Fiel, Modo::Exacta).unwrap();
+        let mut ses = trabajo::leer_texto(&d, &rec, &rs).unwrap();
+        assert!(ses.pdf_directo, "se usó OCR para la página {}", pagina + 1);
+        let filas = ses.lineas(&rs);
+        assert_eq!(filas.len(), 2);
+        assert!(filas.iter().any(|l| l.texto == *titulo));
+        let fecha = filas.iter().find(|l| l.texto.contains("15/07/2025")).unwrap();
+        let texto = fecha.texto.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(texto, "Fecha: 15/07/2025 Importe: 1.234,56 EUR");
+        let inicial = ses.pintar(&rs).2;
+        assert!(inicial == d.im.rgba, "la capa digital alteró el original");
+        ses.cambiar(&fecha.uid, &fecha.texto.replace("2025", "2026"), &rs).unwrap();
+        let px = ses.pintar(&rs).2;
+        assert!(px != inicial);
+        let svg = ses.svg(&rs);
+        let xml = resvg::usvg::roxmltree::Document::parse(&svg).unwrap();
+        assert!(xml.descendants().any(|n| n.has_tag_name("text") && n.text().is_some_and(|t| t.contains("15/07/2026"))));
+        assert!(!svg.contains("15/07/2025"));
+        println!("PDF página {} · título y fecha correctos · lectura directa en {} ms", pagina + 1, ses.ms_leer);
+    }
 }

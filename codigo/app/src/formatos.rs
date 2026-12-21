@@ -43,7 +43,11 @@ pub fn tipo(nombre: &str, b: &[u8]) -> Option<Tipo> {
 }
 
 /// Lo abierto y lo que hay que saber de ello: `paginas` > 1 en un PDF de varias páginas; `ppp` la resolución del dibujo.
-pub struct Abierto { pub im: Imagen, pub paginas: usize, pub ppp: u32 }
+pub struct Abierto {
+    pub im: Imagen, pub paginas: usize, pub ppp: u32,
+    pub texto_pdf: Option<recrear_texto::pdf::TextoPag>,
+    pub fuentes_pdf: Vec<String>,
+}
 
 /// Abre el archivo si es uno de estos formatos. None si no lo es (entonces lo abre el núcleo).
 /// `pagina`: la página de un PDF (desde 0). `fuentes`: la carpeta de fuentes libres (para dibujar el texto de un PDF que
@@ -56,7 +60,7 @@ pub fn abrir(nombre: &str, b: &[u8], pagina: usize, fuentes: &Path) -> Option<Re
         Tipo::Bmp => raster(b, image::ImageFormat::Bmp),
         Tipo::Ico => raster(b, image::ImageFormat::Ico),
         Tipo::Avif => Err("es una imagen AVIF, que la versión de escritorio todavía no abre. Expórtala como PNG o JPG.".to_string()),
-        Tipo::Svg => svg(b).map(|(w, h, premul)| Abierto { im: de_premul(w, h, premul), paginas: 1, ppp: 0 }),
+        Tipo::Svg => svg(b).map(|(w, h, premul)| Abierto { im: de_premul(w, h, premul), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() }),
         Tipo::Pdf => return Some(pdf(b, pagina, fuentes).map_err(|e| format!("No pude abrir «{nombre}»: {e}"))),
     };
     Some(r.map_err(|e| format!("No pude abrir «{nombre}»: {e}")))
@@ -109,7 +113,7 @@ fn raster(b: &[u8], f: image::ImageFormat) -> Result<Abierto, String> {
     let img = r.decode().map_err(|e| format!("el archivo está dañado o usa una variante que no leo ({e})"))?;
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width() as usize, rgba.height() as usize);
-    Ok(Abierto { im: de_rgba(w, h, rgba.into_raw()), paginas: 1, ppp: 0 })
+    Ok(Abierto { im: de_rgba(w, h, rgba.into_raw()), paginas: 1, ppp: 0, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
 /// Escala a la que se dibuja un SVG o una página: tamaño propio; si es pequeño (lado mayor < 1024 px) se amplía por un
@@ -153,7 +157,11 @@ fn pdf(b: &[u8], pagina: usize, fuentes: &Path) -> Result<Abierto, String> {
     let cat = recrear_texto::fuentes::Catalogo::cargar(fuentes);
     let (w, h, rgba) = recrear_texto::pdf::dibujar(&doc, i, esc, &cat).ok_or("no pude dibujar la página")?;
     comprobar_tam(w, h)?;
-    Ok(Abierto { im: de_rgba(w, h, rgba), paginas: n, ppp: (esc * 72.0).round() as u32 })
+    // Conservar los tramos de la misma página, a la escala exacta usada al pintarla.
+    // Un fallo al leer la capa opcional no debe impedir abrir la imagen ni usar OCR.
+    let texto_pdf = recrear_texto::pdf::texto_directo(&doc, i, esc, &cat);
+    let fuentes_pdf = entrada::atrapar(|| recrear_texto::pdf::fuentes_declaradas(&doc, i)).unwrap_or_default();
+    Ok(Abierto { im: de_rgba(w, h, rgba), paginas: n, ppp: (esc * 72.0).round() as u32, texto_pdf, fuentes_pdf })
 }
 
 #[cfg(test)]

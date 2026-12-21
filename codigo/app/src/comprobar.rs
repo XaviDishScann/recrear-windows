@@ -20,13 +20,19 @@ pub struct Informe { pub lineas: Vec<Linea>, pub segundos: f64 }
 
 impl Informe {
     /// Sin ningún fallo (los avisos no cuentan: la app funciona igual).
-    pub fn ok(&self) -> bool { self.lineas.iter().all(|l| l.estado != Estado::Mal) }
+    pub fn ok(&self) -> bool { !self.lineas.is_empty() && self.fallos() == 0 }
     pub fn fallos(&self) -> usize { self.lineas.iter().filter(|l| l.estado == Estado::Mal).count() }
+    pub fn avisos(&self) -> usize { self.lineas.iter().filter(|l| l.estado == Estado::Aviso).count() }
+    pub fn resumen(&self) -> String {
+        if self.lineas.is_empty() { return "Sin pruebas ejecutadas".into(); }
+        let (mal, avisos) = (self.fallos(), self.avisos());
+        format!("Correctas {} de {} · Avisos {} · Fallos {}", self.lineas.len() - mal - avisos, self.lineas.len(), avisos, mal)
+    }
     /// El informe como texto (para copiarlo o guardarlo).
     pub fn texto(&self) -> String {
         let mut s = format!("Comprobación de Recrear {} ({:.0} s)\n", env!("CARGO_PKG_VERSION"), self.segundos);
         for l in &self.lineas { s.push_str(&format!("{} {}: {}\n", match l.estado { Estado::Bien => "[bien] ", Estado::Aviso => "[aviso]", Estado::Mal => "[FALLO]" }, l.que, l.detalle)); }
-        s.push_str(if self.ok() { "Resultado: todo correcto en este equipo.\n" } else { "Resultado: hay fallos (arriba). Manda este informe.\n" });
+        s.push_str(&format!("{}\n", self.resumen()));
         s
     }
 }
@@ -45,7 +51,7 @@ const TEXTO: &[u8] = include_bytes!("../comprobar/texto.png");
 const TEXTO_ESPERADO: [&str; 2] = ["Comprobación de Recrear", "Factura nº 2026 · Válida hasta el 31/12/2026"];
 
 /// Cuántos pasos tiene la comprobación (para la barra de progreso).
-pub fn pasos() -> usize { MUESTRAS.len() + 4 }
+pub fn pasos() -> usize { MUESTRAS.len() + 5 }
 
 fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
 fn norm(t: &str) -> String { t.split_whitespace().collect::<Vec<_>>().join(" ") }
@@ -71,8 +77,9 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
             let r = trabajo::recrear(&d, Motor::Fiel, Modo::Exacta)?;
             let otro = trabajo::pintar_con_resvg(&r.svg, d.im.w as u32, d.im.h as u32)?;
             let (a, b, c) = (r.quedan, r.quedan_svg, distintos(&otro, &d.im.rgba));
+            if r.motor != Motor::Fiel { return Err(format!("Se solicitó el motor fiel y se usó {:?}.", r.motor)); }
             if a + b + c > 0 { return Err(format!("{} × {} px: quedan {a} píxeles distintos en la app, {b} en el SVG y {c} en otro programa", d.im.w, d.im.h)); }
-            Ok(format!("{} × {} px · 0 píxeles distintos (app, SVG y otro programa) · {:.1} s", d.im.w, d.im.h, t.elapsed().as_secs_f64()))
+            Ok(format!("{} × {} px · 0 píxeles distintos (app, SVG y resvg) · formas sin corrección {} · {} píxeles de corrección · {:.1} s", d.im.w, d.im.h, recrear_nucleo::pintor::nota_txt(r.nota_formas, r.nota_formas < 100.0), r.corregidos, t.elapsed().as_secs_f64()))
         });
         match r {
             Ok(Ok(d)) => poner(&format!("Recrear {nombre}"), Estado::Bien, d),
@@ -86,8 +93,8 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
     let g = recrear_nucleo::entrada::atrapar(|| -> (Estado, String) {
         if let Some(n) = recrear_nucleo::comparar::instalado() { return (Estado::Bien, format!("{n}: comprobada contra el procesador al arrancar; hace las comparaciones de las imágenes grandes")); }
         match recrear_gpu::Gpu::sin_comprobar() {
-            None => (Estado::Bien, "sin gráfica compatible: todo va en el procesador, con el mismo resultado".into()),
-            Some(g) if g.tipo == "Cpu" => (Estado::Bien, format!("solo hay gráfica por software ({}): todo va en el procesador, con el mismo resultado", g.describe())),
+            None => (Estado::Aviso, "No se pudo probar una GPU compatible. Se usa el procesador.".into()),
+            Some(g) if g.tipo == "Cpu" => (Estado::Aviso, format!("Solo hay emulación por software ({}). GPU física sin probar.", g.describe())),
             Some(g) => if g.autoprueba() { (Estado::Bien, format!("{}: da lo mismo que el procesador", g.describe())) }
                        else { (Estado::Aviso, format!("{}: NO da lo mismo que el procesador, así que no se usa (todo va en el procesador, sin errores). Manda este informe.", g.describe())) },
         }
@@ -118,7 +125,7 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         Some(_) => poner("Relleno de fondo", Estado::Bien, "MI-GAN cargado y comprobado: lo de detrás del texto con dibujo o textura lo reconstruye la red".into()),
         None => {
             let hay = recrear_texto::lector_nn::carpeta().join("migan.onnx").is_file();
-            if hay { poner("Relleno de fondo", Estado::Bien, "MI-GAN no pasa su autoprueba en este programa: lo de detrás del texto se reconstruye copiando parches (sin manchas negras)".into()) }
+            if hay { poner("Relleno de fondo", Estado::Aviso, "MI-GAN está desactivado o falló al cargarse o comprobarse. Se usan parches para reconstruir el fondo.".into()) }
             else { poner("Relleno de fondo", Estado::Aviso, format!("no está (falta migan.onnx en «{}»): se copian parches", recrear_texto::lector_nn::carpeta().display())) }
         }
     }
@@ -137,14 +144,17 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
             let l = lineas.iter().find(|l| l.texto.contains("31/12/2026")).ok_or("no encontré la línea de la fecha")?;
             ses.cambiar(&l.uid, &l.texto.replace("2026", "2027"), &rs)?;
             if !ses.lineas(&rs).iter().any(|x| x.texto.contains("31/12/2027")) { return Err("el cambio de texto no se aplicó".into()); }
-            Ok(format!("leído exacto ({} líneas, con tildes), capa editable idéntica al Original y «2026 → 2027» aplicado", lineas.len()))
+            let (_, _, editada) = ses.pintar(&rs);
+            let cambios = distintos(&editada, &px);
+            if cambios == 0 { return Err("El texto cambió pero la imagen sigue igual.".into()); }
+            Ok(format!("Lectura exacta de {} líneas, capa inicial idéntica y cambio de 2026 a 2027 visible en {cambios} píxeles.", lineas.len()))
         });
         match r {
             Ok(Ok(d)) => poner("Texto editable", Estado::Bien, d),
             Ok(Err(e)) => poner("Texto editable", Estado::Mal, e),
             Err(e) => poner("Texto editable", Estado::Mal, format!("fallo interno: {}", recrear_nucleo::entrada::texto_panico(&*e))),
         }
-    }
+    } else { poner("Texto editable", Estado::Aviso, "Sin probar por falta de recursos de texto.".into()); }
     paso();
     inf.segundos = t0.elapsed().as_secs_f64();
     // el informe, junto al registro de fallos
@@ -153,4 +163,21 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         let _ = std::fs::write(dir.join("comprobacion.txt"), inf.texto());
     }
     inf
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn un_aviso_o_una_prueba_ausente_no_se_presentan_como_exito() {
+        let mut inf = Informe::default();
+        assert!(!inf.ok());
+        assert!(inf.texto().contains("Sin pruebas"));
+        for estado in [Estado::Bien, Estado::Aviso, Estado::Mal] {
+            inf.lineas.push(Linea { que: "Prueba".into(), estado, detalle: String::new() });
+            assert_eq!(inf.ok(), estado != Estado::Mal);
+        }
+        assert_eq!(inf.resumen(), "Correctas 1 de 3 · Avisos 1 · Fallos 1");
+        assert!(inf.texto().contains(&inf.resumen()));
+    }
 }

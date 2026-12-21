@@ -16,6 +16,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use crate::fuentes::Catalogo;
 use hayro::hayro_interpret::font::{FontQuery, StandardFont};
+mod declaradas;
+pub use declaradas::fuentes_declaradas;
 
 /// Cómo se dibujan las fuentes que el PDF no trae: con la libre de sus mismas medidas que usa el texto editable
 /// (Helvetica y Arial → Arimo, Times → Tinos, Courier → Cousine, y las demás por su nombre o su estilo). Así el
@@ -289,4 +291,141 @@ pub fn texto(pdf: &Pdf, i: usize, escala: f64, cat: &Catalogo) -> Option<TextoPa
 trait AKurbo { fn to_kurbo_affine(&self) -> Affine; }
 impl AKurbo for hayro::hayro_syntax::transform::Transform {
     fn to_kurbo_affine(&self) -> Affine { use hayro::hayro_interpret::util::TransformExt; self.to_kurbo() }
+}
+
+/// Capa candidata para la ventana. Solo se admiten fuentes estándar de un byte que podemos
+/// dibujar con el catálogo local. Descartamos la página ENTERA ante imágenes, contenido
+/// oculto, recortes, glifos perdidos o estilos que el editor no reproduce fielmente.
+/// En la sesión se comprueba además la tinta de cada tramo contra los píxeles de la página.
+pub fn texto_directo(pdf: &Pdf, i: usize, escala: f64, cat: &Catalogo) -> Option<TextoPag> {
+    recrear_nucleo::entrada::atrapar(|| {
+        let page = pdf.pages().get(i)?;
+        let res = page.resources();
+        if !escala.is_finite() || escala <= 0.0 || page.raw().contains_key(b"Annots")
+            || !res.x_objects.is_empty() || !res.patterns.is_empty() { return None; }
+        // Antes de llamar a texto(), que también sirve para el informe de fuentes incrustadas.
+        // En la ventana no se extraen los bytes de tales fuentes ni se añaden al catálogo.
+        for name in res.fonts.keys() {
+            let f = res.get_font(&name)?;
+            if f.get::<Name<'_>>(b"Subtype")?.as_str() != "Type1"
+                || f.contains_key(b"FontDescriptor") || f.contains_key(b"ToUnicode")
+                || f.contains_key(b"DescendantFonts") { return None; }
+            if f.contains_key(b"Encoding")
+                && !matches!(f.get::<Name<'_>>(b"Encoding")?.as_str(), "WinAnsiEncoding" | "StandardEncoding") { return None; }
+            let base = f.get::<Name<'_>>(b"BaseFont")?;
+            let fam = match base.as_str() {
+                "Helvetica" | "Helvetica-Bold" | "Helvetica-Oblique" | "Helvetica-BoldOblique" => "Arimo",
+                "Times-Roman" | "Times-Bold" | "Times-Italic" | "Times-BoldItalic" => "Tinos",
+                "Courier" | "Courier-Bold" | "Courier-Oblique" | "Courier-BoldOblique" => "Cousine",
+                _ => return None,
+            };
+            let estilo = crate::pdf_doc::nombre_pdf(base.as_str());
+            cat.familia(fam)?.cara_estilo(estilo.wt, estilo.it)?;
+        }
+        let letras = caracteres_visibles(page)?;
+        let tp = texto(pdf, i, escala, cat)?;
+        (tp.vis == letras && tp.simple()).then_some(tp)
+    }).ok().flatten()
+}
+
+impl TextoPag {
+    pub(crate) fn simple(&self) -> bool {
+        self.vis > 0 && self.inv == 0 && !self.tramos.is_empty()
+            && self.fuentes.values().all(|f| !f.incrustada && f.datos.is_none()
+                && !f.vertical && !f.type3 && f.subtipo == "Type1")
+            && self.tramos.iter().all(|r| self.fuentes.contains_key(&r.font)
+                && [r.x, r.y, r.size, r.w].iter().all(|x| x.is_finite())
+                && r.size > 0.0 && r.w > 0.0 && r.ang.abs() < 1e-6 && (r.hs - 1.0).abs() < 1e-6
+                && !r.text.is_empty() && !r.text.contains(|c: char| c.is_control() || c == char::REPLACEMENT_CHARACTER))
+            && self.tramos.iter().map(|t| t.text.chars().count()).sum::<usize>() == self.vis
+    }
+}
+
+fn caracteres_visibles(page: &Page<'_>) -> Option<usize> {
+    let res = page.resources();
+    // Tr, gs, Do, BI, clips, capas opcionales y operadores desconocidos pueden introducir
+    // texto invisible o un segundo origen de texto. En esos casos se conserva la ruta OCR.
+    use TypedInstruction::*;
+    let (mut letras, mut dentro, mut pila) = (0usize, false, 0usize);
+    let mut ops = page.typed_operations();
+    while let Some(op) = ops.next() {
+        match op {
+            BeginText(_) if !dentro => dentro = true,
+            EndText(_) if dentro => dentro = false,
+            TextFont(t) if dentro => { res.get_font(&t.0)?; }
+            ShowText(s) if dentro => letras += s.0.as_bytes().len(),
+            NextLineAndShowText(s) if dentro => letras += s.0.as_bytes().len(),
+            ShowTextWithParameters(s) if dentro => letras += s.2.as_bytes().len(),
+            ShowTexts(s) if dentro => for item in s.0.iter::<Object<'_>>() {
+                match item {
+                    Object::String(t) => letras += t.as_bytes().len(),
+                    Object::Number(_) => {}
+                    _ => return None,
+                }
+            },
+            SaveState(_) => pila += 1,
+            RestoreState(_) => pila = pila.checked_sub(1)?,
+            TextRenderingMode(m) if m.0.as_i64() == 0 => {}
+            HorizontalScaling(s) if s.0.as_f64() == 100.0 => {}
+            Transform(_) | SetTextMatrix(_) | NextLine(_) | NextLineAndSetLeading(_)
+            | NextLineUsingLeading(_) | TextLeading(_) | TextRise(_) | CharacterSpacing(_) | WordSpacing(_)
+            | RectPath(_) | MoveTo(_) | LineTo(_) | LineWidth(_) | LineCap(_) | LineJoin(_) | DashPattern(_)
+            | ClosePath(_) | EndPath(_) | StrokePath(_) | CloseAndStrokePath(_) | FillPathNonZero(_)
+            | FillPathEvenOdd(_) | FillAndStrokeNonZero(_) | FillAndStrokeEvenOdd(_)
+            | NonStrokeColorDeviceRgb(_) | NonStrokeColorDeviceGray(_) | NonStrokeColorCmyk(_)
+            | StrokeColorDeviceRgb(_) | StrokeColorDeviceGray(_) | StrokeColorCmyk(_) => {}
+            _ => return None,
+        }
+    }
+    (!dentro && pila == 0 && letras > 0).then_some(letras)
+}
+
+#[cfg(test)]
+mod pruebas_directo {
+    use super::*;
+    const DOS_PAGINAS: &[u8] = include_bytes!("../../../prueba/formatos/documento.pdf");
+
+    #[test]
+    fn pdf_sin_fuente_local_conserva_la_declaracion() {
+        let pdf = abrir(DOS_PAGINAS.to_vec()).unwrap();
+        let vacio = Catalogo { familias: vec![] };
+        for (i, n) in [52, 48].into_iter().enumerate() {
+            assert_eq!(caracteres_visibles(&pdf.pages()[i]), Some(n));
+            assert_eq!(fuentes_declaradas(&pdf, i), ["Helvetica"]);
+            assert!(texto_directo(&pdf, i, 1.0, &vacio).is_none());
+        }
+    }
+
+    #[test]
+    fn pdf_rechaza_texto_oculto_imagenes_y_fuentes_ausentes() {
+        // Conservamos /Length y la tabla de posiciones. La segunda línea sigue legible,
+        // de modo que una extracción parcial daría una falsa impresión de éxito.
+        let muestra = b"BT /F1 28 Tf 72 680 Td (Factura 2025) Tj ET";
+        let inicio = DOS_PAGINAS.windows(muestra.len()).position(|v| v == muestra).unwrap();
+        for cambio in ["BT /F1 28 Tf 3 Tr (oculto) Tj ET", "/Foto Do", "BI /W 1 /H 1 /BPC 8 /CS /G ID x EI",
+                       "BT /F2 10 Tf (sin fuente) Tj ET", "/SinTinta gs", "BT /F1 14 Tf (sin fin) Tj"] {
+            let mut b = DOS_PAGINAS.to_vec();
+            let zona = &mut b[inicio..inicio + muestra.len()];
+            zona.fill(b' ');
+            zona[..cambio.len()].copy_from_slice(cambio.as_bytes());
+            let pdf = abrir(b).unwrap();
+            assert_eq!(caracteres_visibles(&pdf.pages()[0]), None, "{cambio}");
+        }
+    }
+
+    #[test]
+    fn pdf_no_acepta_tramos_perdidos_verticales_o_con_fuentes_incrustadas() {
+        let pdf = abrir(DOS_PAGINAS.to_vec()).unwrap();
+        let tp = texto(&pdf, 0, 1.0, &Catalogo { familias: vec![] }).unwrap();
+        assert!(tp.simple());
+        let mut parcial = tp.clone();
+        parcial.tramos.pop();
+        assert!(!parcial.simple());
+        let mut girado = tp.clone();
+        girado.tramos[0].ang = std::f64::consts::FRAC_PI_2;
+        assert!(!girado.simple());
+        let mut emb = tp;
+        emb.fuentes.values_mut().next().unwrap().incrustada = true;
+        assert!(!emb.simple());
+    }
 }

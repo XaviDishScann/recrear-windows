@@ -15,7 +15,7 @@ pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
 
 /// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
 /// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).
-pub struct Documento { pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize }
+pub struct Documento { pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
 
 /// La escena editable de la recreación, para el paquete .zip y para editar.
 pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>) }
@@ -80,11 +80,11 @@ pub fn abrir_bytes(nombre: &str, bytes: &[u8], pagina: usize) -> Result<Document
     if let Some(r) = crate::formatos::abrir(nombre, bytes, pagina, &carpetas_texto().0) {
         let a = r?;
         let pagina = pagina.min(a.paginas.saturating_sub(1));
-        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1) });
+        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
     }
     let im = entrada::abrir_con_nombre(nombre, bytes)?;
     let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
-    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, pagina: 0, paginas: 1 })
+    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
 /// Un SVG dibujado por resvg (otro programa, que no comparte código con la app) al tamaño `w` × `h`, sobre blanco, en
@@ -154,19 +154,20 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
         return Recreacion { svg: s, pintado, nota, nota_formas: nota, tintas, piezas: n, corregidos: 0, ms: t0.elapsed().as_millis(), modo, motor, exacta: None, quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) };
     }
     let mut sc = precision::Escena::de(&r);
-    let base0 = precision::pintar(&sc, false);
-    let nota_formas = pintor::nota(&base0, orig, 0.0, true);
     // «Afinar contornos»: el afinado de «Precisión máxima» antes de corregir (la corrección exacta, una vez, aquí abajo).
     // Sin tope: para cuando acaba, cuando se pulsa «Detener» o al llegar al tope que se ponga; lo afinado se queda
     let mut aviso = None;
-    let base = if modo == Modo::Afinada {
+    if modo == Modo::Afinada {
         let l = precision::afinar_contornos(&mut sc, orig, 0.0, ctl);
         ctl.fase.store(1, std::sync::atomic::Ordering::Relaxed);
         let p = ctl.progreso();
         if l.parado { aviso = Some(format!("Afinado detenido en la ronda {} ({} % de la ronda, {} nodos movidos): lo afinado se queda y la corrección exacta completa el resto.",
             p.ronda, (100.0 * p.parte()).floor(), crate::app::miles(l.movidos))); }
-        sc.exacta.clear(); precision::pintar(&sc, false)
-    } else { base0 };
+        sc.exacta.clear();
+    }
+    // Medir las formas que se entregan, también si se interrumpió el afinado.
+    let base = precision::pintar(&sc, false);
+    let nota_formas = pintor::nota(&base, orig, 0.0, true);
     sc.exacta = precision::exacta_robusta(&base, orig, sc.w, sc.h);
     let corregidos = sc.exacta.iter().map(|e| e.1.chunks(3).map(|r| r[2] as usize).sum::<usize>()).sum();
     let (pintado, como_svg) = precision::pintar_ambos(&sc);
@@ -300,7 +301,12 @@ pub fn recursos_texto() -> Result<Recursos, String> { let (f, t) = carpetas_text
 /// «Editar texto»: lee el texto del Original y monta la capa editable sobre la recreación. Solo con el motor fiel.
 pub fn leer_texto(d: &Documento, r: &Recreacion, rs: &Recursos) -> Result<Sesion, String> {
     let Some(Escena::Fiel(e)) = &r.escena else { return Err("La edición de texto necesita la recreación del motor fiel (no la del motor anterior).".into()) };
-    Sesion::abrir(e, r.exacta.as_deref(), &d.im.rgba, d.im.w, d.im.h, rs)
+    abrir_sesion(d, e, r.exacta.as_deref(), rs)
+}
+
+/// La lectura automática del Estudio y la de «Editar texto» usan la misma página y el mismo lector.
+pub fn abrir_sesion(d: &Documento, e: &nucleo::Result_, exacta: Option<&precision::Escena>, rs: &Recursos) -> Result<Sesion, String> {
+    Sesion::abrir_con_pdf(e, exacta, &d.im.rgba, d.im.w, d.im.h, rs, d.texto_pdf.as_ref())
 }
 
 // ---------------------------------------------------------------- lotes: un documento por registro

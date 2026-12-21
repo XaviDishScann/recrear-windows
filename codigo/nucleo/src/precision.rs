@@ -79,6 +79,10 @@ fn color(c: [u8; 3]) -> Color { Color::from_rgb(c[0], c[1], c[2]) }
 
 /// El trazado de la vista (paintScene/elPath): curvas con todos los decimales, o el del SVG (2 decimales, tramos rectos).
 pub fn camino(paths: &[Vec<Node>], svg: bool) -> Path {
+    camino_de(paths.iter(), svg)
+}
+
+fn camino_de<'a>(paths: impl Iterator<Item = &'a Vec<Node>>, svg: bool) -> Path {
     let mut pb = PathBuilder::new();
     for sp in paths {
         let n = sp.len();
@@ -270,6 +274,49 @@ impl Indice {
 
 struct Tanda { pieza: usize, nodos: Vec<(usize, usize)>, pri: f64 }
 
+/// Las zonas de cada tanda incluyen la holgura del desplazamiento y del suavizado.
+/// El pase hacia delante fija la primera ola posible. El inverso reserva las mismas
+/// dependencias por celda, pero reparte el trabajo independiente entre olas poco
+/// pobladas al final. No depende del número de hilos, ni cambia los pasos del ajuste.
+fn planificar(zonas: &[[usize; 4]], ancho: usize, alto: usize) -> Vec<Vec<usize>> {
+    use std::collections::BTreeSet;
+    let mut celdas = vec![0usize; ancho * alto];
+    let filas = |[x0, y0, x1, y1]: [usize; 4]| {
+        (y0..=y1).map(move |y| y * ancho + x0..y * ancho + x1 + 1)
+    };
+    let mut ola = Vec::with_capacity(zonas.len());
+    let mut carga = Vec::new();
+    for &z in zonas {
+        let nivel = filas(z).flat_map(|r| &celdas[r]).copied().max().unwrap_or(0);
+        for r in filas(z) { celdas[r].fill(nivel + 1); }
+        if nivel == carga.len() { carga.push(0usize); }
+        carga[nivel] += 1;
+        ola.push(nivel);
+    }
+    if carga.len() > 1 {
+        let media = zonas.len().div_ceil(carga.len());
+        let mut libres: BTreeSet<_> = (0..carga.len()).filter(|&i| carga[i] < media).collect();
+        celdas.fill(carga.len());
+        for (z, o) in zonas.iter().zip(&mut ola).rev() {
+            if libres.is_empty() { break; }
+            if carga[*o] > media {
+                // No se puede adelantar ni sobrepasar a la próxima tanda que lee esta zona.
+                let limite = filas(*z).flat_map(|r| &celdas[r]).copied().min().unwrap_or(carga.len());
+                if let Some(&destino) = libres.range(*o + 1..limite).next_back() {
+                    carga[*o] -= 1;
+                    carga[destino] += 1;
+                    if carga[destino] == media { libres.remove(&destino); }
+                    *o = destino;
+                }
+            }
+            for r in filas(*z) { celdas[r].fill(*o); }
+        }
+    }
+    let mut olas: Vec<_> = carga.into_iter().map(Vec::with_capacity).collect();
+    for (i, o) in ola.into_iter().enumerate() { olas[o].push(i); }
+    olas
+}
+
 /// Una tanda (pmPieza): hasta 16 nodos de una pieza. Devuelve los nodos movidos (subtrazado, índice, nodo nuevo).
 /// Devuelve los nodos movidos, sus nuevas posiciones y los píxeles que dejaron de no coincidir en la zona de cada uno.
 fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32) -> (usize, Vec<(usize, usize, Node)>, usize) {
@@ -299,10 +346,8 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
     let caja_trozo: Vec<[f64; 4]> = pz.paths.iter().map(|sp| { let (mut a, mut b, mut c, mut d) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for q in sp { for (x, y) in [(q.x, q.y), (q.ix, q.iy), (q.ox, q.oy)] { a = a.min(x); b = b.min(y); c = c.max(x); d = d.max(y); } } [a - 8.0, b - 8.0, c + 8.0, d + 8.0] }).collect();
     let entera = paths.len() < 2 || std::env::var_os("RECREAR_PM_ENTERA").is_some();
-    let pinta_e = |paths: &[Vec<Node>], zona: [f64; 4]| -> Path {
-        if entera { return camino(paths, false); }
-        let sub: Vec<Vec<Node>> = paths.iter().zip(caja_trozo.iter()).filter(|(_, b)| b[0] < zona[2] && b[2] > zona[0] && b[1] < zona[3] && b[3] > zona[1]).map(|(sp, _)| sp.clone()).collect();
-        camino(&sub, false) };
+    let tinta = pintura(pz.fill);
+    let mut visibles = Vec::new();
     let mut movidos = 0usize; let mut cambios = Vec::new(); let mut arreglados = 0usize;
     let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| u.0 < v.0 || (u.0 == v.0 && (u.1 < v.1 || (u.1 == v.1 && u.2 < v.2)));
     let info = |w: i32, h: i32| ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Unpremul, None);
@@ -313,11 +358,21 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         let refpx = { let mut v = vec![0u8; (sw * sh * 4) as usize]; for r in 0..sh as usize { let o = ((c[1] as usize + r) * sc.w + c[0] as usize) * 4; v[r * sw as usize * 4..(r + 1) * sw as usize * 4].copy_from_slice(&original[o..o + sw as usize * 4]); } v };
         buf.resize((sw * sh * 4) as usize, 0);
         let zona = [c[0] as f64, c[1] as f64, (c[0] + c[2]) as f64, (c[1] + c[3]) as f64];
-        let mut err = |paths: &[Vec<Node>], g: &mut skia_safe::Surface, buf: &mut Vec<u8>| -> (usize, usize, i64) {
+        // Las cajas conservan su margen durante todos los intentos de un nodo.
+        // Filtrar una vez y leer los vértices actuales evita clonar todos los trazados en cada paso.
+        visibles.clear();
+        if !entera {
+            visibles.extend(caja_trozo.iter().enumerate().filter_map(|(j,b)|
+                (b[0] < zona[2] && b[2] > zona[0] && b[1] < zona[3] && b[3] > zona[1]).then_some(j)));
+        }
+        let err = |paths: &[Vec<Node>], g: &mut skia_safe::Surface, buf: &mut Vec<u8>| -> (usize, usize, i64) {
             let cv = g.canvas(); cv.save();
             cv.clip_irect(IRect::from_xywh(sx, sy, sw, sh), ClipOp::Intersect);
             cv.draw_image(&base, (0, 0), None);
-            cv.translate((-wx as f32, -wy as f32)); cv.draw_path(&pinta_e(paths, zona), &pintura(pz.fill)); cv.translate((wx as f32, wy as f32));
+            cv.translate((-wx as f32, -wy as f32));
+            let trazado = if entera { camino(paths, false) } else { camino_de(visibles.iter().map(|&j| &paths[j]), false) };
+            cv.draw_path(&trazado, &tinta);
+            cv.translate((wx as f32, wy as f32));
             cv.draw_image(&encima, (0, 0), None);
             cv.restore();
             assert!(g.read_pixels(&info(sw, sh), buf, (sw * 4) as usize, (sx, sy)));
@@ -368,11 +423,13 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
     let (w, h) = (sc.w, sc.h);
     // las comparaciones a tamaño real (en la CPU, o en la GPU si hay un comparador instalado: mismo resultado)
     let cmp = crate::comparar::sesion(original, w, h);
+    let mut previo = None;
     for r in 1..=12 {
         if ctl.parar() { log.parado = true; break; }
         // el mapa de lo que no coincide, a tamaño real, y su tabla de sumas
-        let px = pintar(sc, false);
+        let px = previo.take().unwrap_or_else(|| pintar(sc, false));
         let (m, malos) = cmp.mapa(&px, thr);
+        drop(px);
         if r == 1 { log.malos0 = malos; } log.malos = malos;
         ctl.empezar_ronda(r, malos);
         if malos == 0 { break; }
@@ -396,7 +453,8 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
             v
         }).collect();
         // orden estable y total: prioridad, y a igualdad la posición en la escena
-        cand.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap().then((a.0, a.1, a.2).cmp(&(b.0, b.1, b.2))));
+        cand.par_sort_unstable_by(|a, b| b.3.partial_cmp(&a.3).unwrap().then((a.0, a.1, a.2).cmp(&(b.0, b.1, b.2))));
+        drop(ii); drop(m);
         log.rondas = r;
         // tandas de hasta 16 nodos seguidos de una pieza
         let mut por: Vec<Vec<(usize, usize, f64)>> = vec![Vec::new(); sc.piezas.len()]; let mut orden = Vec::new();
@@ -404,22 +462,28 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
         let mut tandas: Vec<Tanda> = Vec::new();
         for k in orden { let mut l = std::mem::take(&mut por[k]); l.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
             for t in l.chunks(16) { tandas.push(Tanda { pieza: k, nodos: t.iter().map(|c| (c.0, c.1)).collect(), pri: t.iter().map(|c| c.2).fold(f64::NEG_INFINITY, f64::max) }); } }
-        tandas.sort_by(|a, b| b.pri.partial_cmp(&a.pri).unwrap().then(a.pieza.cmp(&b.pieza)).then(a.nodos[0].cmp(&b.nodos[0])));
+        tandas.par_sort_unstable_by(|a, b| b.pri.partial_cmp(&a.pri).unwrap().then(a.pieza.cmp(&b.pieza)).then(a.nodos[0].cmp(&b.nodos[0])));
         // olas: una tanda va después de cualquier tanda anterior (por prioridad) cuya zona toque la suya; las de una ola
         // no se tocan entre sí y se afinan a la vez. Las olas salen solo de la escena: mismo resultado con cualquier número de hilos
         let celda = 16i64; let (cw, ch) = ((w as i64 + celda - 1) / celda + 1, (h as i64 + celda - 1) / celda + 1);
-        let mut ola_celda = vec![0u32; (cw * ch) as usize]; let mut olas: Vec<Vec<usize>> = Vec::new();
-        for (ti, t) in tandas.iter().enumerate() {
-            let pz = &sc.piezas[t.pieza]; let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
-            for &(s, i) in &t.nodos { let c = caja_nodo(&pz.paths[s], i, w, h); x0 = x0.min(c[0]); y0 = y0.min(c[1]); x1 = x1.max(c[0] + c[2]); y1 = y1.max(c[1] + c[3]); }
-            let hz = HOLGURA as i64; let (a, b, c, d) = (((x0 - hz).max(0)) / celda, ((y0 - hz).max(0)) / celda, ((x1 + hz).min(w as i64)) / celda, ((y1 + hz).min(h as i64)) / celda);
-            let mut o = 0u32; for cy in b..=d { for cx in a..=c { o = o.max(ola_celda[(cy * cw + cx) as usize]); } }
-            for cy in b..=d { for cx in a..=c { ola_celda[(cy * cw + cx) as usize] = o + 1; } }
-            if olas.len() <= o as usize { olas.push(Vec::new()); } olas[o as usize].push(ti);
-        }
+        let zonas: Vec<_> = tandas.par_iter().map(|t| {
+            let pz = &sc.piezas[t.pieza];
+            let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+            for &(s, i) in &t.nodos {
+                let c = caja_nodo(&pz.paths[s], i, w, h);
+                x0 = x0.min(c[0]); y0 = y0.min(c[1]); x1 = x1.max(c[0] + c[2]); y1 = y1.max(c[1] + c[3]);
+            }
+            let hz = HOLGURA as i64;
+            [(x0 - hz).max(0) / celda, (y0 - hz).max(0) / celda,
+             (x1 + hz).clamp(0, w as i64) / celda, (y1 + hz).clamp(0, h as i64) / celda].map(|v| v as usize)
+        }).collect();
+        let olas = planificar(&zonas, cw as usize, ch as usize);
+        drop(zonas);
         log.olas += olas.len();
-        ctl.tandas.store(tandas.len(), Relaxed); ctl.nodos.store(cand.len(), Relaxed);
-        if dep { eprintln!("  afinado ronda {r}: {} píxeles malos, {} nodos candidatos en {} tandas y {} olas ({} ms)", log.malos, cand.len(), tandas.len(), olas.len(), t0.elapsed().as_millis()); }
+        let candidatos = cand.len();
+        drop(cand); drop(por);
+        ctl.tandas.store(tandas.len(), Relaxed); ctl.nodos.store(candidatos, Relaxed);
+        if dep { eprintln!("  afinado ronda {r}: {} píxeles malos, {} nodos candidatos en {} tandas y {} olas ({} ms)", log.malos, candidatos, tandas.len(), olas.len(), t0.elapsed().as_millis()); }
         let mut movidos = 0usize;
         // un nodo está en una sola tanda por ronda y se mueve como mucho 4 pasos por paso en cada una de dos direcciones
         // perpendiculares: 4·ΣPASOS·√2 ≈ 5,3 px. Con 8 px de margen basta un índice por ronda (antes, uno por ola)
@@ -440,12 +504,22 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
             if medido.elapsed().as_secs() >= 20 { ctl.malos.store(cmp.distintos(&pintar(sc, false), thr), Relaxed); ctl.arreglados.store(0, Relaxed); medido = std::time::Instant::now(); }
         }
         log.movidos += movidos;
-        if log.parado || movidos == 0 { break; }
+        if log.parado {
+            if movidos > 0 { log.malos = cmp.distintos(&pintar(sc, false), thr); }
+            break;
+        }
+        if movidos == 0 { break; }
         let px = pintar(sc, false); let tras = cmp.distintos(&px, thr);
         ctl.malos.store(tras, Relaxed); ctl.arreglados.store(0, Relaxed);
-        if (log.malos - tras.min(log.malos)) as f64 <= 0.01 * log.malos as f64 { log.malos = tras; break; }
+        let mejora = log.malos.saturating_sub(tras) as f64;
+        let minimo = 0.01 * log.malos as f64;
+        log.malos = tras;
+        if mejora <= minimo { break; }
+        previo = Some(px);
     }
-    log.malos = cmp.distintos(&pintar(sc, false), thr);
+    if ctl.ronda.load(Relaxed) == 0 { log.malos = cmp.distintos(&pintar(sc, false), thr); }
+    ctl.malos.store(log.malos, Relaxed);
+    ctl.arreglados.store(0, Relaxed);
     log.ms_afinado = t0.elapsed().as_millis();
     (log, cmp)
 }
@@ -576,5 +650,50 @@ mod pruebas_control {
         c.empezar_ronda(2, 700);
         let q = c.progreso();
         assert_eq!((q.ronda, q.malos0, q.malos, q.arreglados, q.hechas, q.tandas), (2, 1000, 700, 0, 0, 0));
+    }
+}
+
+#[cfg(test)]
+mod pruebas_plan {
+    use super::planificar;
+
+    #[test]
+    fn una_cadena_larga_no_acapara_el_final() {
+        let mut zonas = vec![[0,0,0,0]; 20];
+        zonas.extend((1..=180).map(|x| [x,0,x,0]));
+        let olas = planificar(&zonas, 181, 1);
+        assert_eq!(olas.len(), 20);
+        for (i, ola) in olas.iter().enumerate() {
+            assert_eq!(ola.len(), 10);
+            assert!(ola.contains(&i));
+        }
+    }
+
+    #[test]
+    fn cada_tanda_una_vez_y_mismo_orden_en_toda_celda_compartida() {
+        assert!(planificar(&[], 1, 1).is_empty());
+        let mut semilla = 419u32;
+        let mut azar = |n: usize| { semilla = semilla.wrapping_mul(1664525).wrapping_add(1013904223); (semilla >> 12) as usize % n };
+        for n in [1, 2, 19, 200, 2000] {
+            let zonas: Vec<_> = (0..n).map(|_| {
+                let (x,y) = (azar(20), azar(20));
+                [x, y, x + azar(6), y + azar(6)]
+            }).collect();
+            let plan = planificar(&zonas, 25, 25);
+            let mut vistos = vec![false; n];
+            let mut ultima = [None; 625];
+            for (nivel, olas) in plan.iter().enumerate() {
+                for &i in olas {
+                    assert!(!std::mem::replace(&mut vistos[i], true));
+                    let [a,b,c,d] = zonas[i];
+                    for y in b..=d { for x in a..=c {
+                        let k = 25*y+x;
+                        if let Some((j, o)) = ultima[k] { assert!(j < i && o < nivel); }
+                        ultima[k] = Some((i,nivel));
+                    }}
+                }
+            }
+            assert!(vistos.into_iter().all(|v| v));
+        }
     }
 }

@@ -12,6 +12,10 @@ name = "recrear-app"
 path = "src/main.rs"
 
 [dependencies]
+# Búsqueda opcional en WhatFontIs. El resto de la aplicación sigue funcionando sin red.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+serde_json = "1"
+base64 = "0.22"
 recrear-nucleo = { path = "../nucleo" }
 # el texto editable: lector de textos (Tesseract 5.5 compilado dentro), fuentes, capa editable y fondo reconstruido
 recrear-texto = { path = "../texto" }

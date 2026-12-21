@@ -4,3 +4,4 @@ pub mod app;
 pub mod estudio;
 pub mod formatos;
 pub mod comprobar;
+pub mod identificar;

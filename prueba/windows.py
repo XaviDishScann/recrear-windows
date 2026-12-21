@@ -1,123 +1,205 @@
-"""Prueba de calidad de Recrear (ya no se compara con la app web: la referencia es la calidad propia, que solo puede subir).
+"""Prueba de calidad de Recrear contra su línea base.
+Uso: python prueba/windows.py CARPETA_BINARIOS SALIDA [--nueva-base] [--exigir-avx2]
 
-1. Recreación de las 14 imágenes de prueba con `recrear`:
-   - determinismo: la versión para cualquier PC (RECREAR_CPU_BASICA=1) da el mismo SVG, byte a byte, que la versión AVX2
-     (y en una CPU con AVX2 tiene que ser esa la que recrea);
-   - calidad frente a la línea base (prueba/linea-base.json): la nota de las formas editables no baja, el SVG no crece
-     más de un 10 % y el tiempo no se dispara.
-2. «Precisión máxima» (`recrear_pm`) en tres imágenes: 0 píxeles distintos pintada por la app y como SVG, y los píxeles que
-   necesitan corrección no suben respecto a la línea base.
-3. «Paquete editable (.zip)» (`recrear_zip`): sus 6 archivos, y su recreacion.svg es el mismo SVG que da `recrear`.
-
-Uso: python prueba/windows.py CARPETA_BINARIOS SALIDA [--nueva-base]
-Con --nueva-base escribe la línea base con lo medido (solo cuando una mejora se ha comprobado)."""
-import hashlib, json, os, subprocess, sys, time, platform, zipfile
+Compara los SVG de la CPU básica y AVX2, nota de las formas, tamaño y tiempo. Comprueba además
+Precisión máxima (0 píxeles distintos en lienzo y SVG, coste de corrección) y el paquete editable.
+GitHub Actions exige las dos CPU. En un equipo sin AVX2 se informa de la comparación no medida.
+--nueva-base escribe una referencia completa solo si pasan las pruebas, tras verificar una mejora.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import time
+import zipfile
 
 EXE = ".exe" if os.name == "nt" else ""
-AQUI = os.path.dirname(os.path.abspath(__file__))
-BIN, SAL = sys.argv[1], sys.argv[2]
-NUEVA = "--nueva-base" in sys.argv
-os.makedirs(SAL, exist_ok=True)
-BASE_P = os.path.join(AQUI, "linea-base.json")
-base = json.load(open(BASE_P, encoding="utf-8")) if os.path.exists(BASE_P) else {"recrear": {}, "precision_maxima": {}}
-IMGS = sorted(f for f in os.listdir(os.path.join(AQUI, "imagenes")) if f.lower().endswith((".png", ".jpg", ".jpeg")))
+AQUI = Path(__file__).resolve().parent
 PM = ["openmoji_castillo.png", "openmoji_cerebro.png", "openmoji_tortuga_contorno.png"]
-avx = os.path.exists(os.path.join(BIN, "recrear-avx2" + EXE))
-fallos, filas, nueva = [], [], {"recrear": {}, "precision_maxima": {}}
+ESPERADOS = ["recreacion.svg", "recreacion.html", "recrear_cairo.py", "plantilla.json", "escena.json", "recreacion-limpia.svg"]
 
 
-def sha(p):
-    return hashlib.sha256(open(p, "rb").read()).hexdigest()
+def validar_medida(grupo, m):
+    def entero(k):
+        return type(m.get(k)) is int and m[k] >= 0
+
+    def numero(k):
+        return type(m.get(k)) in (int, float) and math.isfinite(m[k]) and m[k] >= 0
+
+    if not isinstance(m, dict) or not entero("svg_bytes") or m["svg_bytes"] == 0 or not numero("segundos"):
+        return False
+    if grupo == "recrear":
+        return numero("nota") and m["nota"] <= 100 and entero("piezas")
+    return entero("malos") and entero("pixeles")
 
 
-def correr(prog, img, out, entorno=None):
-    t = time.time()
-    p = subprocess.run([os.path.join(BIN, prog + EXE), img, out], capture_output=True, text=True, timeout=3600, env={**os.environ, **(entorno or {})})
-    s = time.time() - t
-    try:
-        info = json.loads(p.stdout.strip().splitlines()[-1])
-    except Exception:
-        info = {}
-    return p, s, info
+def cargar_base(ruta, imgs, nueva):
+    if len(imgs) < 14 or not set(PM).issubset(imgs):
+        raise ValueError("faltan imágenes obligatorias de la prueba")
+    if nueva and not ruta.exists():
+        return {"recrear": {}, "precision_maxima": {}}
+    base = json.loads(ruta.read_text(encoding="utf-8"))
+    for grupo, nombres in (("recrear", imgs), ("precision_maxima", PM)):
+        casos = base[grupo]
+        if not isinstance(casos, dict) or set(casos) - set(nombres) or (not nueva and set(casos) != set(nombres)):
+            raise ValueError(f"la línea base de {grupo} no corresponde a la lista de imágenes")
+        for nombre, m in casos.items():
+            if not validar_medida(grupo, m):
+                raise ValueError(f"medición de referencia incompleta en {grupo} {nombre}")
+    return base
 
 
-def fallo(que, por):
-    fallos.append(que)
-    print("FALLO", que, "·", por, flush=True)
+def correr(binarios, prog, img, out, basica=False):
+    # La variable, incluso vacía, fuerza la ruta básica. Que no se herede por accidente en el primer pase.
+    entorno = os.environ.copy()
+    entorno.pop("RECREAR_CPU_BASICA", None)
+    if basica:
+        entorno["RECREAR_CPU_BASICA"] = "1"
+    out.unlink(missing_ok=True)
+    t = time.perf_counter()
+    p = subprocess.run([binarios / (prog + EXE), img, out], capture_output=True, text=True, timeout=3600,
+                       encoding="utf-8", errors="replace", env=entorno)
+    s = time.perf_counter() - t
+    if p.returncode or not out.is_file() or not out.stat().st_size:
+        raise ValueError(f"{prog} sin salida válida, código {p.returncode} {p.stderr[-300:]}")
+    if prog == "recrear_zip":
+        return {}
+    info = json.loads(p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "{}")
+    if not isinstance(info, dict):
+        raise ValueError(f"{prog} no devolvió mediciones")
+    info.update(svg_bytes=out.stat().st_size, segundos=round(s, 2))
+    return info
 
 
-# 1. recrear: determinismo y calidad
-for img in IMGS:
-    ruta = os.path.join(AQUI, "imagenes", img)
-    out = os.path.join(SAL, img + ".svg")
-    out_b = os.path.join(SAL, img + ".basica.svg")
-    p, s, info = correr("recrear", ruta, out)
-    pb, sb, info_b = correr("recrear", ruta, out_b, {"RECREAR_CPU_BASICA": "1"})
-    if p.returncode or pb.returncode or not os.path.exists(out) or not os.path.exists(out_b):
-        fallo("recrear " + img, f"salida {p.returncode}/{pb.returncode} {p.stderr[-300:]} {pb.stderr[-300:]}"); continue
-    if sha(out) != sha(out_b):
-        fallo("determinismo " + img, "la versión para cualquier PC da otro SVG que la versión AVX2")
-    if avx and info.get("cpu") != "avx2":
-        # sin AVX2 en esta CPU se queda en la básica: no es un fallo
-        print("  (sin AVX2 en esta CPU: recrea la versión básica)")
-    if info_b.get("cpu") != "x86-64":
-        fallo("cpu básica " + img, f"con RECREAR_CPU_BASICA recreó {info_b.get('cpu')}")
-    m = {"nota": info.get("nota"), "piezas": info.get("piezas"), "svg_bytes": os.path.getsize(out), "segundos": round(s, 2)}
-    nueva["recrear"][img] = m
-    b = base["recrear"].get(img)
-    estado = "OK   "
-    if b and not NUEVA:
-        if m["nota"] is None or m["nota"] < b["nota"] - 1e-9:
-            fallo("calidad " + img, f"la nota de las formas bajó de {b['nota']} a {m['nota']}"); estado = "PEOR "
+def comprobar_cpu(actual, basica, exigir):
+    if basica != "x86-64":
+        raise ValueError(f"la versión básica informó {basica}")
+    if actual == "avx2":
+        return True
+    if exigir or actual != "x86-64":
+        raise ValueError(f"se esperaba AVX2 y se ejecutó {actual}")
+    return False
+
+
+def comparar(grupo, m, b):
+    if not validar_medida(grupo, m):
+        raise ValueError("medición incompleta o fuera de rango")
+    if not b:
+        return "NUEVA"
+    if grupo == "recrear":
+        if m["nota"] < b["nota"] - 1e-9:
+            raise ValueError(f"nota de formas {b['nota']} → {m['nota']}")
         if m["svg_bytes"] > b["svg_bytes"] * 1.10:
-            fallo("tamaño " + img, f"el SVG creció de {b['svg_bytes']} a {m['svg_bytes']} bytes"); estado = "PEOR "
-        if m["segundos"] > 3 * b["segundos"] + 5:
-            fallo("tiempo " + img, f"{m['segundos']} s frente a {b['segundos']} s de la línea base"); estado = "LENTO"
-        if estado == "OK   " and m["nota"] > b["nota"] + 1e-9:
-            estado = "MEJOR"
-    print(estado, "recrear", img, f"nota {m['nota']}", f"(base {b['nota']})" if b else "(sin base)", f"{m['svg_bytes']} B", f"{s:.1f} s", info.get("cpu", ""), flush=True)
-    filas.append({"prueba": "recrear", "imagen": img, **m, "cpu": info.get("cpu"), "estado": estado.strip()})
-
-# 2. precisión máxima: 1:1 y píxeles corregidos
-for img in PM:
-    out = os.path.join(SAL, img + ".pm.svg")
-    p, s, info = correr("recrear_pm", os.path.join(AQUI, "imagenes", img), out)
-    ok = p.returncode == 0 and info.get("nota_despues") == 100 and info.get("quedan") == 0 and info.get("quedan_svg") == 0
-    if not ok:
-        fallo("precisión máxima " + img, f"salida {p.returncode}, nota {info.get('nota_despues')}, quedan {info.get('quedan')}/{info.get('quedan_svg')} {p.stderr[-300:]}"); continue
-    m = {"malos": info.get("malos"), "pixeles": info.get("pixeles"), "svg_bytes": os.path.getsize(out), "segundos": round(s, 2)}
-    nueva["precision_maxima"][img] = m
-    b = base["precision_maxima"].get(img)
-    estado = "OK   "
-    if b and not NUEVA:
+            raise ValueError(f"SVG de {b['svg_bytes']} → {m['svg_bytes']} bytes")
+        mejor = m["nota"] > b["nota"] + 1e-9
+        margen = 5
+    else:
         if m["pixeles"] > b["pixeles"]:
-            fallo("corrección " + img, f"píxeles corregidos {b['pixeles']} → {m['pixeles']}"); estado = "PEOR "
-        if m["segundos"] > 3 * b["segundos"] + 10:
-            fallo("tiempo pm " + img, f"{m['segundos']} s frente a {b['segundos']} s"); estado = "LENTO"
-        if estado == "OK   " and m["pixeles"] < b["pixeles"]:
-            estado = "MEJOR"
-    print(estado, "precisión máxima", img, f"0 px distintos, corregidos {m['pixeles']}", f"(base {b['pixeles']})" if b else "(sin base)", f"{s:.1f} s", flush=True)
-    filas.append({"prueba": "precision_maxima", "imagen": img, **m, "estado": estado.strip()})
+            raise ValueError(f"píxeles corregidos {b['pixeles']} → {m['pixeles']}")
+        mejor = m["pixeles"] < b["pixeles"]
+        margen = 10
+    if m["segundos"] > 3 * b["segundos"] + margen:
+        raise ValueError(f"tiempo de {b['segundos']} → {m['segundos']} s")
+    return "MEJOR" if mejor else "OK"
 
-# 3. paquete editable
-zout = os.path.join(SAL, "openmoji_castillo-recreacion.zip")
-p = subprocess.run([os.path.join(BIN, "recrear_zip" + EXE), os.path.join(AQUI, "imagenes", "openmoji_castillo.png"), zout], capture_output=True, text=True, timeout=600)
-esperados = ["recreacion.svg", "recreacion.html", "recrear_cairo.py", "plantilla.json", "escena.json", "recreacion-limpia.svg"]
-zok = p.returncode == 0 and os.path.exists(zout)
-if zok:
-    z = zipfile.ZipFile(zout)
-    nombres = z.namelist()
-    zok = sorted(nombres) == sorted(esperados) and all(len(z.read(n)) > 0 for n in nombres)
-    zok = zok and z.read("recreacion.svg") == open(os.path.join(SAL, "openmoji_castillo.png.svg"), "rb").read()
-    if not zok: print("  archivos:", nombres)
-print(("OK   " if zok else "FALLO"), "paquete editable (.zip)", flush=True)
-if not zok: fallos.append("zip")
 
-if NUEVA:
-    json.dump(nueva, open(BASE_P, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("línea base escrita en", BASE_P)
-res = {"sistema": platform.platform(), "procesador": platform.processor(), "hilos": os.cpu_count(), "pruebas": len(filas) + 1,
-       "fallos": fallos, "filas": filas}
-json.dump(res, open(os.path.join(SAL, "resultados.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print(f"{len(filas) + 1 - len(fallos)} de {len(filas) + 1} bien")
-sys.exit(1 if fallos else 0)
+def paquete(binarios, sal):
+    salida = sal / "openmoji_castillo-recreacion.zip"
+    correr(binarios, "recrear_zip", AQUI / "imagenes" / PM[0], salida)
+    with zipfile.ZipFile(salida) as z:
+        return (sorted(z.namelist()) == sorted(ESPERADOS) and all(z.read(n) for n in ESPERADOS)
+                and z.read("recreacion.svg") == (sal / (PM[0] + ".svg")).read_bytes())
+
+
+def main(binarios, sal, nueva_base, exigir):
+    sal.mkdir(parents=True, exist_ok=True)
+    informe = sal / "resultados.json"
+    informe.unlink(missing_ok=True)
+    ruta = AQUI / "linea-base.json"
+    imgs = sorted(p.name for p in (AQUI / "imagenes").iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg"))
+    base = cargar_base(ruta, imgs, nueva_base)
+    if exigir and not (binarios / ("recrear-avx2" + EXE)).is_file():
+        raise ValueError("falta el binario recrear-avx2")
+    fallos, filas, nueva = [], [], {"recrear": {}, "precision_maxima": {}}
+    avx = iguales = 0
+    for grupo, nombres in (("recrear", imgs), ("precision_maxima", PM)):
+        for img in nombres:
+            fila = {"prueba": grupo, "imagen": img, "estado": "FALLO"}
+            filas.append(fila)
+            orig = AQUI / "imagenes" / img
+            try:
+                if grupo == "recrear":
+                    out = sal / (img + ".svg")
+                    otro = sal / (img + ".basica.svg")
+                    info = correr(binarios, "recrear", orig, out)
+                    basica = correr(binarios, "recrear", orig, otro, basica=True)
+                    fila["cpu"] = info.get("cpu")
+                    fila["svg_sha256"] = hashlib.sha256(out.read_bytes()).hexdigest()
+                    fila["basica_sha256"] = hashlib.sha256(otro.read_bytes()).hexdigest()
+                    medida = comprobar_cpu(fila["cpu"], basica.get("cpu"), exigir)
+                    avx += medida
+                    if fila["svg_sha256"] != fila["basica_sha256"]:
+                        raise ValueError("los SVG de las dos ejecuciones no coinciden")
+                    iguales += medida
+                    campos = ("nota", "piezas")
+                else:
+                    info = correr(binarios, "recrear_pm", orig, sal / (img + ".pm.svg"))
+                    fila.update({k: info.get(k) for k in ("nota_despues", "quedan", "quedan_svg")})
+                    if (info.get("nota_despues") != 100 or info.get("quedan") != 0 or info.get("quedan_svg") != 0
+                            or info.get("parado") is not False):
+                        raise ValueError("precisión máxima interrumpida o con píxeles distintos")
+                    campos = ("malos", "pixeles")
+                m = {k: info.get(k) for k in (*campos, "svg_bytes", "segundos")}
+                fila.update(m)
+                vieja = base[grupo].get(img)
+                fila["estado"] = comparar(grupo, m, None if nueva_base else vieja)
+                nueva[grupo][img] = m
+                clave = "nota" if grupo == "recrear" else "pixeles"
+                print(fila["estado"], grupo, img, clave, m[clave], f"(base {vieja[clave]})" if vieja else "(sin base)",
+                      f"{m['svg_bytes']} B", f"{m['segundos']} s", fila.get("cpu", "0 px distintos"), flush=True)
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                fila["error"] = str(e)
+                fallos.append(f"{grupo} {img}")
+                print("FALLO", grupo, img, e, flush=True)
+
+    try:
+        zok = paquete(binarios, sal)
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
+        print("Error de paquete", e)
+        zok = False
+    print("OK" if zok else "FALLO", "paquete editable (.zip)")
+    if not zok:
+        fallos.append("zip")
+
+    if nueva_base and not fallos:
+        tmp = ruta.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(nueva, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(ruta)
+        print("línea base escrita en", ruta)
+    print("Determinismo AVX2/básica", f"{iguales} iguales de {avx} comparaciones" if avx else "NO MEDIDO",
+          f"({len(imgs)} previstas)")
+    total = len(imgs) + len(PM) + 1
+    res = {"sistema": platform.platform(), "procesador": platform.processor(), "hilos": os.cpu_count(),
+           "pruebas": total, "fallos": fallos, "filas": filas, "zip": zok,
+           "avx2": {"previstas": len(imgs), "comparadas": avx, "iguales": iguales, "exigida": exigir}}
+    informe.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{total - len(fallos)} de {total} bien")
+    return bool(fallos)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binarios", type=Path)
+    parser.add_argument("salida", type=Path)
+    parser.add_argument("--nueva-base", action="store_true")
+    parser.add_argument("--exigir-avx2", action="store_true")
+    args = parser.parse_args()
+    try:
+        sys.exit(main(args.binarios, args.salida, args.nueva_base, args.exigir_avx2 or os.getenv("GITHUB_ACTIONS") == "true"))
+    except (OSError, ValueError, KeyError) as e:
+        sys.exit(f"FALLO de preparación: {e}")

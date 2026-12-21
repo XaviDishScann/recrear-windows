@@ -1,5 +1,9 @@
 //! La escena del Estudio y lo que hacen los gestos (el editor de index.html: ED, edSnap/edRestore, punteros y teclas,
 //! con el orden, la rejilla y la elección por geometría de p20_lienzo.js).
+mod alinear;
+mod cursor;
+pub use alinear::Alinear;
+
 use crate::lienzo::{self, Lienzo};
 use recrear_texto::editable::{self as ed, Caja, EscenaDoc, Giro, Pieza, CAPA_OCULTA, CAPA_TEXTOS};
 use recrear_texto::fuentes::Catalogo;
@@ -42,10 +46,6 @@ const fn toca(a: [f64; 4], b: [f64; 4]) -> bool { a[0] < b[2] && a[2] > b[0] && 
 fn une(a: Option<[f64; 4]>, b: [f64; 4]) -> [f64; 4] { match a { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] } }
 fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unwrap_or(v) }
 
-/// Cómo alinear lo elegido (con 2 o más cosas) o repartirlo con el mismo hueco (con 3 o más).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Alinear { Izquierda, CentroH, Derecha, Arriba, CentroV, Abajo, RepartirH, RepartirV }
-
 /// Un cambio de estilo de los textos elegidos (inspector): lo que es None no cambia.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub esc: Option<f64> }
@@ -69,10 +69,13 @@ pub struct Estudio {
     // trazados ya construidos (lzPath), con la versión de la pieza
     caminos: Vec<Option<Path>>,
     sucio: Vec<[f64; 4]>, nuevos: Vec<Ref>,
-    /// la copia al abrir (Cancelar vuelve a ella)
+    /// La referencia para exportar es siempre la escena original. Cancelar solo descarta
+    /// lo hecho desde el último Listo.
     inicio: Option<Copia>,
+    confirmada: Option<Copia>,
+    arrastre: Option<Copia>,
     /// el último cambio del inspector (qué y cuándo): los cambios seguidos de lo mismo (arrastrar un número) se deshacen de una vez
-    gesto: Option<(String, std::time::Instant)>,
+    gesto: Option<(String, Vec<Ref>, std::time::Instant)>,
     /// lo copiado con Ctrl+C (piezas con su movimiento y textos), para pegarlo con Ctrl+V
     pub copiado: Vec<(Option<(Pieza, T)>, Option<Caja>)>,
 }
@@ -86,7 +89,7 @@ impl Estudio {
         let lienzo = Lienzo::nuevo(w, h, orig);
         let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
             copia_p: vec![], tocada_p: vec![], copia_c: vec![], tocada_c: vec![], orden: vec![], rango_p: vec![], rango_c: vec![], sucio_orden: true,
-            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, gesto: None, copiado: vec![] };
+            rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, confirmada: None, arrastre: None, gesto: None, copiado: vec![] };
         e.ajustar_largos();
         e.inicio = Some(e.foto());
         e.repintar_todo();
@@ -305,30 +308,6 @@ impl Estudio {
         }
     }
 
-    /// Dónde poner el cursor en una caja al hacer doble clic en un punto: el hueco entre letras más cercano (en letras del
-    /// texto entero). La línea más cercana en vertical y, en ella, el hueco más cercano, con las anchuras de su cara.
-    pub fn letra_en(&self, i: usize, p: (f64, f64)) -> Option<usize> {
-        let fu = self.cat.clone()?; let cat = fu.cat(); let e = self.sc.cajas.get(i)?;
-        let m = ed::maquetar(e, cat);
-        let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default();
-        let q = local(p, e.bb, &t);
-        let l = m.lines.iter().min_by(|a, b| (a.y - q.1).abs().partial_cmp(&(b.y - q.1).abs()).unwrap_or(std::cmp::Ordering::Equal))?;
-        let cara = ed::cara_caja(cat, e);
-        let mut k = l.primera()?; let (mut mejor, mut dmin) = (k, f64::INFINITY);
-        for r in &l.runs {
-            let letras: Vec<char> = r.t.chars().collect();
-            let total = cara.as_ref().map_or(letras.len() as f64, |c| c.ancho(&r.t, r.size, 0.0)).max(1e-6);
-            for j in 0..=letras.len() {
-                let pre: String = letras[..j].iter().collect();
-                let a = cara.as_ref().map_or(j as f64, |c| c.ancho(&pre, r.size, 0.0));
-                let x = r.x + r.w * a / total;
-                if (x - q.0).abs() < dmin { dmin = (x - q.0).abs(); mejor = k + j; }
-            }
-            k += letras.len();
-        }
-        Some(mejor)
-    }
-
     /// Lo que cae entero dentro de un recuadro de la escena (elegir arrastrando en un sitio vacío): piezas y textos que se
     /// ven y no están bloqueados, sin las letras de un texto del documento que también se elige (irían dos veces).
     pub fn elegir_zona(&mut self, z: [f64; 4]) -> Vec<Ref> {
@@ -336,9 +315,11 @@ impl Estudio {
         let dentro: Vec<Ref> = self.en(z).into_iter().filter(|&r| self.visible(r) && !self.bloqueada(r) && { let b = self.caja_justa(r); b[0] >= z[0] && b[1] >= z[1] && b[2] <= z[2] && b[3] <= z[3] }).collect();
         let textos: std::collections::HashSet<String> = dentro.iter().filter_map(|r| if let Ref::C(i) = r { Some(self.sc.cajas[*i].uid.clone()) } else { None }).collect();
         let mut out: Vec<Ref> = vec![];
+        let mut vistos = std::collections::HashSet::new();
         for r in dentro {
+            if vistos.contains(&r) { continue; }
             if let Ref::P(i) = r { if self.sc.piezas[i].doc_of.as_ref().map_or(false, |u| textos.contains(u)) { continue; } }
-            for q in self.grupo(r) { if !out.contains(&q) { out.push(q); } }
+            for q in self.grupo(r) { if vistos.insert(q) { out.push(q); } }
         }
         out
     }
@@ -479,7 +460,13 @@ impl Estudio {
         self.sel.retain(|r| match *r { Ref::P(i) => i < np && !self.sc.piezas[i].del, Ref::C(i) => i < nc && !self.sc.cajas[i].del });
     }
     /// edCommit: guarda la escena antes de un cambio.
-    pub fn guardar(&mut self) { self.gesto = None; let f = self.foto(); self.hist.push(f); if self.hist.len() > 200 { self.hist.remove(0); } self.fut.clear(); }
+    pub fn guardar(&mut self) { let f = self.foto(); self.registrar(f); }
+    fn registrar(&mut self, f: Copia) {
+        self.gesto = None;
+        self.hist.push(f);
+        if self.hist.len() > 200 { self.hist.remove(0); }
+        self.fut.clear();
+    }
     pub fn deshacer(&mut self) -> bool {
         self.gesto = None;
         if self.tx.is_some() { self.terminar_texto(); }
@@ -501,15 +488,28 @@ impl Estudio {
         for (a, b) in self.sc.cajas.iter().zip(&c.cajas) { if !igual_caja(a, b) { n += 1; } }
         n
     }
-    /// Cancelar: todo como al abrir.
-    pub fn cancelar(&mut self) { self.tx = None; if let Some(c) = self.inicio.clone() { self.poner(&c); } self.hist.clear(); self.fut.clear(); self.sel.clear(); }
+    /// Listo deja un punto de restauración para la siguiente sesión de edición.
+    pub fn confirmar(&mut self) {
+        self.terminar_texto();
+        self.soltar(true);
+        self.gesto = None;
+        self.confirmada = Some(self.foto());
+    }
+    pub fn cancelar(&mut self) {
+        self.tx = None;
+        self.arrastre = None;
+        self.gesto = None;
+        if let Some(c) = self.confirmada.as_ref().or(self.inicio.as_ref()).cloned() { self.poner(&c); }
+        self.hist.clear(); self.fut.clear(); self.sel.clear();
+    }
     /// ¿Hay cambios desde que se abrió?
     pub fn hay_cambios(&self) -> bool { self.inicio.as_ref().map_or(false, |c| self.distintos_de(c) > 0) }
 
     // ------------------------------------------------------------------------------------------------ mover, flechas, borrar
-    /// Empieza a arrastrar lo elegido: guarda la escena y la posición de partida.
+    /// La posición inicial. Un gesto sin movimiento no consume historial ni elimina Rehacer.
     pub fn empezar_mover(&mut self) -> Vec<(Ref, f64, f64)> {
-        self.guardar();
+        self.terminar_texto();
+        self.soltar(true);
         self.sel.iter().map(|&r| { let (dx, dy) = self.desplazado(r); (r, dx, dy) }).collect()
     }
     fn desplazado(&self, r: Ref) -> (f64, f64) {
@@ -523,10 +523,18 @@ impl Estudio {
         self.cambia(r);
     }
     /// Mientras se arrastra: lo elegido, movido (mx, my) desde donde empezó.
-    pub fn mover(&mut self, inicio: &[(Ref, f64, f64)], mx: f64, my: f64) { for &(r, dx, dy) in inicio { self.poner_desplazado(r, dx + mx, dy + my); } }
-    /// Al soltar: si no se movió, la copia guardada sobra; las cajas de texto movidas pasan el movimiento a su x, y (tbBake).
+    pub fn mover(&mut self, inicio: &[(Ref, f64, f64)], mx: f64, my: f64) {
+        if inicio.is_empty() || !mx.is_finite() || !my.is_finite() { return; }
+        if mx == 0.0 && my == 0.0 { self.soltar(false); return; }
+        if self.arrastre.is_none() { self.arrastre = Some(self.foto()); }
+        for &(r, dx, dy) in inicio { self.poner_desplazado(r, dx + mx, dy + my); }
+    }
+    /// Se registra un solo cambio al soltar. Si se vuelve al origen también se
+    /// recupera el estado que no se ve, como la ausencia de transformación.
     pub fn soltar(&mut self, movido: bool) {
-        if !movido { self.hist.pop(); return; }
+        let Some(antes) = self.arrastre.take() else { return };
+        if !movido { self.poner(&antes); return; }
+        self.registrar(antes);
         for r in self.sel.clone() { if let Ref::C(i) = r { self.hornear(i); } }
     }
     fn hornear(&mut self, i: usize) {
@@ -534,7 +542,7 @@ impl Estudio {
         let e = &mut self.sc.cajas[i];
         let Some(t) = e.t.as_mut() else { return };
         if t.dx == 0.0 && t.dy == 0.0 { return; }
-        e.x = tf(e.x + t.dx, 3); e.y = tf(e.y + t.dy, 3); t.dx = 0.0; t.dy = 0.0;
+        e.x += t.dx; e.y += t.dy; t.dx = 0.0; t.dy = 0.0;
         if t.rot == 0.0 { e.t = None; }
         e.bb = ed::maquetar(e, cat).caja;
         // una línea del documento movida deja de ser las letras de la recreación: sus letras se esconden y lo de detrás se
@@ -551,9 +559,23 @@ impl Estudio {
     }
     /// Borrar lo elegido (eDel).
     pub fn borrar(&mut self) {
+        self.terminar_texto();
         if self.sel.is_empty() { return; }
         self.guardar();
-        for r in std::mem::take(&mut self.sel) { match r { Ref::P(i) => self.sc.piezas[i].del = true, Ref::C(i) => self.sc.cajas[i].del = true } self.cambia_orden(r); }
+        let mut documento = false;
+        for r in std::mem::take(&mut self.sel) {
+            match r {
+                Ref::P(i) => self.sc.piezas[i].del = true,
+                Ref::C(i) => {
+                    // La caja de un texto intacto es invisible. También hay que quitar la
+                    // tinta original y reconstruir el fondo, como al escribir otra palabra.
+                    documento |= ed::touch_ya(&mut self.sc, i);
+                    self.sc.cajas[i].del = true;
+                }
+            }
+            self.cambia_orden(r);
+        }
+        if documento { recrear_texto::fondo::al_dia(&mut self.sc); self.sincronizar(); }
     }
     /// Cambia el color de lo elegido (inspector). Un texto del documento pasa a ser texto con ese color (sus letras se
     /// esconden y lo de detrás se reconstruye): antes el color cambiaba en la caja, que no se pinta, y no se veía nada.
@@ -566,9 +588,9 @@ impl Estudio {
     /// Guarda la escena para deshacer, salvo si es otro cambio seguido de lo mismo (arrastrar el tamaño, elegir colores):
     /// así un gesto se deshace de una vez y no llena el historial.
     fn guardar_gesto(&mut self, que: &str) {
-        let seguido = self.gesto.as_ref().map_or(false, |(q, t)| q == que && t.elapsed().as_secs_f64() < 1.5) && !self.hist.is_empty();
+        let seguido = self.gesto.as_ref().map_or(false, |(q, seleccion, t)| q == que && *seleccion == self.sel && t.elapsed().as_secs_f64() < 1.5) && !self.hist.is_empty();
         if !seguido { self.guardar(); }
-        self.gesto = Some((que.to_string(), std::time::Instant::now()));
+        self.gesto = Some((que.to_string(), self.sel.clone(), std::time::Instant::now()));
     }
     /// Una línea del documento que cambia de aspecto deja de ser las letras de la recreación: sus letras se esconden y lo
     /// de detrás se reconstruye (docTouch), una vez.
@@ -622,8 +644,9 @@ impl Estudio {
     /// Lleva lo elegido a (x, y): la esquina de su caja (inspector, eX/eY).
     pub fn poner_xy(&mut self, x: Option<f64>, y: Option<f64>) {
         let Some(c) = self.caja_sel() else { return };
-        self.guardar();
         let (ddx, ddy) = (x.map_or(0.0, |v| v - c[0]), y.map_or(0.0, |v| v - c[1]));
+        if !ddx.is_finite() || !ddy.is_finite() || (ddx.abs() < 1e-9 && ddy.abs() < 1e-9) { return; }
+        self.guardar_gesto(match (x, y) { (Some(_), Some(_)) => "xy", (Some(_), None) => "x", _ => "y" });
         for r in self.sel.clone() { let (a, b) = self.desplazado(r); self.poner_desplazado(r, a + ddx, b + ddy); if let Ref::C(i) = r { self.hornear(i); } }
     }
     /// La caja de un elemento movido o girado, sin márgenes (x0, y0, x1, y1): la de su dibujo o la de su texto maquetado.
@@ -634,49 +657,6 @@ impl Estudio {
                 let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
         }
     }
-    /// Alinea lo elegido con la caja de todo lo elegido, o lo reparte con el mismo hueco entre una cosa y la siguiente (las
-    /// de los extremos no se mueven). Una zona borrada se mueve entera. Devuelve si movió algo.
-    pub fn alinear(&mut self, como: Alinear) -> bool {
-        // las cosas que se mueven juntas: una zona borrada (su relleno) es una sola
-        let mut unidades: Vec<Vec<Ref>> = vec![];
-        for &r in &self.sel {
-            let tag = if let Ref::P(i) = r { self.sc.piezas[i].fondo.clone().filter(|t| t.starts_with("zona:")) } else { None };
-            match tag.and_then(|t| unidades.iter().position(|u| matches!(u[0], Ref::P(k) if self.sc.piezas[k].fondo.as_deref() == Some(t.as_str())))) {
-                Some(k) => unidades[k].push(r), None => unidades.push(vec![r]),
-            }
-        }
-        let n = unidades.len();
-        if n < 2 || (matches!(como, Alinear::RepartirH | Alinear::RepartirV) && n < 3) { return false; }
-        if self.tx.is_some() { self.terminar_texto(); }
-        let cajas: Vec<[f64; 4]> = unidades.iter().map(|u| u.iter().fold(None, |b, &r| Some(une(b, self.caja_justa(r)))).unwrap()).collect();
-        let t = cajas.iter().fold(None, |b, &c| Some(une(b, c))).unwrap();
-        let mut d = vec![(0.0, 0.0); n];
-        match como {
-            Alinear::Izquierda => for k in 0..n { d[k].0 = t[0] - cajas[k][0]; },
-            Alinear::Derecha => for k in 0..n { d[k].0 = t[2] - cajas[k][2]; },
-            Alinear::CentroH => for k in 0..n { d[k].0 = (t[0] + t[2]) / 2.0 - (cajas[k][0] + cajas[k][2]) / 2.0; },
-            Alinear::Arriba => for k in 0..n { d[k].1 = t[1] - cajas[k][1]; },
-            Alinear::Abajo => for k in 0..n { d[k].1 = t[3] - cajas[k][3]; },
-            Alinear::CentroV => for k in 0..n { d[k].1 = (t[1] + t[3]) / 2.0 - (cajas[k][1] + cajas[k][3]) / 2.0; },
-            Alinear::RepartirH | Alinear::RepartirV => {
-                let h = como == Alinear::RepartirH; let (a, b) = if h { (0, 2) } else { (1, 3) };
-                let mut orden: Vec<usize> = (0..n).collect();
-                orden.sort_by(|&p, &q| (cajas[p][a] + cajas[p][b]).partial_cmp(&(cajas[q][a] + cajas[q][b])).unwrap());
-                let ocupado: f64 = cajas.iter().map(|c| c[b] - c[a]).sum();
-                let hueco = ((t[b] - t[a]) - ocupado) / (n - 1) as f64;
-                let mut x = cajas[orden[0]][a];
-                for &k in &orden { let v = x - cajas[k][a]; if h { d[k].0 = v; } else { d[k].1 = v; } x += cajas[k][b] - cajas[k][a] + hueco; }
-            }
-        }
-        if d.iter().all(|v| v.0.abs() < 1e-9 && v.1.abs() < 1e-9) { return false; }
-        self.guardar();
-        for (u, (dx, dy)) in unidades.iter().zip(d) {
-            if dx.abs() < 1e-9 && dy.abs() < 1e-9 { continue; }
-            for &r in u { let (a, b) = self.desplazado(r); self.poner_desplazado(r, a + dx, b + dy); if let Ref::C(i) = r { self.hornear(i); } }
-        }
-        true
-    }
-
     /// La caja de lo elegido (x, y, ancho, alto), sin márgenes.
     pub fn caja_sel(&self) -> Option<[f64; 4]> {
         let mut b: Option<[f64; 4]> = None;
@@ -717,19 +697,23 @@ impl Estudio {
     /// Pega lo copiado 10 px abajo a la derecha de donde estaba, encima de todo, y lo deja elegido (Ctrl+V; otra vez, otros
     /// 10 px). Un texto del documento se pega como texto suelto con su estilo (el original se queda como estaba).
     pub fn pegar(&mut self) -> usize {
-        let Some(fu) = self.cat.clone() else { return 0 }; let cat = fu.cat();
-        if self.copiado.is_empty() { return 0; }
+        let fu = self.cat.clone();
+        if self.copiado.is_empty() || (fu.is_none() && self.copiado.iter().any(|(_, c)| c.is_some())) { return 0; }
         if self.tx.is_some() { self.terminar_texto(); }
         self.guardar();
         let num = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<f64>().unwrap_or(0.0);
         let mut mid = self.sc.piezas.iter().map(|x| num(&x.id)).chain(self.sc.cajas.iter().map(|x| num(&x.id))).fold(0.0, f64::max) as u64;
         let mut mz = self.sc.piezas.iter().map(|x| x.z).chain(self.sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max);
         let mut nueva = vec![];
+        let mut zonas = HashMap::new();
         for (p, c) in self.copiado.iter_mut() {
             mid += 1; mz += 1.0;
             if let Some((p, t)) = p {
                 t.dx += 10.0; t.dy += 10.0;
-                let mut q = p.clone(); q.id = format!("e{mid}"); q.uid = format!("u{mid}"); q.z = mz; q.del = false; q.exacta = false; q.doc_of = None; q.doc_cover = None; q.fondo = None;
+                let mut q = p.clone(); q.id = format!("e{mid}"); q.uid = format!("u{mid}"); q.z = mz; q.del = false; q.exacta = false; q.doc_of = None; q.doc_cover = None;
+                // Una copia del relleno conserva sus piezas juntas sin arrastrar al original.
+                q.fondo = p.fondo.as_ref().filter(|s| s.starts_with("zona:")).map(|s|
+                    zonas.entry(s.clone()).or_insert_with(|| format!("zona:copia:{mid}")).clone());
                 if q.layer == CAPA_OCULTA { q.layer = q.doc_layer.unwrap_or(CAPA_TEXTOS); } q.doc_layer = None;
                 self.tr.insert(q.id.clone(), *t);
                 self.sc.piezas.push(q); nueva.push(Ref::P(self.sc.piezas.len() - 1));
@@ -739,7 +723,7 @@ impl Estudio {
                 let mut e = c.clone(); e.id = format!("e{mid}"); e.uid = format!("u{mid}"); e.z = mz; e.del = false; e.by = "mano"; e.layer = CAPA_TEXTOS;
                 e.is_doc = false; e.doc_clean = false; e.doc_free = true; e.doc_room = None; e.doc_geo.clear(); e.doc_text.clear(); e.doc_offs.clear(); e.doc_merged = None;
                 e.sem = Default::default(); e.edit = Default::default();
-                e.bb = ed::maquetar(&e, cat).caja;
+                e.bb = ed::maquetar(&e, fu.as_ref().unwrap().cat()).caja;
                 self.sc.cajas.push(e); nueva.push(Ref::C(self.sc.cajas.len() - 1));
             }
         }
@@ -801,7 +785,12 @@ impl Estudio {
     }
     /// Empezar a escribir en una caja que ya existe (doble clic): guarda la escena una vez (tbEditStart). `cursor`: dónde, en letras.
     pub fn editar_texto(&mut self, i: usize, cursor: Option<usize>) {
-        if self.tx.as_ref().map_or(false, |t| t.i == i) { return; }
+        if let Some(t) = &mut self.tx {
+            if t.i == i {
+                if let Some(k) = cursor { t.cursor = k.min(t.texto.len()); }
+                return;
+            }
+        }
         if self.tx.is_some() { self.terminar_texto(); }
         if self.sc.cajas[i].del { return; }
         self.guardar();

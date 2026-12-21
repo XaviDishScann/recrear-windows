@@ -21,7 +21,7 @@ base64 = "0.22"
 # SVG: dibujar un SVG (abrir archivos SVG y comprobar lo que se exporta)
 resvg = "0.51"
 # segundo lector de texto (PP-OCRv5 en ONNX) en Rust puro: sin DLL ni red
-tract-onnx = "0.21"
+tract-onnx = "=0.22.7"
 
 # Tesseract 5 nativo. En Windows se compila de su código (5.5) y queda dentro del .exe; en Linux, para desarrollar, el del sistema.
 [target.'cfg(windows)'.dependencies]
