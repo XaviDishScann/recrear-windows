@@ -199,6 +199,29 @@ Total ≈ 150/200.
   una Typeface de Skia (FreeType, hinting normal, sin subpíxel) para los tamaños pequeños, la identificación debería
   dejar de confundir familias en cifras y texto menudo. Medir en la batería y en FontAtlas.
 
+**CI de Windows de 7aaf223 (21-12, tarde)**: fallaron dos pruebas de ventana; las dos, por lo nuevo:
+- La regla de la raya quitaba letras de verdad: «15/07/2025» → «5/07/2025», «IVA (21 %)» → «VA (21 %)», «2025-0981» →
+  «2025-098:». Comparaba el tramo de tinta con el percentil 80 de las columnas, que en cifras con remates sale bajo (las
+  curvas las cortan), y el palo de un «1» pasaba por raya. En Windows, además, el lector leyó la raya como «}» («00-9}»)
+  y no se limpiaba. Regla nueva (`doc::rayas`): una raya es un tramo ≥ máx(1,6 × alto de la caja, alto + 10 px) o, en el
+  grupo de columnas de un extremo, ≥ máx(2,5 × lo más alto del resto de la línea, + 12 px); cada columna busca su tinta
+  sin cruzar las filas de un borde horizontal; «|» y «¦» se quitan siempre, y los que también son letras o signos de
+  verdad («1», «l», «I», «)», «]», «}»…) solo si sobra justo uno (grupos de tinta + 1): un «01-1» junto al borde no pierde
+  su «1». Si la caja cogió la raya sin leerla, solo se encoge. `sonda_raya` (bin de texto) la prueba con una caja dada:
+  en la factura «15/07/2025» se queda con las cajas de Windows; en el plano «00-9|», «00-9}» y «00-91» quedan «00-9».
+- En Windows las cifras del plano salían en Courier New: allí la votación de las líneas sin letras ve también las
+  fuentes del sistema (Arial, Courier New, Calibri…).
+- Batería de cifras nueva (`pruebas/benchmarks-texto/fase2/cifras_generar.py`, `cifras_medir.py`, `cifras_votar.py`):
+  48 páginas × 2 pistas (PNG y JPEG) en 12 familias de documento, con rejilla y bordes, coordenadas, fechas, horas,
+  importes, referencias y porcentajes; pares de entrenamiento e impares de reserva. Primera lectura en entrenamiento (14
+  páginas limpias): la familia sale bien en 5 de 14. Causa: `alto_letra` se pasa 1-2 px (cuenta la coma, la barra de las
+  fechas y las filas suavizadas), el cuerpo sale un 10-20 % grande y, como el afinado solo deja mover el cuerpo un 4 %,
+  casi todas las familias «no encajan» (penalización 3,0 para todas) y se decide al azar. Siguiente: el alto en
+  fracciones de píxel y comparado con el alto del texto entero dibujado (con su coma o su barra), no con el de un «0».
+- `afinar::linea_lim` da además `rel` (la diferencia partida por lo que pesan tinta y dibujo: no premia el trazo fino) y
+  `borr` (las dos desenfocadas). La votación sigue con la diferencia a secas hasta medirlas (RECREAR_CORTO_MEDIDA=rel o
+  borrosa para probar; RECREAR_CORTO_VOLCADO=archivo vuelca la tabla de la votación para `cifras_votar.py`).
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;

@@ -491,101 +491,131 @@ fn quitar_sin_texto(src: &Img, out: &mut Vec<Prop>) {
 }
 
 /// nativo: la raya de un recuadro pegada a una línea (el borde de una celda, en un plano o un formulario) no es texto:
-/// el lector la lee «|» (o «I», «l», «1», «[», «]», «!») al final o al principio y estira la caja de la línea hasta ella,
-/// también en alto. En un plano, «00-9» pegado al borde de su celda salía «00-9|» en 33 px en vez de 18, en Alegreya
-/// seminegrita y gris (el gris del borde): la fuente, el cuerpo y el color salían de la línea con la raya, y al editarla
-/// sus letras no eran «suyas» y quedaban como manchas negras bajo el texto nuevo. Si en ese extremo hay una raya vertical
-/// de tinta mucho más alta que las letras, se quita del texto y la caja vuelve a ser la de la tinta de las letras.
-/// RECREAR_SIN_RAYAS lo quita.
+/// el lector la lee «|» (o «I», «l», «1», «[», «]», «}», «!»…) al final o al principio y estira la caja de la línea hasta
+/// ella, también en alto. En un plano, «00-9» pegado al borde de su celda salía «00-9|» en 33 px en vez de 18, en
+/// Alegreya seminegrita y gris (el gris del borde): la fuente, el cuerpo y el color salían de la línea con la raya, y al
+/// editarla sus letras no eran «suyas» y quedaban como manchas negras bajo el texto nuevo. Si en ese extremo, dentro de
+/// la caja, hay una raya vertical de tinta mucho más alta que las letras, se quita del texto (si el lector la leyó como
+/// un signo) y la caja vuelve a ser la de la tinta de las letras. RECREAR_SIN_RAYAS lo quita.
 fn quitar_rayas(src: &Img, out: &mut [Prop]) {
     if std::env::var_os("RECREAR_SIN_RAYAS").is_some() { return; }
     for q in out.iter_mut() { if let Some(r) = sin_raya(src, q) { *q = r; } }
 }
-/// El alto de la tinta de las letras de una línea (el percentil 80 de los tramos verticales de tinta que pasan por su
-/// centro, sin rayas): en cifras, su alto; de ahí sale el cuerpo de una línea sin letras sin fiarse del ajuste.
-pub fn alto_letra(src: &Img, q: &Prop) -> Option<f64> {
+
+/// Lo que se ve en la caja de una línea, en su eje (u a lo largo, v de arriba abajo, desde su centro): la banda de sus
+/// letras (v de arriba y de abajo), dónde empieza y acaba su tinta (u) y las rayas de sus extremos dentro de la caja (u
+/// donde acaba la de la izquierda y donde empieza la de la derecha), y cuántos grupos de columnas seguidas con tinta
+/// tienen sus letras (casi siempre, uno por letra).
+struct Rayas { banda: (f64, f64), tinta: (f64, f64), ini: Option<f64>, fin: Option<f64>, grupos: usize }
+
+/// Una raya es una columna de tinta seguida mucho más alta que cualquier letra de la línea: o bien mucho más que la caja
+/// (1,6 altos, o 10 px más: la raya de un borde sigue por la celda de arriba o de abajo, aunque la caja se haya estirado
+/// hasta ella), o bien, en el grupo de columnas de un extremo, más de 2,5 veces lo más alto del resto de la línea. Así
+/// el palo de un «1», de una «I» o de una «l» nunca es raya: mide como las otras cifras o letras (antes la raya se
+/// comparaba con el alto «típico» de las columnas, que en cifras con remates sale bajo porque las curvas las cortan, y
+/// «15/07/2025» perdía su «1» e «IVA» su «I»).
+fn rayas(src: &Img, q: &Prop) -> Option<Rayas> {
+    if q.h < 4.0 || q.w < 2.0 { return None; }
     let (c, s) = (q.ang.cos(), q.ang.sin());
     let lum = |u: f64, v: f64| -> Option<f64> { let (x, y) = (q.cx + c * u - s * v, q.cy + s * u + c * v); let (xi, yi) = (x.floor() as i64, y.floor() as i64);
         if xi < 0 || yi < 0 || xi >= src.w as i64 || yi >= src.h as i64 { return None; }
         let k = (yi as usize * src.w + xi as usize) * 4; let p = &src.rgba[k..k + 3]; Some(0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) };
     let (hw, hh) = (q.w / 2.0, q.h / 2.0);
+    // tinta y papel de la caja (percentiles 5 y 95 de la luminancia): el papel es lo más abundante; la tinta, el otro extremo
     let mut ls = vec![]; let mut u = -hw; while u <= hw { let mut v = -hh; while v <= hh { if let Some(l) = lum(u, v) { ls.push(l); } v += 1.0; } u += 1.0; }
     if ls.len() < 30 { return None; }
     ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let (p5, p95, med) = (ls[ls.len() / 20], ls[ls.len() * 19 / 20], ls[ls.len() / 2]); if p95 - p5 < 40.0 { return None; }
     let oscura = (med - p5) > (p95 - med); let thr = (p5 + p95) / 2.0;
     let tinta = |u: f64, v: f64| lum(u, v).map_or(false, |l| if oscura { l < thr } else { l > thr });
-    // las filas con tinta de letra (alguna, pero no casi todo el ancho: eso es la raya de un borde)
-    let ancho = (2.0 * hw).max(1.0);
-    let fila = |v: f64| { let mut n = 0.0; let mut u = -hw; while u <= hw { if tinta(u, v) { n += 1.0; } u += 1.0; } n > 0.0 && n < 0.8 * ancho };
-    let v0 = [0.0, -1.0, 1.0, -2.0, 2.0, -0.25 * q.h, 0.25 * q.h].into_iter().find(|&v| fila(v))?;
-    let (mut a, mut b) = (v0, v0);
-    while a - 1.0 >= -1.5 * q.h && fila(a - 1.0) { a -= 1.0; }
-    while b + 1.0 <= 1.5 * q.h && fila(b + 1.0) { b += 1.0; }
-    let h = b - a + 1.0;
-    if std::env::var_os("RECREAR_DEPURA_CORTO").is_some() { eprintln!("  alto de «{}»: caja {:.0}×{:.0}, tinta {:.0}..{:.0}: {h:.0} px", q.text, q.w, q.h, p5, p95); }
-    (h >= 3.0).then_some(h.min(q.h + 2.0))
-}
-
-/// La línea sin las rayas de sus extremos (None si no las tiene).
-pub fn sin_raya(src: &Img, q: &Prop) -> Option<Prop> {
-    let es = |c: char| "|¦[]Il1!".contains(c);
-    let chars: Vec<char> = q.text.trim().chars().collect();
-    if chars.len() < 2 || (!es(chars[0]) && !es(chars[chars.len() - 1])) || q.h < 4.0 { return None; }
-    let (c, s) = (q.ang.cos(), q.ang.sin());
-    let at = |u: f64, v: f64| (q.cx + c * u - s * v, q.cy + s * u + c * v);
-    let lum = |u: f64, v: f64| -> Option<f64> { let (x, y) = at(u, v); let (xi, yi) = (x.floor() as i64, y.floor() as i64);
-        if xi < 0 || yi < 0 || xi >= src.w as i64 || yi >= src.h as i64 { return None; }
-        let k = (yi as usize * src.w + xi as usize) * 4; let p = &src.rgba[k..k + 3]; Some(0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) };
-    let (hw, hh) = (q.w / 2.0, q.h / 2.0);
-    // tinta y papel de la caja (percentiles 5 y 95 de la luminancia): la tinta, lo más cerca de lo oscuro (o de lo claro)
-    let mut ls = vec![]; let mut u = -hw; while u <= hw { let mut v = -hh; while v <= hh { if let Some(l) = lum(u, v) { ls.push(l); } v += 1.0; } u += 1.0; }
-    if ls.len() < 30 { return None; }
-    ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let (p5, p95) = (ls[ls.len() / 20], ls[ls.len() * 19 / 20]); if p95 - p5 < 40.0 { return None; }
-    let med = ls[ls.len() / 2]; let oscura = (med - p5) > (p95 - med); // el papel es lo más abundante; la tinta, el otro extremo
-    let thr = (p5 + p95) / 2.0;
-    let tinta = |u: f64, v: f64| lum(u, v).map_or(false, |l| if oscura { l < thr } else { l > thr });
-    // en cada columna, el tramo de tinta seguido que pasa por la línea (hasta 4 altos de caja arriba y abajo)
+    // las filas de una raya horizontal (el borde de abajo o de arriba de una celda: tinta en casi todo el ancho de la
+    // caja), que no son de ninguna letra
+    let n_v = (0.5 * q.h).ceil() as i64 + 1;
+    let horizontal: Vec<bool> = (-n_v..=n_v).map(|v| { let mut n = 0.0; let mut u = -hw; while u <= hw { if tinta(u, v as f64) { n += 1.0; } u += 1.0; } n > 0.8 * q.w.max(1.0) }).collect();
+    let es_h = |v: f64| { let i = v.round() as i64 + n_v; i >= 0 && (i as usize) < horizontal.len() && horizontal[i as usize] };
+    // en cada columna (de la caja y un poco fuera), el tramo de tinta seguido que pasa por la línea: el que tiene la
+    // tinta más cerca del centro (sin contar las filas de una raya horizontal), hasta 4 altos de caja arriba y abajo
     let tramo = |u: f64| -> Option<(f64, f64)> {
-        let v0 = [0.0, -0.25 * q.h, 0.25 * q.h, -0.4 * q.h, 0.4 * q.h].into_iter().find(|&v| tinta(u, v))?;
+        let v0 = (0..=n_v).flat_map(|d| if d == 0 { vec![0.0] } else { vec![-(d as f64), d as f64] }).filter(|&v| v.abs() <= 0.5 * q.h).find(|&v| !es_h(v) && tinta(u, v))?;
         let (mut a, mut b) = (v0, v0);
         while a - 1.0 >= -4.0 * q.h && tinta(u, a - 1.0) { a -= 1.0; }
         while b + 1.0 <= 4.0 * q.h && tinta(u, b + 1.0) { b += 1.0; }
         Some((a, b + 1.0)) };
     let us: Vec<f64> = { let mut v = vec![]; let mut u = -hw - 0.4 * q.h; while u <= hw + 0.4 * q.h { v.push(u); u += 1.0; } v };
-    let tramos: Vec<Option<(f64, f64)>> = us.iter().map(|&u| tramo(u)).collect();
-    // el alto de las letras: el percentil 80 de los tramos de las columnas con tinta (las de una raya son pocas)
-    let mut largos: Vec<f64> = tramos.iter().flatten().map(|t| t.1 - t.0).collect(); if largos.len() < 4 { return None; }
-    largos.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let h_letra = largos[largos.len() * 4 / 5].max(3.0);
-    let raya = |t: &Option<(f64, f64)>| t.map_or(false, |t| t.1 - t.0 >= (2.0 * h_letra).max(h_letra + 10.0));
-    let mut texto = chars.clone(); let mut quitada = false; let (mut lim0, mut lim1) = (-hw, hw);
-    // al final: rayas en las columnas del último 0,7 alto de letra (y un poco fuera de la caja); al principio, igual
-    for fin in [true, false] {
-        let Some(&c0) = (if fin { texto.last() } else { texto.first() }) else { break };
-        if !es(c0) { continue; }
-        let en_raya: Vec<f64> = us.iter().zip(&tramos).filter(|(u, t)| raya(t) && if fin { **u >= hw - 0.7 * h_letra - 2.0 } else { **u <= -hw + 0.7 * h_letra + 2.0 }).map(|(u, _)| *u).collect();
-        if en_raya.is_empty() { continue; }
-        if fin { lim1 = lim1.min(en_raya.iter().cloned().fold(f64::MAX, f64::min) - 1.0); } else { lim0 = lim0.max(en_raya.iter().cloned().fold(f64::MIN, f64::max) + 1.0); }
-        if fin { texto.pop(); while texto.last() == Some(&' ') { texto.pop(); } } else { texto.remove(0); while texto.first() == Some(&' ') { texto.remove(0); } }
-        quitada = true;
+    let tr: Vec<Option<(f64, f64)>> = us.iter().map(|&u| tramo(u)).collect();
+    let largo = |k: usize| tr[k].map_or(0.0, |t| t.1 - t.0);
+    let dentro = |k: usize| us[k] >= -hw - 1.0 && us[k] <= hw + 1.0;
+    let mut raya: Vec<bool> = (0..us.len()).map(|k| largo(k) >= (1.6 * q.h).max(q.h + 10.0)).collect();
+    // los grupos de columnas seguidas con tinta dentro de la caja; el primero y el último, frente a lo más alto del resto
+    let mut grupos: Vec<(usize, usize)> = vec![]; let mut k = 0;
+    while k < us.len() { if tr[k].is_some() && dentro(k) { let k0 = k; while k < us.len() && tr[k].is_some() && dentro(k) { k += 1; } grupos.push((k0, k)); } else { k += 1; } }
+    if grupos.len() >= 2 {
+        for g in [grupos[0], grupos[grupos.len() - 1]] {
+            let h_o = (0..us.len()).filter(|&k| dentro(k) && (k < g.0 || k >= g.1) && !raya[k]).map(largo).fold(0.0, f64::max);
+            if h_o < 3.0 { continue; }
+            for k in g.0..g.1 { if largo(k) >= (2.5 * h_o).max(h_o + 12.0) { raya[k] = true; } }
+        }
     }
-    if !quitada || texto.is_empty() { return None; }
-    // la caja nueva: la tinta de las columnas que no son raya, y su alto
-    let (mut u0, mut u1, mut v0, mut v1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
-    // solo columnas de dentro (la caja encoge), con tinta en el centro de la línea y de alto de letra (no rayas ni la
-    // línea fina de un borde de abajo o de arriba)
-    for &u in &us { if u < lim0 || u >= lim1 { continue; }
-        let t = [0.0, -0.25 * q.h, 0.25 * q.h].into_iter().find(|&v| tinta(u, v)).and_then(|_| tramo(u));
-        if let Some(t) = t { let l = t.1 - t.0; if l > 1.6 * h_letra || l < 0.25 * h_letra { continue; } u0 = u0.min(u); u1 = u1.max(u + 1.0); v0 = v0.min(t.0); v1 = v1.max(t.1); } }
+    // la tinta de las letras: las columnas de la caja con tinta que no son raya
+    let letras: Vec<usize> = (0..us.len()).filter(|&k| dentro(k) && tr[k].is_some() && !raya[k]).collect();
+    let (&k0, &k1) = (letras.first()?, letras.last()?);
+    if k1 <= k0 { return None; }
+    // las rayas de los extremos, dentro de la caja y fuera de la tinta de las letras
+    let ini = (0..k0).filter(|&k| raya[k] && dentro(k)).max().map(|k| us[k] + 1.0);
+    let fin = (k1 + 1..us.len()).filter(|&k| raya[k] && dentro(k)).min().map(|k| us[k]);
+    // la banda: filas seguidas, desde el centro, con tinta en las columnas de las letras (y no en casi todas: eso es el
+    // borde de abajo o de arriba de la celda)
+    let cols: Vec<f64> = (k0..=k1).filter(|&k| !raya[k]).map(|k| us[k]).collect();
+    let ancho = cols.len() as f64;
+    let fila = |v: f64| { let n = cols.iter().filter(|&&u| tinta(u, v)).count() as f64; n > 0.0 && n < 0.8 * ancho };
+    let v0 = [0.0, -1.0, 1.0, -2.0, 2.0, -0.25 * q.h, 0.25 * q.h].into_iter().find(|&v| fila(v))?;
+    let (mut a, mut b) = (v0, v0);
+    while a - 1.0 >= -1.5 * q.h && fila(a - 1.0) { a -= 1.0; }
+    while b + 1.0 <= 1.5 * q.h && fila(b + 1.0) { b += 1.0; }
+    let grupos_letras = (k0..=k1).filter(|&k| !raya[k] && tr[k].is_some() && (k == k0 || raya[k - 1] || tr[k - 1].is_none())).count();
+    Some(Rayas { banda: (a, b + 1.0), tinta: (us[k0], us[k1] + 1.0), ini, fin, grupos: grupos_letras })
+}
+
+/// El alto de la tinta de las letras de una línea (las filas seguidas con tinta de letra, sin las rayas de un borde): en
+/// cifras, su alto; de ahí sale el cuerpo de una línea sin letras sin fiarse del ajuste.
+pub fn alto_letra(src: &Img, q: &Prop) -> Option<f64> {
+    let r = rayas(src, q)?; let h = r.banda.1 - r.banda.0;
+    if std::env::var_os("RECREAR_DEPURA_CORTO").is_some() { eprintln!("  alto de «{}»: caja {:.0}×{:.0}: {h:.0} px{}", q.text, q.w, q.h, if r.ini.is_some() || r.fin.is_some() { " (sin la raya)" } else { "" }); }
+    (h >= 3.0).then_some(h.min(q.h + 2.0))
+}
+
+/// La línea sin las rayas de sus extremos (None si no las tiene): sin el signo que el lector leyó en la raya (si lo leyó)
+/// y con la caja de la tinta de sus letras.
+pub fn sin_raya(src: &Img, q: &Prop) -> Option<Prop> {
+    let r = rayas(src, q)?;
+    if r.ini.is_none() && r.fin.is_none() { return None; }
+    // el signo que el lector leyó en la raya: «|» siempre; los que también son letras o signos de verdad («1», «l», «I»,
+    // «)», «]»…) solo si sobra justo uno: sus letras tienen un grupo de tinta cada una y el texto, una más. Si el lector
+    // no leyó la raya y la caja la cogió, la última letra es de verdad (un «01-1» junto al borde no pierde su «1»)
+    let barra = |c: char| "|¦".contains(c);
+    let parecido = |c: char| "[]{}()Il1!/\\ijJ".contains(c);
+    let mut texto: Vec<char> = q.text.trim().chars().collect();
+    let mut leida = false;
+    for fin in [true, false] {
+        if (if fin { r.fin } else { r.ini }).is_none() || texto.len() < 2 { continue; }
+        let c0 = if fin { texto[texto.len() - 1] } else { texto[0] };
+        let sobra = texto.iter().filter(|c| !c.is_whitespace()).count() == r.grupos + 1;
+        if !(barra(c0) || (parecido(c0) && sobra)) { continue; }
+        if fin { texto.pop(); while texto.last() == Some(&' ') { texto.pop(); } } else { texto.remove(0); while texto.first() == Some(&' ') { texto.remove(0); } }
+        leida = true;
+    }
+    if texto.iter().filter(|c| c.is_alphanumeric()).count() == 0 { return None; }
+    let (u0, u1) = (r.tinta.0.max(r.ini.unwrap_or(f64::MIN)), r.tinta.1.min(r.fin.unwrap_or(f64::MAX)));
+    let (v0, v1) = r.banda;
     if !(u1 > u0 && v1 > v0) { return None; }
+    let (c, s) = (q.ang.cos(), q.ang.sin());
     let (uc, vc) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-    let mut r = q.clone();
-    r.text = texto.into_iter().collect(); r.cx = q.cx + c * uc - s * vc; r.cy = q.cy + s * uc + c * vc; r.w = (u1 - u0) + 2.0; r.h = q.h.min((v1 - v0) + 2.0);
-    r.words = None; r.gaps.clear(); r.narrow.clear(); r.alt = None; r.cut.clear();
-    if std::env::var_os("RECREAR_DEPURA_RAYAS").is_some() { eprintln!("  raya: «{}» → «{}», caja {:.0}×{:.0} → {:.0}×{:.0}", q.text, r.text, q.w, q.h, r.w, r.h); }
-    Some(r)
+    let mut n = q.clone();
+    n.cx = q.cx + c * uc - s * vc; n.cy = q.cy + s * uc + c * vc; n.w = (u1 - u0) + 2.0; n.h = q.h.min((v1 - v0) + 2.0);
+    // sin el signo, las palabras y huecos de la lectura ya no casan con el texto
+    if leida { n.text = texto.into_iter().collect(); n.words = None; n.gaps.clear(); n.narrow.clear(); n.alt = None; n.cut.clear(); }
+    if std::env::var_os("RECREAR_DEPURA_RAYAS").is_some() { eprintln!("  raya: «{}» → «{}», caja {:.0}×{:.0} → {:.0}×{:.0}", q.text, n.text, q.w, q.h, n.w, n.h); }
+    Some(n)
 }
 
 pub fn detect_doc(src: &Img, lec: &mut Lector, todas: &[Fam]) -> Vec<Prop> {
@@ -1062,7 +1092,25 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
     let mut muestra: Vec<usize> = cortas.iter().copied().filter(|i| altos.contains_key(i)).collect();
     muestra.sort_by(|&a, &b| altos[&b].partial_cmp(&altos[&a]).unwrap()); muestra.truncate(10);
     if muestra.is_empty() { return; }
-    let tabla: Vec<Vec<Option<f64>>> = muestra.par_iter().map(|&i| cand.iter().map(|fam| cerca(&fam.f, 400).and_then(|w| ajusta(i, &fam.f, w)).map(|a| a.err)).collect()).collect();
+    // la diferencia relativa (partida por lo que pesan la tinta y lo dibujado): con la diferencia a secas una familia de
+    // trazo fino fallaba menos píxeles que la buena (Courier New ganaba a Arial en Windows; Tinos a Arimo).
+    // RECREAR_CORTO_ABSOLUTO vuelve a la diferencia a secas
+    // (en medida: la de siempre hasta que la batería de cifras diga cuál vale más; RECREAR_CORTO_MEDIDA=rel o borrosa)
+    let modo = std::env::var("RECREAR_CORTO_MEDIDA").unwrap_or_default();
+    let medida = |a: &crate::afinar::Afinado| match modo.as_str() { "rel" => a.rel, "borrosa" => a.borr, _ => a.err };
+    // RECREAR_CORTO_VOLCADO=archivo: las tres medidas de cada familia en su grosor normal y en negrita, por línea de la
+    // muestra (para medir la votación aparte con la batería de cifras)
+    if let Some(v) = std::env::var_os("RECREAR_CORTO_VOLCADO") {
+        let filas: Vec<serde_json::Value> = muestra.par_iter().map(|&i| {
+            let una = |w: i32| -> Vec<serde_json::Value> { cand.iter().map(|fam| match cerca(&fam.f, w).and_then(|wt| ajusta(i, &fam.f, wt).map(|a| (wt, a))) {
+                Some((wt, a)) => serde_json::json!([wt, a.err, a.rel, a.borr, a.size]), None => serde_json::Value::Null }).collect() };
+            serde_json::json!({"texto": rows[i].f.as_ref().map(|f| f.text.clone()), "alto": altos.get(&i), "normal": una(400), "negrita": una(700)}) }).collect();
+        let l = serde_json::json!({"w": src.w, "h": src.h, "cortas": cortas.iter().filter_map(|&i| rows[i].f.as_ref().map(|f| f.text.clone())).collect::<Vec<_>>(),
+            "cand": cand.iter().map(|f| f.f.nombre.clone()).collect::<Vec<_>>(), "lineas": filas,
+            "letras": rows.iter().filter_map(|r| r.f.as_ref()).filter(|f| letras(&f.text) >= 8).map(|f| (f.fam.nombre.clone(), letras(&f.text))).collect::<Vec<_>>()});
+        use std::io::Write; if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(&v) { let _ = writeln!(fh, "{l}"); }
+    }
+    let tabla: Vec<Vec<Option<f64>>> = muestra.par_iter().map(|&i| cand.iter().map(|fam| cerca(&fam.f, 400).and_then(|w| ajusta(i, &fam.f, w)).map(|a| medida(&a))).collect()).collect();
     let nota_de = |tabla: &Vec<Vec<Option<f64>>>, k: usize| -> Option<f64> {
         let mut s = 0.0; let mut n = 0; for fila in tabla { let mejor = fila.iter().flatten().cloned().fold(f64::MAX, f64::min); if mejor == f64::MAX { continue; }
             s += fila[k].map_or(3.0, |e| e / mejor.max(1e-9)); n += 1; }
@@ -1083,7 +1131,7 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
     let gana = &cand[k0];
     // el grosor: normal o negrita, el que dibuja mejor las de la muestra (a igualdad, el normal)
     let (wn, wb) = (cerca(&gana.f, 400).unwrap_or(400), cerca(&gana.f, 700).unwrap_or(700));
-    let suma = |w: u16| -> f64 { muestra.iter().map(|&i| ajusta(i, &gana.f, w).map_or(1e9, |a| a.err)).sum() };
+    let suma = |w: u16| -> f64 { muestra.iter().map(|&i| ajusta(i, &gana.f, w).map_or(1e9, |a| medida(&a))).sum() };
     let w = if wb != wn && suma(wb) < 0.95 * suma(wn) { wb } else { wn };
     if dep { eprintln!("  lo corto: {} líneas sin letras; familia de todas {} {w} ({:.3}); siguientes {:?}", cortas.len(), gana.f.nombre, n0, nota.iter().skip(1).take(8).map(|(n, k)| (cand[*k].f.nombre.clone(), (n * 1000.0).round() / 1000.0)).collect::<Vec<_>>()); }
     let cambios: Vec<(usize, Option<crate::afinar::Afinado>)> = cortas.par_iter().map(|&i| {

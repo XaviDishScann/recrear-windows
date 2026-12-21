@@ -14,7 +14,14 @@ pub fn rgb(h: &str) -> [f64; 3] { if h.len() < 7 { return [0.0; 3]; } [1, 3, 5].
 #[derive(Clone, Debug)]
 pub struct Afinado { pub x: f64, pub y: f64, pub size: f64, pub sp: f64, pub ang: f64, pub ganancia: f64, pub err: f64,
     /// espacio de más entre palabras (px; texto justificado)
-    pub ws: f64 }
+    pub ws: f64,
+    /// la diferencia relativa: err partida por lo que pesan la tinta y lo dibujado (Dice suave, 0 = iguales, 1 = nada en
+    /// común). Para comparar familias: con la diferencia a secas, una de trazo fino falla menos píxeles que la buena mal
+    /// alineada (en cifras pequeñas, el hinting del original) y ganaba sin parecerse (Courier New sobre Arial)
+    pub rel: f64,
+    /// la diferencia entre la tinta y lo dibujado desenfocados los dos (unos 1,4 px): casi no cuenta el medio píxel de
+    /// sitio y sí lo que pesa cada trazo
+    pub borr: f64 }
 
 /// Afina una línea escrita con `cara` (texto, cuerpo, espaciado, origen y giro) sobre el Original `src`, con su color
 /// de texto `fg` y de fondo `bg` (#RRGGBB). None si la línea es demasiado pequeña o el contraste no da.
@@ -91,7 +98,23 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     // no se mueve más de lo razonable: una línea bien leída no está a más de un cuarto de cuerpo de su sitio
     if (p[0] - x).abs() > lim_mov * size || (p[1] - y).abs() > lim_mov * size || (p[2] / size - 1.0).abs() > lim_cuerpo || (p[4] - ang).abs() > 0.03 { return None; }
     let ganancia = if e0 > 0.0 { 1.0 - e / e0 } else { 0.0 };
-    Some(Afinado { x: p[0], y: p[1], size: p[2], sp: p[3], ang: p[4], ganancia, err: e, ws: wsf })
+    // lo que pesan la tinta y la línea dibujada donde quedó (para la diferencia relativa)
+    let (rel, borr) = {
+        let path = cara.trazo_ws(text, p[2], spf, wsf, 0.0, 0.0);
+        let mut m = Matrix::new_identity(); m.pre_translate(((p[0] - x0 as f64) as f32, (p[1] - y0 as f64) as f32)); if p[4] != 0.0 { m.pre_rotate((p[4] * 180.0 / std::f64::consts::PI) as f32, None); }
+        let a = tin.pintar(&path.with_transform(&m)).to_vec();
+        let (mut sx, mut sy) = (0f64, 0f64);
+        if sgd > 0.0 { crate::lienzo::desenfocar(&a, w, h, sgd, &mut borroso); for i in 0..ink.len() { sx += (ink[i] as f64).powi(2); sy += (borroso[i] as f64).powi(2); } }
+        else { for i in 0..ink.len() { let v = a[i] as f64 / 255.0; sx += (ink[i] as f64).powi(2); sy += v * v; } }
+        let rel = if sx + sy > 0.0 { e / (sx + sy) } else { 1.0 };
+        let sv = (0.06 * p[2]).clamp(0.7, 2.0);
+        let ink8: Vec<u8> = ink.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
+        let (mut bi, mut br) = (Vec::new(), Vec::new());
+        crate::lienzo::desenfocar(&ink8, w, h, sv, &mut bi); crate::lienzo::desenfocar(&a, w, h, (sgd * sgd + sv * sv).sqrt(), &mut br);
+        let mut e2 = 0f64; for i in 0..bi.len() { let d = bi[i] as f64 - br[i] as f64; e2 += d * d; }
+        (rel, e2)
+    };
+    Some(Afinado { x: p[0], y: p[1], size: p[2], sp: p[3], ang: p[4], ganancia, err: e, ws: wsf, rel, borr })
 }
 
 /// Lo que difiere de la tinta la línea tal cual (sin afinarla): para comparar con otra cuando el afinado no se deja
