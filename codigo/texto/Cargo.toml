@@ -12,6 +12,8 @@ serde_json = "1.0.157"
 harfrust = "0.16"
 # la misma que usa harfrust: nombres, grosor, estilo y permisos (OS/2) de las fuentes instaladas en el sistema
 read-fonts = "=0.47.0"
+# la misma generación que read-fonts: el contorno ajustado a los píxeles (hinting) para comparar el texto pequeño
+skrifa = "=0.50.0"
 wuff = "0.2"
 regex = "1.13"
 # PDF en Rust puro: la página dibujada y su capa de texto exacta, sin navegador

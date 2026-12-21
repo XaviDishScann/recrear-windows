@@ -584,6 +584,68 @@ pub fn alto_letra(src: &Img, q: &Prop) -> Option<f64> {
     (h >= 3.0).then_some(h.min(q.h + 2.0))
 }
 
+/// El alto de la tinta en fracciones de píxel, medido igual en el Original y en lo dibujado (para que el umbral y el
+/// suavizado se anulen al comparar): en cada columna, de la primera a la última fila con tinta (más de media), contando
+/// las filas de dentro enteras y las de los bordes por su tinta (0..1: la fracción de píxel que cubre el contorno); de
+/// todas las columnas, el percentil 80 (casi todas las columnas de una cifra van de arriba abajo; la coma, el guion o la
+/// barra de una fecha, en diagonal, cortan cada columna en poco y no llegan).
+/// `t(col, fila)`: la tinta (0..1) de un píxel; `cols`, `filas`: dónde mirar.
+fn alto_columnas(t: &dyn Fn(i64, i64) -> f64, cols: (i64, i64), filas: (i64, i64)) -> Option<f64> {
+    let mut largos: Vec<f64> = vec![];
+    for c in cols.0..cols.1 {
+        let Some(a) = (filas.0..filas.1).find(|&v| t(c, v) > 0.5) else { continue };
+        let b = (filas.0..filas.1).rev().find(|&v| t(c, v) > 0.5).unwrap_or(a);
+        let fuera = |v: i64| if v >= filas.0 && v < filas.1 { t(c, v) } else { 0.0 };
+        let l = if b > a { (b - a - 1) as f64 + t(c, a) + t(c, b) } else { t(c, a) } + fuera(a - 1) + fuera(b + 1);
+        largos.push(l);
+    }
+    if largos.len() < 3 { return None; }
+    largos.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let h = largos[((largos.len() - 1) as f64 * 0.8).round() as usize];
+    (h >= 3.0).then_some(h)
+}
+
+/// El alto de la tinta de las cifras de una línea en fracciones de píxel (alto_columnas) dentro de la banda y las columnas
+/// de sus letras (rayas: sin las rayas de un borde). La tinta de cada píxel, entre el papel (percentil 90 de la banda) y
+/// la tinta (percentil 2).
+pub fn alto_tinta_frac(src: &Img, q: &Prop) -> Option<f64> {
+    let r = rayas(src, q)?;
+    let (c, s) = (q.ang.cos(), q.ang.sin());
+    let lum = |u: f64, v: f64| -> Option<f64> { let (x, y) = (q.cx + c * u - s * v, q.cy + s * u + c * v); let (xi, yi) = (x.floor() as i64, y.floor() as i64);
+        if xi < 0 || yi < 0 || xi >= src.w as i64 || yi >= src.h as i64 { return None; }
+        let k = (yi as usize * src.w + xi as usize) * 4; let p = &src.rgba[k..k + 3]; Some(0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64) };
+    // la banda con un píxel de margen; las columnas de la tinta de las letras, sin las rayas de los extremos
+    let (f0, f1) = ((r.banda.0 - 1.0).floor() as i64, (r.banda.1 + 1.0).ceil() as i64);
+    let u0 = r.tinta.0.max(r.ini.unwrap_or(f64::MIN)).floor() as i64; let u1 = r.tinta.1.min(r.fin.unwrap_or(f64::MAX)).ceil() as i64;
+    if u1 - u0 < 2 || f1 - f0 < 4 { return None; }
+    let mut ls: Vec<f64> = vec![];
+    for u in u0..u1 { for v in f0..f1 { if let Some(l) = lum(u as f64, v as f64) { ls.push(l); } } }
+    if ls.len() < 20 { return None; }
+    ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let (lo, hi, med) = (ls[ls.len() / 50], ls[ls.len() * 9 / 10], ls[ls.len() / 2]);
+    let oscura = (med - lo) > (hi - med) || (hi - med).abs() < 1.0;
+    let (papel, tinta) = if oscura { (hi, lo) } else { (lo, ls[ls.len() * 49 / 50]) };
+    if (papel - tinta).abs() < 30.0 { return None; }
+    let t = |u: i64, v: i64| -> f64 { lum(u as f64, v as f64).map_or(0.0, |l| ((papel - l) / (papel - tinta)).clamp(0.0, 1.0)) };
+    let h = alto_columnas(&t, (u0, u1), (f0, f1));
+    if std::env::var_os("RECREAR_DEPURA_CORTO").is_some() { eprintln!("  alto fino de «{}»: {:?} (banda {:.0})", q.text, h, r.banda.1 - r.banda.0); }
+    h
+}
+
+/// El mismo alto (alto_columnas) del texto dibujado con `cara` a `size`, sin espaciado: lo que mediría alto_tinta_frac
+/// si el Original estuviera escrito así.
+fn alto_dibujado(cara: &crate::fuentes::Cara, text: &str, size: f64) -> Option<f64> {
+    let path = cara.trazo(text, size, 0.0, 0.0, 0.0);
+    let b = path.compute_tight_bounds(); if b.is_empty() { return None; }
+    // un margen de dos píxeles; el origen en una posición fraccionaria fija (no siempre en el borde de un píxel)
+    let (ox, oy) = (2.0 - b.left as f64 + 0.37, 2.0 - b.top as f64 + 0.41);
+    let (w, h) = ((b.width() as f64 + 5.0).ceil() as usize, (b.height() as f64 + 5.0).ceil() as usize);
+    let mut tin = crate::lienzo::Tinta::nueva(w, h);
+    let a = tin.pintar(&cara.trazo(text, size, 0.0, ox, oy)).to_vec();
+    let t = |u: i64, v: i64| -> f64 { if u < 0 || v < 0 || u >= w as i64 || v >= h as i64 { 0.0 } else { a[v as usize * w + u as usize] as f64 / 255.0 } };
+    alto_columnas(&t, (0, w as i64), (0, h as i64))
+}
+
 /// La línea sin las rayas de sus extremos (None si no las tiene): sin el signo que el lector leyó en la raya (si lo leyó)
 /// y con la caja de la tinta de sus letras.
 pub fn sin_raya(src: &Img, q: &Prop) -> Option<Prop> {
@@ -1078,15 +1140,53 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
     // el alto de la tinta de cada una (sus cifras): de ahí su cuerpo con cada cara, sin dejarlo libre al afinar (con cifras
     // pequeñas y JPEG el afinado se iba a 21-24 px y trazos finos donde había 18 px normales)
     let altos: std::collections::HashMap<usize, f64> = cortas.iter().filter_map(|&i| alto_letra(src, &rows[i].p).map(|h| (i, h))).collect();
-    let ajusta = |i: usize, fm: &crate::fuentes::Familia, w: u16| -> Option<crate::afinar::Afinado> {
+    // el alto fino (en fracciones de píxel, medido igual en la tinta y en lo dibujado): alto_letra se pasa 1-2 px (cuenta
+    // la coma, la barra de una fecha y las filas suavizadas) y el cuerpo salía un 10-20 % grande; el afinado, que solo deja
+    // mover el cuerpo un 4 %, daba None con casi todas las familias (penalización 3,0 para todas: votación al azar).
+    // Ahora el cuerpo sale de comparar el alto de la tinta con el del texto entero dibujado, y el afinado lo deja dentro
+    // de ±4 % en vez de descartar la familia. RECREAR_CORTO_ALTO=viejo vuelve a lo de antes
+    let alto_viejo = std::env::var("RECREAR_CORTO_ALTO").map_or(false, |v| v == "viejo");
+    let finos: std::collections::HashMap<usize, f64> = if alto_viejo { Default::default() } else { cortas.iter().filter(|i| altos.contains_key(i)).filter_map(|&i| alto_tinta_frac(src, &rows[i].p).map(|h| (i, h))).collect() };
+    let lim_corto: f64 = std::env::var("RECREAR_CORTO_LIM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.04);
+    // el dibujo ajustado a los píxeles (hinting) para comparar familias en cifras pequeñas: el original suele venir así
+    // (capturas, PDF rasterizados, Windows: troncos de 2 px justos) y lo dibujado sin ajustar se parece más, a veces, al
+    // de otra familia (Tinos ganaba a Arimo en un plano en Arial). Solo en la comparación (la votación), con el cuerpo en
+    // pasos de 0,25 px dentro del margen y el origen continuo; la página y lo exportado se dibujan sin ajustar.
+    // RECREAR_CORTO_HINTING=0 lo quita
+    let con_hint = std::env::var("RECREAR_CORTO_HINTING").map_or(true, |v| v != "0");
+    let ajusta_x = |i: usize, fm: &crate::fuentes::Familia, w: u16, comparar: bool| -> Option<crate::afinar::Afinado> {
         let f = rows[i].f.as_ref()?; let cara = fm.cara_estilo(w, false)?; let h = *altos.get(&i)?;
         let r0 = { let b = cara.trazo("0", 100.0, 0.0, 0.0, 0.0).compute_tight_bounds(); b.height() as f64 / 100.0 }; if r0 < 0.3 { return None; }
-        let size = h / r0;
+        let mut size = h / r0;
+        let fino = if alto_viejo { None } else { finos.get(&i).copied() };
+        if let Some(hf) = fino {
+            // dos vueltas: dibujar a ese cuerpo, medir igual y escalar
+            size = hf / r0;
+            for _ in 0..2 { let hd = alto_dibujado(&cara, &f.text, size)?; size *= hf / hd; }
+        }
         let n = f.text.chars().count(); let ns = f.text.trim().chars().filter(|c| *c == ' ').count();
         let c0 = f.cara()?; let ancho = c0.ancho(&f.text, f.size, 0.0) + f.sp * n.saturating_sub(1) as f64 + f.ws * ns as f64;
         let sp = if n > 1 { (ancho - cara.ancho(&f.text, size, 0.0) - f.ws * ns as f64) / (n - 1) as f64 } else { 0.0 };
-        crate::afinar::linea_lim(src, &cara, &f.text, size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg, 0.25, 0.04, 300)
+        if fino.is_none() { return crate::afinar::linea_lim(src, &cara, &f.text, size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg, 0.25, 0.04, 300); }
+        let opc = crate::afinar::Opc { sujetar: true, ..Default::default() };
+        let a = crate::afinar::linea_opc(src, &cara, &f.text, size, sp, f.ws, f.x, f.y, f.ang, &f.fill, &f.bg, 0.25, lim_corto, 300, &opc)?;
+        let tam = fino.unwrap_or(0.0) / 0.72;
+        if !comparar || !con_hint || !(9.0..=20.0).contains(&tam) { return Some(a); }
+        let (lo, hi) = ((size * (1.0 - lim_corto)).max(a.size - 0.75), (size * (1.0 + lim_corto)).min(a.size + 0.75));
+        let wl = cara.ancho(&f.text, a.size, 0.0) + a.sp * n.saturating_sub(1) as f64 + a.ws * ns as f64;
+        let tr = |s: f64, sp: f64, ws: f64| cara.trazo_hint(&f.text, s, sp, ws, 0.0, 0.0);
+        let mut mejor: Option<crate::afinar::Afinado> = None;
+        for k in (lo * 4.0).ceil() as i64..=(hi * 4.0).floor() as i64 {
+            let p = k as f64 / 4.0;
+            let spp = if n > 1 { (wl - cara.ancho(&f.text, p, 0.0) - a.ws * ns as f64) / (n - 1) as f64 } else { 0.0 };
+            let o = crate::afinar::Opc { sujetar: true, solo_xy: true, trazo: Some(&tr) };
+            if let Some(b) = crate::afinar::linea_opc(src, &cara, &f.text, p, spp, a.ws, a.x, a.y, a.ang, &f.fill, &f.bg, 0.25, lim_corto, 150, &o) {
+                if mejor.as_ref().map_or(true, |m| b.err < m.err) { mejor = Some(b); }
+            }
+        }
+        Some(mejor.unwrap_or(a))
     };
+    let ajusta = |i: usize, fm: &crate::fuentes::Familia, w: u16| ajusta_x(i, fm, w, true);
     let cerca = |fm: &crate::fuentes::Familia, w: i32| fm.pesos.iter().copied().min_by_key(|x| (*x as i32 - w).abs());
     // la votación: las más grandes (hasta 10), cada familia en su grosor normal; cuenta lo que dibuja peor que la mejor
     let mut muestra: Vec<usize> = cortas.iter().copied().filter(|i| altos.contains_key(i)).collect();
@@ -1138,7 +1238,7 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
         let f = rows[i].f.as_ref().unwrap();
         let e0 = errs.get(i).copied().flatten().or_else(|| crate::afinar::error_tal_cual(src, f)).unwrap_or(f64::MAX);
         // en unas cifras la diferencia entre familias es sobre todo ruido: la común gana salvo que dibuje mucho peor
-        let x = ajusta(i, &gana.f, w).filter(|a| a.err <= 3.0 * e0);
+        let x = ajusta_x(i, &gana.f, w, false).filter(|a| a.err <= 3.0 * e0);
         if dep { eprintln!("  lo corto «{}» {} {} {:.1}px e0 {e0:.1} → {}", f.text, f.fam.nombre, f.wt, f.size, x.as_ref().map_or("se queda".into(), |a| format!("{} {w} {:.1}px err {:.1}", gana.f.nombre, a.size, a.err))); }
         (i, x) }).collect();
     for (i, x) in cambios { let Some(a) = x else { continue }; let Some(f) = rows[i].f.as_mut() else { continue };

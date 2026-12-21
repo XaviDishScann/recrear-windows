@@ -2320,6 +2320,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "skia-safe",
+ "skrifa 0.50.0",
  "tesseract-rs",
  "tract-onnx",
  "wuff",

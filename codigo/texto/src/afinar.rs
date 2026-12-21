@@ -30,7 +30,26 @@ pub fn linea(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64, x:
 }
 /// linea con sus límites: cuánto puede moverse el origen (en cuerpos) y cambiar el cuerpo (en tanto por uno).
 pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64, x: f64, y: f64, ang: f64, fg: &str, bg: &str, lim_mov: f64, lim_cuerpo: f64, max_vueltas: usize) -> Option<Afinado> {
+    linea_opc(src, cara, text, size, sp, ws, x, y, ang, fg, bg, lim_mov, lim_cuerpo, max_vueltas, &Opc::default())
+}
+
+/// Opciones de linea_opc (las de siempre por defecto: linea_lim).
+#[derive(Default, Clone, Copy)]
+pub struct Opc<'a> {
+    /// el cuerpo se queda dentro de ±lim_cuerpo (la búsqueda no sale de ahí) en vez de dar None si se sale: para las
+    /// líneas sin letras, donde el cuerpo ya viene medido en su tinta (doc::fuente_de_lo_corto)
+    pub sujetar: bool,
+    /// solo se buscan el origen (x, y) y el giro; cuerpo, espaciado y espacio entre palabras quedan como vienen
+    pub solo_xy: bool,
+    /// otro dibujo del texto (cuerpo, espaciado, espacio entre palabras) → contorno con la línea base en (0, 0): el
+    /// ajustado a los píxeles de Cara::trazo_hint. Sin él, Cara::trazo_ws
+    pub trazo: Option<&'a (dyn Fn(f64, f64, f64) -> skia_safe::Path + Sync)>,
+}
+
+/// linea_lim con opciones (Opc).
+pub fn linea_opc(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64, x: f64, y: f64, ang: f64, fg: &str, bg: &str, lim_mov: f64, lim_cuerpo: f64, max_vueltas: usize, opc: &Opc) -> Option<Afinado> {
     if text.trim().is_empty() || size < 6.0 { return None; }
+    let dibujo = |ps: f64, psp: f64, pws: f64| -> skia_safe::Path { match opc.trazo { Some(t) => t(ps, psp, pws), None => cara.trazo_ws(text, ps, psp, pws, 0.0, 0.0) } };
     let (fgc, bgc) = (rgb(fg), rgb(bg)); let v = [fgc[0] - bgc[0], fgc[1] - bgc[1], fgc[2] - bgc[2]]; let vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     if vv.sqrt() < 40.0 { return None; }
     // el ancho con el espacio entre palabras (sin él, una línea justificada quedaba cortada)
@@ -68,7 +87,7 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     let sgd = crate::lienzo::desenfoque(src); let mut borroso: Vec<f32> = Vec::new();
     let mut coste = |p: &[f64; 6], tin: &mut Tinta| -> f64 {
         let (px, py, ps, pa) = (p[0], p[1], p[2], p[4]); let (psp, pws) = reparto(p);
-        let path = match &cache { Some((a, b, cw, pp)) if *a == ps && *b == psp && *cw == pws => pp.clone(), _ => { let pp = cara.trazo_ws(text, ps, psp, pws, 0.0, 0.0); cache = Some((ps, psp, pws, pp.clone())); pp } };
+        let path = match &cache { Some((a, b, cw, pp)) if *a == ps && *b == psp && *cw == pws => pp.clone(), _ => { let pp = dibujo(ps, psp, pws); cache = Some((ps, psp, pws, pp.clone())); pp } };
         let mut m = Matrix::new_identity(); m.pre_translate(((px - x0 as f64) as f32, (py - y0 as f64) as f32)); if pa != 0.0 { m.pre_rotate((pa * 180.0 / std::f64::consts::PI) as f32, None); }
         let a = tin.pintar(&path.with_transform(&m));
         if sgd > 0.0 { crate::lienzo::desenfocar(a, w, h, sgd, &mut borroso); let mut e = 0f64; for i in 0..ink.len() { let d = ink[i] as f64 - borroso[i] as f64; e += d * d; } return e; }
@@ -79,28 +98,34 @@ pub fn linea_lim(src: &Img, cara: &Cara, text: &str, size: f64, sp: f64, ws: f64
     let mut paso = [0.5, 0.5, 0.01 * size, 0.5, 0.002, if justo { 0.05 } else if con_ws { 0.05 * size } else { 0.0 }];
     let minimo = [0.005, 0.005, 0.0002 * size, 0.005, 0.00005, if justo { 0.001 } else { 0.005 }];
     let nk = if con_ws { 6 } else { 5 };
+    // los parámetros que se buscan: con solo_xy, el origen y el giro
+    let busca = |k: usize| !opc.solo_xy || k == 0 || k == 1 || k == 4;
+    let (cmin, cmax) = (size * (1.0 - lim_cuerpo), size * (1.0 + lim_cuerpo));
     let mut vueltas = 0;
     while vueltas < max_vueltas {
         let mut mejor = false;
         for k in 0..nk {
+            if !busca(k) { continue; }
             for sg in [1.0, -1.0] {
                 let mut q = p; q[k] += sg * paso[k];
+                if opc.sujetar && k == 2 { q[2] = q[2].clamp(cmin, cmax); if q[2] == p[2] { continue; } }
                 let eq = coste(&q, &mut tin); vueltas += 1;
                 if eq < e { e = eq; p = q; mejor = true;
-                    loop { let mut r = p; r[k] += sg * paso[k]; let er = coste(&r, &mut tin); vueltas += 1; if er < e && vueltas < max_vueltas { e = er; p = r; } else { break; } }
+                    loop { let mut r = p; r[k] += sg * paso[k]; if opc.sujetar && k == 2 { r[2] = r[2].clamp(cmin, cmax); if r[2] == p[2] { break; } }
+                        let er = coste(&r, &mut tin); vueltas += 1; if er < e && vueltas < max_vueltas { e = er; p = r; } else { break; } }
                     break; }
             }
         }
-        if !mejor { let mut todos = true; for k in 0..nk { paso[k] *= 0.5; if paso[k] > minimo[k] { todos = false; } } if todos { break; } }
+        if !mejor { let mut todos = true; for k in 0..nk { if !busca(k) { continue; } paso[k] *= 0.5; if paso[k] > minimo[k] { todos = false; } } if todos { break; } }
     }
     let (spf, wsf) = reparto(&p);
     let p = [p[0], p[1], p[2], spf, p[4]];
     // no se mueve más de lo razonable: una línea bien leída no está a más de un cuarto de cuerpo de su sitio
-    if (p[0] - x).abs() > lim_mov * size || (p[1] - y).abs() > lim_mov * size || (p[2] / size - 1.0).abs() > lim_cuerpo || (p[4] - ang).abs() > 0.03 { return None; }
+    if (p[0] - x).abs() > lim_mov * size || (p[1] - y).abs() > lim_mov * size || (!opc.sujetar && (p[2] / size - 1.0).abs() > lim_cuerpo) || (p[4] - ang).abs() > 0.03 { return None; }
     let ganancia = if e0 > 0.0 { 1.0 - e / e0 } else { 0.0 };
     // lo que pesan la tinta y la línea dibujada donde quedó (para la diferencia relativa)
     let (rel, borr) = {
-        let path = cara.trazo_ws(text, p[2], spf, wsf, 0.0, 0.0);
+        let path = dibujo(p[2], spf, wsf);
         let mut m = Matrix::new_identity(); m.pre_translate(((p[0] - x0 as f64) as f32, (p[1] - y0 as f64) as f32)); if p[4] != 0.0 { m.pre_rotate((p[4] * 180.0 / std::f64::consts::PI) as f32, None); }
         let a = tin.pintar(&path.with_transform(&m)).to_vec();
         let (mut sx, mut sy) = (0f64, 0f64);

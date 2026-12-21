@@ -24,7 +24,12 @@ pub fn rangos(s: &str) -> Vec<(u32, u32)> {
 }
 
 /// Un trozo de una fuente (por ejemplo el latino de Inter 700) con su rango.
-pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>> }
+pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>>,
+    /// los bytes de la fuente (los mismos que lee `font`) y su índice en la colección: para el dibujo ajustado a los
+    /// píxeles (skrifa)
+    datos: Arc<Vec<u8>>, indice: u32,
+    /// el ajuste a los píxeles de cada cuerpo (en 1/64 de px) y los contornos ajustados de cada glifo a cada cuerpo
+    hint: Mutex<HashMap<u32, Option<Arc<skrifa::outline::HintingInstance>>>>, contornos_hint: Mutex<HashMap<(u32, u32), Arc<Vec<Orden>>>> }
 
 /// Una orden de un contorno en unidades de la fuente (y hacia abajo); se guarda así para poder compartirla entre hilos.
 #[derive(Clone, Copy)]
@@ -35,9 +40,10 @@ impl Trozo {
     /// Como de_bytes, con la cara `n` de una colección (.ttc).
     pub fn de_bytes_n(bytes: &[u8], rango: Vec<(u32, u32)>, n: u32) -> Option<Trozo> {
         let datos = if bytes.starts_with(b"wOF2") { wuff::decompress_woff2(bytes).ok()? } else if bytes.starts_with(b"wOFF") { wuff::decompress_woff1(bytes).ok()? } else { bytes.to_vec() };
-        let font = Font::new(datos, n)?;
+        let datos = Arc::new(datos);
+        let font = Font::new(datos.clone() as Arc<dyn AsRef<[u8]> + Send + Sync>, n)?;
         let upem = font.units_per_em() as f32;
-        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()) })
+        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()), datos, indice: n, hint: Mutex::new(HashMap::new()), contornos_hint: Mutex::new(HashMap::new()) })
     }
     pub fn cubre(&self, c: u32) -> bool { self.rango.is_empty() || self.rango.iter().any(|&(a, b)| c >= a && c <= b) }
     pub fn tiene(&self, c: u32) -> bool { self.font.charmap().map_unicode(c).is_some() }
@@ -51,8 +57,34 @@ impl Trozo {
         self.contornos.lock().unwrap().insert(g, p.clone());
         p
     }
+    /// El contorno de un glifo ajustado a los píxeles a `ppem` px por em (como el texto pequeño de una captura, un PDF
+    /// rasterizado o Windows: troncos y alturas encajados en la rejilla), en píxeles y con la y hacia abajo. skrifa con
+    /// su motor por defecto (las instrucciones de la fuente si las trae, si no el autoajuste) y destino suave normal: el
+    /// mismo resultado en cualquier PC. None si la fuente no se deja (entonces se dibuja sin ajustar).
+    pub fn contorno_hint(&self, g: u32, ppem: f64) -> Option<Arc<Vec<Orden>>> {
+        use skrifa::MetadataProvider;
+        let k = (ppem * 64.0).round() as u32;
+        if let Some(p) = self.contornos_hint.lock().unwrap().get(&(g, k)) { return Some(p.clone()); }
+        let fr = skrifa::FontRef::from_index(self.datos.as_slice(), self.indice).ok()?;
+        let og = fr.outline_glyphs();
+        let inst = {
+            let mut h = self.hint.lock().unwrap();
+            if h.len() > 48 { h.clear(); }
+            h.entry(k).or_insert_with(|| skrifa::outline::HintingInstance::new(&og, skrifa::instance::Size::new(k as f32 / 64.0), skrifa::instance::LocationRef::default(),
+                skrifa::outline::HintingOptions::default()).ok().map(Arc::new)).clone()?
+        };
+        let gl = og.get(skrifa::GlyphId::new(g))?;
+        let mut s = Sumidero { v: Vec::new() };
+        gl.draw(skrifa::outline::DrawSettings::hinted(&inst, false), &mut s).ok()?;
+        let p = Arc::new(s.v);
+        let mut c = self.contornos_hint.lock().unwrap();
+        if c.len() > 20000 { c.clear(); }
+        c.insert((g, k), p.clone());
+        Some(p)
+    }
 }
 
+/// (el mismo trazador sirve para skrifa: su OutlinePen es el PathSink de read-fonts)
 struct Sumidero { v: Vec<Orden> }
 impl PathSink for Sumidero {
     fn move_to(&mut self, x: f32, y: f32) { self.v.push(Orden::M(x, -y)); }
@@ -196,6 +228,35 @@ impl Cara {
         let mut pb = PathBuilder::new();
         for g in c.glifos.iter().filter(|g| (g.ch as usize) < a || g.ch as usize >= b) { self.poner(&mut pb, g, size, pen(g) as f32, (g.y as f64 * size) as f32); }
         Some((pb.detach(), xa, xb))
+    }
+    /// Como trazo_ws, con cada glifo ajustado a los píxeles a `size` px por em (Trozo::contorno_hint): solo para
+    /// comparar con la tinta el texto pequeño (doc::fuente_de_lo_corto); la página y lo exportado se dibujan con trazo.
+    /// Los glifos van donde los pone la composición sin ajustar (origen continuo); la escala horizontal no se ajusta. Un
+    /// glifo que la fuente no deja ajustar se dibuja sin ajustar.
+    pub fn trazo_hint(&self, texto: &str, size: f64, sp: f64, ws: f64, x: f64, y: f64) -> Path {
+        let c = self.componer(texto, sp.abs() > 1e-9);
+        let chars: Vec<char> = texto.chars().collect();
+        let mut nsp = vec![0usize; chars.len() + 1];
+        for (i, ch) in chars.iter().enumerate() { nsp[i + 1] = nsp[i] + (*ch == ' ') as usize; }
+        let mut pb = PathBuilder::new();
+        for g in &c.glifos {
+            let gx = (x + g.x as f64 * size + sp * g.ch as f64 + ws * nsp[(g.ch as usize).min(chars.len())] as f64) as f32;
+            let gy = (y + g.y as f64 * size) as f32;
+            match self.trozos[g.trozo as usize].contorno_hint(g.gid, size) {
+                Some(p) if (self.esc - 1.0).abs() < 1e-9 => {
+                    let t = |a: f32, b: f32| (gx + a, gy + b);
+                    for o in p.iter() { match *o {
+                        Orden::M(a, b) => { pb.move_to(t(a, b)); }
+                        Orden::L(a, b) => { pb.line_to(t(a, b)); }
+                        Orden::Q(a, b, c, d) => { pb.quad_to(t(a, b), t(c, d)); }
+                        Orden::C(a, b, c, d, e, f) => { pb.cubic_to(t(a, b), t(c, d), t(e, f)); }
+                        Orden::Z => { pb.close(); }
+                    } }
+                }
+                _ => self.poner(&mut pb, g, size, gx, gy),
+            }
+        }
+        pb.detach()
     }
     /// El contorno del texto con su línea base en (x, y), como fillText con letterSpacing.
     pub fn trazo(&self, texto: &str, size: f64, sp: f64, x: f64, y: f64) -> Path {
