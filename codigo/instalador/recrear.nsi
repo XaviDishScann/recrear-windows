@@ -6,7 +6,7 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.5.0"
+  !define VERSION "0.6.0-rc.1"
 !endif
 !ifndef SALIDA
   !define SALIDA "Recrear-instalador.exe"

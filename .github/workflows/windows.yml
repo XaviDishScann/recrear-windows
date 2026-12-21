@@ -158,6 +158,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = (Select-String -Path codigo/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($v -eq "0.6.0-rc.1") { Write-Host "La candidata se publica solo después de verificar los demás trabajos."; exit 0 }
           $tag = "v$v"; $repo = "${{ github.repository }}"
           $versiones = @(gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
           if ($versiones | Where-Object { $_.tag_name -eq $tag -and -not $_.draft }) { Write-Host "La versión $tag ya está publicada: para otra, sube el número de versión."; exit 0 }
@@ -216,3 +217,60 @@ jobs:
         with:
           name: estudio-windows
           path: salida-estudio
+
+  candidata:
+    # Solo esta versión de prueba solicitada. Las versiones posteriores conservan el flujo anterior.
+    needs: [compilar-y-probar, estudio]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar la candidata y la prueba de GPU del mismo commit
+        id: control
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          grep -Fxq 'version = "0.6.0-rc.1"' codigo/app/Cargo.toml || exit 0
+          grep -Fq '!define VERSION "0.6.0-rc.1"' codigo/instalador/recrear.nsi
+          for intento in {1..40}; do
+            resultado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/gpu-windows.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" --jq '.workflow_runs[0].conclusion // "pendiente"')
+            case "$resultado" in
+              success) echo "lista=si" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              pendiente) sleep 15 ;;
+              *) echo "GPU: $resultado"; exit 1 ;;
+            esac
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        if: steps.control.outputs.lista == 'si'
+        with:
+          name: recrear-windows
+          path: verificado
+      - name: Publicar el instalador y el portable probados sin reemplazar otras versiones
+        if: steps.control.outputs.lista == 'si'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd verificado/entrega
+          test -s Recrear-instalador.exe
+          unzip -tq Recrear-portable.zip
+          sha256sum Recrear-instalador.exe Recrear-portable.zip > SHA256SUMS.txt
+          tag=v0.6.0-rc.1
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "La versión ya existe. Se conserva tal cual."
+            exit 0
+          fi
+          gh release create "$tag" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title 'Recrear 0.6.0 RC 1 · Windows x64' --notes-file ../../pruebas/precision-adaptativa/VERSION.md
