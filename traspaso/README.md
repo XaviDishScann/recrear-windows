@@ -222,6 +222,20 @@ Total ≈ 150/200.
   `borr` (las dos desenfocadas). La votación sigue con la diferencia a secas hasta medirlas (RECREAR_CORTO_MEDIDA=rel o
   borrosa para probar; RECREAR_CORTO_VOLCADO=archivo vuelca la tabla de la votación para `cifras_votar.py`).
 
+**Cifras sin letras: cuerpo fino y hinting al comparar (21-12, noche)** (detalle en `traspaso/texto.md`, «Cifras»):
+- `fuente_de_lo_corto` saca el cuerpo del alto de la tinta en fracciones de píxel medido igual que en el texto dibujado
+  (`doc::alto_tinta_frac`), el afinado sujeta el cuerpo a ±4 % en vez de descartar la familia (`afinar::linea_opc`) y, en
+  cifras de 9 a 20 px, la votación compara con el dibujo ajustado a los píxeles (skrifa 0.50, `Cara::trazo_hint`; la
+  página y lo exportado no cambian). Interruptores: `RECREAR_CORTO_ALTO=viejo`, `RECREAR_CORTO_HINTING=0`.
+- Batería de cifras, entrenamiento, línea a línea (antes → ahora): limpia familia 62,8 → 75,6 %, grosor 79,8 → 87,2 %,
+  cuerpo ±5 % 66,8 → 78,3 %; digital familia 55,8 → 67,8 % (71,2 % sin hinting: el hinting gana en PNG y pierde en
+  JPEG), grosor 79,7 → 88,4 %, cuerpo ±5 % 55,1 → 68,0 %. Votación por página 34,8 → 74,5 %. Líneas con letras: iguales.
+- Reserva (solo dio tiempo a 20 páginas de la pista limpia, el cerrojo de cargo compartido retrasó todo): familia 64,7 →
+  66,7 %, grosor 87,6 → 90,0 %, cuerpo ±5 % 68,4 → 74,7 %, ±10 % 79,3 → 86,4 %. En reserva la familia sube mucho menos que en
+  entrenamiento: hay que medir la reserva entera (y la digital) antes de dar la cifra por buena.
+- Pruebas de la app (`tests/texto.rs`, Linux sin GPU): pasan `estudio_cambia_una_coordenada_pequena` y
+  `redes_del_texto_funcionan_en_el_programa`; las dos de ventana no arrancan aquí (wgpu: «No adapter found»), las mide el CI.
+
 ## Pendientes globales (19-12-2026, noche)
 
 - **Objetivo de Xavi: todo por encima del 96 %.** Hoy: recreación 1:1 = 100 % (0 píxeles) en todo lo probado;

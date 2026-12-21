@@ -1,6 +1,6 @@
 # Precisión del texto (fase 4; objetivo de Xavi: todo por encima del 96 %)
 
-Última actualización: 2026-12-19 15:20 (hora del servidor, UTC). Commit de referencia: el de este archivo.
+Última actualización: 2026-12-21 (cifras sin letras). Commit de referencia: el de este archivo.
 
 ## Dónde está cada cosa
 
@@ -200,6 +200,50 @@ Siguientes pasos que salieron de las pruebas:
    catálogo y, para las que no están, la más parecida que dibuje igual.
 3. «1.» frente a «I.» al comenzar un apartado, y el ordinal «ª» leído «2»: el dibujo casi no los separa.
 4. Velocidad: el afinado sigue siendo lo más caro (los afinados cortos de las 30 candidatas de la criba).
+
+## Cifras: el cuerpo y la familia de las líneas sin letras (21-12-2026, noche)
+
+`doc::fuente_de_lo_corto` (líneas sin letras: coordenadas, importes, fechas) votaba la familia casi al azar: el cuerpo salía
+de `alto_letra` (alto entero de la banda, que cuenta la coma, la barra de una fecha y las filas suavizadas) partido por el
+alto del «0», un 10-20 % grande, y el afinado (solo ±4 % de cuerpo) daba None con casi todas las familias (3,0 para todas).
+Cambios (solo en esas líneas; `rayas`, `alto_letra`, `sin_raya`, `linea_lim` y el dibujo de la página no cambian):
+
+- `doc::alto_tinta_frac` / `alto_dibujado` / `alto_columnas`: en cada columna, de la primera a la última fila con tinta
+  (más de media), las de dentro enteras y las de los bordes por su tinta; percentil 80 de las columnas. Se mide igual en
+  la tinta (banda y columnas de `rayas`, papel p90 y tinta p2) y en el texto entero dibujado, y el cuerpo sale de escalar
+  dos veces. Primero se probó el tramo seguido que pasa por el centro: en cifras redondas el centro cae en un trazo
+  horizontal o en un hueco (Arimo a 21 px medía 7 px) y se retiró.
+- `afinar::linea_opc` con `Opc { sujetar, solo_xy, trazo }`: `sujetar` deja el cuerpo dentro de ±lim en vez de dar None.
+  `linea_lim` llama a `linea_opc` con las opciones por defecto (igual que antes para todas sus llamadas).
+- Hinting solo para comparar: `fuentes::Trozo::contorno_hint` (skrifa 0.50, la de read-fonts 0.47; motor por defecto
+  AutoFallback, destino suave normal; una HintingInstance por cuerpo en 1/64 px y caché de contornos) y
+  `Cara::trazo_hint`. En la votación, con cifras de 9 a 20 px de cuerpo (alto fino / 0,72), el cuerpo se prueba en pasos de
+  0,25 px dentro del margen con origen continuo (`solo_xy`). La página y lo exportado siguen con `trazo`/`trazo_ws`.
+- Interruptores: `RECREAR_CORTO_ALTO=viejo` (el cálculo de antes), `RECREAR_CORTO_HINTING=0`, `RECREAR_CORTO_LIM` (0,04).
+
+Medido con la batería de cifras (48 páginas × 2 pistas, `cifras_generar.py --n 48` con el catálogo de 215 familias;
+Tesseract 5.3.4; 577 líneas sin letras por pista y parte). Línea a línea (cifras_medir.py), antes (389a613) → (a) alto fino →
+(a)+(b) hinting, entrenamiento:
+
+| pista | familia | grosor | cuerpo ±5 % | cuerpo ±10 % |
+|---|---|---|---|---|
+| limpia | 62,8 → 70,4 → **75,6** | 79,8 → 87,7 → 87,2 | 66,8 → 74,5 → **78,3** | 82,9 → 89,5 → **90,8** |
+| digital (JPEG) | 55,8 → **71,2** → 67,8 | 79,7 → 88,4 → 88,4 | 55,1 → 68,0 → 68,0 | 69,3 → 81,5 → 81,7 |
+
+Reserva (20 páginas de la pista limpia, lo que dio tiempo): familia 64,7 → 66,7 %, grosor 87,6 → 90,0 %, cuerpo ±5 %
+68,4 → 74,7 %, ±10 % 79,3 → 86,4 %; en reserva la familia sube mucho menos: falta medirla entera.
+Votación por página (`cifras_votar.py`, entrenamiento, la regla de la app «media abs con preferencias»): familia 34,8 % →
+74,5 % → 74,5 %, grosor 82,6 → 93,6 → 93,6 %. `rel` empata con `abs` y `borrosa` queda por debajo: la votación sigue con la
+diferencia a secas. Líneas con letras: idénticas antes y después (factura, estudio y plano de la prueba; 58 líneas con
+letras de la batería; en factura, estudio, plano y las 2 páginas de entrenamiento × 2 pistas de
+`bateria2_generar.py`, 81 líneas con letras).
+
+Pendiente:
+- El hinting gana en limpia (+5,2 familia) y pierde en JPEG (−3,4): falta decidirlo por página (ruido o bloques de JPEG)
+  y medir en reserva.
+- El cuerpo sale un 5-10 % grande en letra muy pequeña (Tinos 11 px → 12,1; Cousine 14 → 14,7): ajustada a los píxeles,
+  la cifra de 7,3 px mide 8. Probado sin medir (no dio tiempo a compilarlo con el cerrojo de cargo compartido): que el
+  cuerpo lo decida la comparación con hinting en un margen de ±0,9 px de alto y que la página se quede ese cuerpo.
 
 ## Historial reciente
 
