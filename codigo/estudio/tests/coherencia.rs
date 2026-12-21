@@ -277,6 +277,19 @@ fn coherencia_documento() {
         }
         e.deshacer(); paso(&mut e, "borrar_zona_deshacer");
         if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer el borrado deja {} px distintos", e.lienzo.n_malo)); }
+        // el panel de capas: la línea es una fila (con sus letras); ocultarla quita sus letras del lienzo sin ser un cambio,
+        // enseñarla las devuelve (idéntica al Original); al frente la deja encima de los demás textos y se deshace
+        let ct = Capa::Texto(i); let h0 = e.hist.len();
+        if !e.capas().iter().any(|f| f.capa == ct && f.n > 1) { fallos.push(format!("{nombre}: la línea no tiene su fila con sus letras")); }
+        e.ocultar(&ct, true); paso(&mut e, "ocultar_texto");
+        let sin = e.lienzo.n_malo; println!("  línea oculta: {sin} px distintos del Original; se elige: {:?}", e.elegir_en(pt));
+        if sin == 0 || e.elegir_en(pt) == Some(Ref::C(i)) || e.hist.len() != h0 { fallos.push(format!("{nombre}: ocultar la línea no quita sus letras ({sin} px) o se elige")); }
+        e.ocultar(&ct, false); paso(&mut e, "mostrar_texto");
+        if e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: enseñar la línea deja {} px distintos", e.lienzo.n_malo)); }
+        e.sel = vec![Ref::C(i)];
+        if e.ordenar(Orden::AlFrente) { paso(&mut e, "texto_al_frente"); let z = e.sc.cajas[i].z; if e.sc.cajas.iter().any(|c| !c.del && c.layer == e.sc.cajas[i].layer && c.z > z) { fallos.push(format!("{nombre}: al frente no deja la línea encima de los textos")); }
+            let copia = e.ultima(false).cloned().unwrap(); e.deshacer(); paso(&mut e, "texto_al_frente_deshacer");
+            if e.distintos_de(&copia) != 0 || e.lienzo.n_malo != 0 { fallos.push(format!("{nombre}: deshacer el orden de la línea no la deja como estaba")); } }
         fallos.extend(fp.into_inner());
     }
     for f in &fallos { println!("FALLO {f}"); }
