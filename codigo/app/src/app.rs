@@ -459,7 +459,7 @@ impl App {
                 None => { faltan += 1; ui.label(RichText::new(format!("✗ {{{{{v}}}}}: no hay columna con ese nombre (quedará vacía)")).color(ui.visuals().error_fg_color).size(12.0)); }
             }
         }
-        for q in &qrs { ui.label(RichText::new(format!("▦ QR con {q}")).size(12.0)); }
+        for q in &qrs { ui.label(RichText::new(format!("✓ QR con {q}")).size(12.0)); }
         ui.horizontal(|ui| { ui.label(RichText::new("Nombre de cada archivo").size(12.0)); ui.add(egui::TextEdit::singleline(&mut self.lote_patron).desired_width(160.0)); });
         ui.label(RichText::new("{{columna}} pone el dato de la fila; {{n}}, su número.").color(flojo).size(11.5));
         ui.horizontal_wrapped(|ui| {

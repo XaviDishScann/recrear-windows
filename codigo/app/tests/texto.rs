@@ -26,7 +26,10 @@ fn esperar(h: &mut Harness<'_, App>, max_s: u64) {
     }
 }
 
+/// Una captura de la ventana. Con RECREAR_PRUEBA_SIN_CAPTURAS (un equipo sin GPU ni GPU emulada, como el Linux de
+/// desarrollo) no se pinta: la prueba sigue sin ella (en Windows, CI siempre las hace).
 fn captura(h: &mut Harness<'_, App>, dir: &std::path::Path, nombre: &str) {
+    if std::env::var_os("RECREAR_PRUEBA_SIN_CAPTURAS").is_some() { return; }
     match h.render() { Ok(im) => im.save(dir.join(format!("{nombre}.png"))).unwrap(), Err(e) => panic!("sin captura {nombre}: {e}") }
 }
 
@@ -136,20 +139,21 @@ fn editar_texto_y_exportar() {
     let (iv, lv) = ls.iter().enumerate().find(|(_, x)| x.texto == nuevo).map(|(i, x)| (i, x.clone())).expect("la caja cambiada");
     let plantilla = lv.texto.replace("15/07/2026", "{{fecha}}");
     assert!(plantilla.contains("{{fecha}}"), "la caja no tiene la fecha esperada: «{}»", lv.texto);
-    // la caja del QR: la más ancha cuyo cuadrado no toca la caja de la fecha y cabe en el documento
+    // la caja del QR: la más pequeña en la que cabe un QR de versión 3 (con el mínimo de módulo) sin tocar la caja de la fecha
     let dpi = h.state().documento().unwrap().dpi;
     let min_mod = recrear_lotes::qr_lote::modulo_min(dpi);
     let toca = |a: [f64; 4], b: [f64; 4], m: f64| a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m;
     let (iq, lq, cq) = ls.iter().enumerate().filter(|(k, _)| *k != iv).map(|(k, x)| (k, x.clone(), recrear_lotes::qr_lote::cuadro(x.caja, w as f64, hh as f64)))
         .filter(|(_, _, c)| recrear_lotes::qr_lote::version_max(c.lado, min_mod) >= 3)
         .filter(|(_, _, c)| !toca([c.x as f64, c.y as f64, (c.x + c.lado as i64) as f64, (c.y + c.lado as i64) as f64], lv.caja, m + 2.0))
-        .max_by_key(|(_, _, c)| c.lado).expect("ninguna caja sirve para el QR");
+        .min_by_key(|(_, _, c)| c.lado).expect("ninguna caja sirve para el QR");
     println!("QR en la caja «{}» ({},{}) de {} px", lq.texto, cq.x, cq.y, cq.lado);
     h.state_mut().cambiar_texto(&ctx, iv, plantilla.clone()); h.step(); esperar(&mut h, 1200);
     assert!(h.state().lineas_texto().iter().any(|x| x.texto == plantilla), "la caja no tiene la variable: {}", h.state().aviso());
     h.state_mut().cambiar_texto(&ctx, iq, "{{qr:enlace}}".into()); h.step(); esperar(&mut h, 1200);
     assert!(h.state().lineas_texto().iter().any(|x| x.texto == "{{qr:enlace}}"), "la caja no tiene el QR: {}", h.state().aviso());
-    assert_eq!(recrear_app::trabajo::variables(h.state().lineas_texto()), ["fecha", "enlace"], "variables de la plantilla");
+    let mut vars = recrear_app::trabajo::variables(h.state().lineas_texto()); vars.sort();
+    assert_eq!(vars, ["enlace", "fecha"], "variables de la plantilla");
     let csv = salida.join("datos-lote.csv");
     let enlaces = ["https://recrear.es/f/0001", "https://recrear.es/f/0002?c=Luis", "https://recrear.es/f/0003", "https://recrear.es/f/0004"];
     std::fs::write(&csv, format!("Fecha;Cliente;Enlace\n01/01/2027;Ana;{}\n02/02/2027;Luis;{}\n03/03/2027;Marta;{}\n04/04/2027 y una nota larguísima que de ninguna manera cabe en el sitio de la fecha de la factura;Pepe;{}\n",

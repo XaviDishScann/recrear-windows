@@ -34,7 +34,7 @@ En la app (panel «Lotes» de «Editar texto»):
 
 - **QR en la plantilla.** Una caja cuyo texto entero es `{{qr:columna}}` (o `{{qr:https://…?id={{id}}}}`,
   un texto con columnas) se cambia en cada documento por un QR con ese dato (`codigo/lotes/src/qr_lote.rs`,
-  con el codificador de la web). El panel lo enseña («▦ QR con {{enlace}}») y conecta sus columnas como las
+  con el codificador de la web). El panel lo enseña («✓ QR con {{enlace}}») y conecta sus columnas como las
   demás variables. Reglas: un cuadrado anclado en la esquina de arriba a la izquierda de la caja, de lado el
   lado mayor de la caja; zona de silencio de 4 módulos del color del fondo; módulo de píxeles enteros; **la misma
   versión en todas las filas** (la mayor que necesiten), así que todos los documentos tienen la misma geometría.
@@ -58,8 +58,8 @@ En la app (panel «Lotes» de «Editar texto»):
 | Prueba | Qué comprueba | Resultado (Linux, 21-12) |
 |---|---|---|
 | `cargo test --release --lib` en `codigo/lotes` (6 de QR) | marcador `{{qr:…}}`, módulo y cabida, versión común, tramos = módulos × m², colores; el QR dibujado lo lee **rqrr** con su dato (también UTF-8) | 6 de 6 |
-| `codigo/app/tests/pdf_lote.rs` (sin Tesseract) | recrea una imagen hecha en la prueba, le pone una caja de texto y un QR y saca un PDF de 2 páginas: páginas y tamaño en puntos; abierto otra vez con el lector de PDF de la app (hayro), como el PNG y **el QR píxel a píxel**; el QR de cada página lo lee rqrr; el texto sale al leer la capa de texto del PDF; el QR del SVG, píxel a píxel con resvg | ver abajo |
-| `codigo/app/tests/texto.rs` (ventana, factura) | `{{fecha}}` y `{{qr:enlace}}` con 4 filas (una larguísima): la revisión marca la fila 4 («sobran N px») y la lista en `informe-lote.txt`; «Generar las que caben (3)» da PNG, SVG, PDF y `lote-completo.pdf` (3 páginas); cada QR se lee; nada cambia fuera de las dos cajas; cada PDF se abre con el lector de la app, lleva la fecha como texto y se parece al PNG | ver abajo |
+| `codigo/app/tests/pdf_lote.rs` (sin Tesseract) | recrea una imagen hecha en la prueba, le pone una caja de texto y un QR y saca un PDF de 2 páginas: páginas y tamaño en puntos; abierto otra vez con el lector de PDF de la app (hayro), como el PNG y **el QR píxel a píxel**; el QR de cada página lo lee rqrr; el texto sale al leer la capa de texto del PDF; el QR del SVG, píxel a píxel con resvg | bien en 0,5 s: 0,013 % de píxeles a más de 48 niveles del PNG (bordes suavizados del texto), QR 0 píxeles distintos, texto «Recrear 2027 · Peña» seleccionable |
+| `codigo/app/tests/texto.rs` (ventana, factura) | `{{fecha}}` y `{{qr:enlace}}` con 4 filas (una larguísima): la revisión marca la fila 4 («sobran N px») y la lista en `informe-lote.txt`; «Generar las que caben (3)» da PNG, SVG, PDF y `lote-completo.pdf` (3 páginas); cada QR se lee; nada cambia fuera de las dos cajas; cada PDF se abre con el lector de la app, lleva la fecha como texto y se parece al PNG | bien (Linux, sin capturas: `RECREAR_PRUEBA_SIN_CAPTURAS=1`): revisión 0,1 s («3 de 4 filas con problemas»: 2 reducidas al 94 %, la 4 «sobran 910 px»), lote 0,3 s (11 archivos), PDF a 0,6 % de píxeles lejos del PNG |
 
 Falta en esta fase: comparar el dibujo con Chrome 153 (no hay referencia de la web para el PDF ni para el QR
 en la plantilla, que la web hacía de otra manera); plantilla, realismo e hilos.
