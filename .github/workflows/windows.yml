@@ -40,6 +40,10 @@ jobs:
       - name: Compilar el núcleo
         working-directory: codigo/nucleo
         run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip --bin sonda_escena
+      - name: Planificación de contornos y referencia matemática en MSVC
+        if: ${{ !inputs.solo_arranque }}
+        working-directory: codigo/nucleo
+        run: cargo test --release --locked --lib --test matematicas
       - name: Compilar la app
         working-directory: codigo/app
         run: cargo build --release --locked
