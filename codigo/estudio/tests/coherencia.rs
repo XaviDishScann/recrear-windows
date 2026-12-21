@@ -4,7 +4,7 @@
 //!
 //! Imágenes: RECREAR_COH_IMGS (rutas separadas por «:»); por defecto las 14 de prueba/imagenes. Con RECREAR_FUENTES
 //! (carpeta de fuentes de prueba/preparar_texto.py) también el texto nuevo. Escribe el resumen en RECREAR_COH_SALIDA (json) si se da.
-use recrear_estudio::{Estudio, Ref};
+use recrear_estudio::{Capa, Estudio, Orden, Ref};
 use recrear_nucleo::{entrada, nucleo, precision};
 use recrear_texto::editable::EscenaDoc;
 use std::sync::Arc;
@@ -89,6 +89,55 @@ fn coherencia() {
             let n = e.distintos_de(&copia); println!("  deshacer_borrar: piezas distintas de la copia: {n}");
             if n != 0 { fallos.push(format!("{nombre}: deshacer el borrado deja {n} piezas distintas")); }
             paso(&mut e, "deshacer_borrar", t);
+            e.sel.clear();
+            // el panel de capas: duplicar la pieza (queda en una fila suya), ocultarla y enseñarla (lo pintado vuelve a ser
+            // exactamente lo de antes y lo de después de duplicar, sin tocar el historial), ocultar y enseñar la recreación
+            // entera, bloquear (no se elige), al frente, al fondo, deshacer y rehacer el orden (la escena, igual a su copia)
+            let antes_dup = e.pintar_todo(); let malos0 = e.lienzo.n_malo;
+            e.sel = vec![r]; let t = std::time::Instant::now(); e.duplicar(); paso(&mut e, "duplicar", t);
+            let q = e.sel[0]; let cq = e.capa_de(q);
+            let pq = (x + dx + 5.0 + 10.0, y + dy + 10.0);
+            if !matches!(cq, Capa::Pieza(_)) || !e.capas().iter().any(|f| f.capa == cq) { fallos.push(format!("{nombre}: la copia no tiene su fila en el panel ({cq:?})")); }
+            let elegida_q = e.elegir_en(pq) == Some(q);
+            let con_dup = e.pintar_todo(); let h0 = e.hist.len();
+            let t = std::time::Instant::now(); e.ocultar(&cq, true); paso(&mut e, "ocultar", t);
+            let (igual, malos, se_elige) = (e.lienzo.px == antes_dup, e.lienzo.n_malo, e.elegir_en(pq) == Some(q));
+            println!("  ocultar la copia: lo pintado es lo de antes de duplicar: {igual}; px malos {malos} (antes {malos0}); se elige: {se_elige} (antes {elegida_q}); historia {h0} → {}", e.hist.len());
+            if !igual || malos != malos0 || se_elige || e.hist.len() != h0 || !e.sel.is_empty() || !e.capa_oculta(&cq) { fallos.push(format!("{nombre}: ocultar la copia no deja lo de antes sin tocar el historial")); }
+            let t = std::time::Instant::now(); e.ocultar(&cq, false); paso(&mut e, "mostrar", t);
+            if e.lienzo.px != con_dup || e.capa_oculta(&cq) || e.elegir_en(pq) != Some(q) && elegida_q { fallos.push(format!("{nombre}: enseñar la copia no la devuelve")); }
+            let t = std::time::Instant::now(); e.ocultar(&Capa::Recreacion, true); paso(&mut e, "ocultar_rec", t);
+            let sin_rec = e.lienzo.n_malo; let elige_rec = e.elegir_en((x + dx + 5.0, y + dy));
+            println!("  sin la recreación: {sin_rec} px distintos del Original; en la pieza se elige {elige_rec:?}");
+            if sin_rec == 0 || matches!(elige_rec, Some(Ref::P(k)) if e.capa_de(Ref::P(k)) == Capa::Recreacion) { fallos.push(format!("{nombre}: ocultar la recreación no la quita")); }
+            let t = std::time::Instant::now(); e.ocultar(&Capa::Recreacion, false); paso(&mut e, "mostrar_rec", t);
+            if e.lienzo.px != con_dup { fallos.push(format!("{nombre}: enseñar la recreación no la devuelve igual")); }
+            e.bloquear(&cq, true);
+            if e.elegir_en(pq) == Some(q) || e.elegir_capa(&cq, false) { fallos.push(format!("{nombre}: la copia bloqueada se elige")); }
+            e.bloquear(&cq, false);
+            if e.hay_cambios() != true || e.hist.len() != h0 { fallos.push(format!("{nombre}: ocultar o bloquear tocó el historial")); }
+            let z_max = |e: &Estudio, k: usize| { let l = e.sc.piezas[k].layer; e.sc.piezas.iter().filter(|p| !p.del && p.layer == l).map(|p| p.z).fold(f64::NEG_INFINITY, f64::max) };
+            let z_min = |e: &Estudio, k: usize| { let l = e.sc.piezas[k].layer; e.sc.piezas.iter().filter(|p| !p.del && p.layer == l).map(|p| p.z).fold(f64::INFINITY, f64::min) };
+            let Ref::P(ri) = r else { unreachable!() };
+            e.sel = vec![r]; let t = std::time::Instant::now(); let hecho = e.ordenar(Orden::AlFrente); paso(&mut e, "al_frente", t);
+            if !hecho || e.sc.piezas[ri].z != z_max(&e, ri) { fallos.push(format!("{nombre}: al frente no la deja delante de todo (z {} de {})", e.sc.piezas[ri].z, z_max(&e, ri))); }
+            for (cual, rehacer) in [("deshacer_orden", false), ("rehacer_orden", true)] {
+                let copia = e.ultima(rehacer).cloned().unwrap();
+                let t = std::time::Instant::now(); if rehacer { e.rehacer(); } else { e.deshacer(); }
+                let n = e.distintos_de(&copia); if n != 0 { fallos.push(format!("{nombre}: {cual} deja {n} piezas distintas de la copia")); }
+                paso(&mut e, cual, t);
+            }
+            e.sel = vec![r]; let t = std::time::Instant::now(); let hecho = e.ordenar(Orden::AlFondo); paso(&mut e, "al_fondo", t);
+            if !hecho || e.sc.piezas[ri].z != z_min(&e, ri) { fallos.push(format!("{nombre}: al fondo no la deja detrás de todo")); }
+            // otra vez al fondo: no cambia nada y no guarda copia
+            let h1 = e.hist.len(); if e.ordenar(Orden::AlFondo) || e.hist.len() != h1 { fallos.push(format!("{nombre}: al fondo dos veces guardó otra copia")); }
+            for cual in ["deshacer_fondo", "deshacer_frente", "deshacer_duplicar"] {
+                let copia = e.ultima(false).cloned().unwrap();
+                let t = std::time::Instant::now(); e.deshacer();
+                let n = e.distintos_de(&copia); if n != 0 { fallos.push(format!("{nombre}: {cual} deja {n} piezas distintas de la copia")); }
+                paso(&mut e, cual, t);
+            }
+            if e.lienzo.px != antes_dup || e.lienzo.n_malo != malos0 { fallos.push(format!("{nombre}: deshacerlo todo no deja lo de antes de duplicar")); }
             e.sel.clear();
         } else { println!("  sin pieza de tamaño medio cerca del centro"); }
         // un texto nuevo en una zona vacía (o lo menos llena), y otra caja vacía que se descarta

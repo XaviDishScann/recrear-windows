@@ -13,4 +13,4 @@ pub mod escena;
 pub mod lienzo;
 pub mod svg;
 
-pub use escena::{Alinear, Estilo, Estudio, Ref, T};
+pub use escena::{Alinear, Capa, Estilo, Estudio, Fila, Orden, Ref, T};
