@@ -3,3 +3,4 @@ pub mod qr;
 pub mod js;
 pub mod xml;
 pub mod datos;
+pub mod qr_lote;

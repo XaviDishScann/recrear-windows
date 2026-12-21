@@ -84,12 +84,47 @@ impl Sesion {
 
     /// Cambia el texto de una caja y reconstruye lo de detrás de las letras viejas. Devuelve cómo cupo («tal cual»,
     /// con menos espaciado…) o por qué no se pudo.
-    pub fn cambiar(&mut self, uid: &str, texto: &str, rs: &Recursos) -> Result<&'static str, String> {
+    pub fn cambiar(&mut self, uid: &str, texto: &str, rs: &Recursos) -> Result<&'static str, String> { self.cambiar_ajuste(uid, texto, rs).map(|a| a.how) }
+
+    /// Como `cambiar`, con el ajuste entero: cómo cupo, a qué cuerpo si se redujo (y desde cuál).
+    pub fn cambiar_ajuste(&mut self, uid: &str, texto: &str, rs: &Recursos) -> Result<ed::Ajuste, String> {
         if self.sc.caja(uid).is_none() { return Err("Esa caja de texto ya no existe.".into()); }
         let a = ed::set_text(&mut self.sc, uid, texto, &rs.cat);
         crate::fondo::al_dia(&mut self.sc);
-        if a.ok { Ok(a.how) } else { Err(match a.over { Some(o) => format!("El texto nuevo no cabe: sobran {o:.0} px."), None => "No pude poner ese texto.".into() }) }
+        if a.ok { Ok(a) } else { Err(match a.over { Some(o) => format!("El texto nuevo no cabe: sobran {o:.0} px."), None => "No pude poner ese texto.".into() }) }
     }
+
+    /// Lotes (revisión): pone el texto y dice cómo cabe, sin reconstruir lo de detrás (rápido; la escena queda a medias:
+    /// es para medir en una copia).
+    pub fn medir_cambio(&mut self, uid: &str, texto: &str, cat: &crate::fuentes::Catalogo) -> Option<ed::Ajuste> {
+        self.sc.caja(uid)?;
+        Some(ed::set_text(&mut self.sc, uid, texto, cat))
+    }
+
+    /// El color de las letras de una caja y el del fondo de detrás (el medido en el Original; si no, el de la escena).
+    pub fn colores_caja(&self, uid: &str) -> Option<(String, String)> {
+        let e = &self.sc.cajas[self.sc.caja(uid)?];
+        let hex = |h: &str| h.len() == 7 && h.starts_with('#') && h[1..].chars().all(|c| c.is_ascii_hexdigit());
+        let bg = e.doc_geo.iter().map(|g| g.bg.clone()).find(|b| hex(b)).unwrap_or_else(|| self.sc.background.clone());
+        Some((e.fill.clone(), bg))
+    }
+
+    /// Lotes: una pieza de tramos de píxeles enteros (x, y, largo; 1 px de alto) de un color, encima de todo lo demás
+    /// (los QR). Se pinta igual en el PNG, el SVG y el PDF.
+    pub fn poner_tramos(&mut self, fill: &str, runs: Vec<i32>) {
+        if runs.len() < 3 { return; }
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for t in runs.chunks_exact(3) { x0 = x0.min(t[0]); x1 = x1.max(t[0] + t[2]); y0 = y0.min(t[1]); y1 = y1.max(t[1] + 1); }
+        let z = self.sc.piezas.iter().map(|x| x.z).chain(self.sc.cajas.iter().map(|x| x.z)).fold(0.0, f64::max) + 1.0;
+        let k = self.sc.piezas.iter().filter(|p| p.by == "qr").count() + 1;
+        self.sc.piezas.push(ed::Pieza { id: format!("q{k}"), uid: format!("u{}", ed::fnv(&format!("qr|{k}|{x0}|{y0}|{fill}"))), z, fill: fill.to_uppercase(), paths: vec![],
+            bb: [x0 as f64, y0 as f64, (x1 - x0) as f64, (y1 - y0) as f64], layer: ed::CAPA_TEXTOS, doc_of: None, del: false, runs: Some(runs), fondo: None, doc_cover: None,
+            doc_layer: None, by: "qr", exacta: false });
+    }
+
+    /// El PDF de esta página (una sola), a `dpi` (0 = 96 ppp): ver pdf_salida. Devuelve también si todo el texto salió
+    /// como texto de verdad (seleccionable).
+    pub fn pdf(&self, rs: &Recursos, dpi: u32) -> (Vec<u8>, bool) { crate::pdf_salida::pdf(&[&self.sc], &rs.cat, dpi) }
 
     /// Lotes: si un texto nuevo de la caja `uid` no cabe ni con menos espaciado, su cuerpo puede bajar hasta `min` (en
     /// tanto por uno del actual) en vez de quedarse sin poner. Las demás reglas de la caja no cambian.

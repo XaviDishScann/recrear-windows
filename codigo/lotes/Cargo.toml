@@ -13,5 +13,9 @@ regex = "1"
 zlib-rs = "0.6"
 num-bigint = "0.5"
 
+[dev-dependencies]
+# solo para las pruebas: otro lector de QR que lee lo que dibuja la app
+rqrr = "0.10"
+
 [profile.release]
 lto = "thin"

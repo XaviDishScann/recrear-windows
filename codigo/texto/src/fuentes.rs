@@ -27,7 +27,9 @@ pub fn rangos(s: &str) -> Vec<(u32, u32)> {
 pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>>,
     /// los bytes de la fuente (los mismos que lee `font`) y su índice en la colección: para el dibujo ajustado a los
     /// píxeles (skrifa)
-    datos: Arc<Vec<u8>>, indice: u32,
+    pub(crate) datos: Arc<Vec<u8>>,
+    /// la cara dentro de su archivo (.ttc); 0 en un archivo de una sola cara (para el PDF, que la vuelve a cargar)
+    pub indice: u32,
     /// el ajuste a los píxeles de cada cuerpo (en 1/64 de px) y los contornos ajustados de cada glifo a cada cuerpo
     hint: Mutex<HashMap<u32, Option<Arc<skrifa::outline::HintingInstance>>>>, contornos_hint: Mutex<HashMap<(u32, u32), Arc<Vec<Orden>>>> }
 

@@ -4,7 +4,8 @@
 //! caja; el SVG lleva el texto nuevo como <text> en la fuente de la caja; el PNG exportado es lo que enseña la app.
 //! RECREAR_PRUEBA_TEXTO_IMG: el documento; RECREAR_PRUEBA_SALIDA: capturas y archivos; RECREAR_FUENTES y
 //! RECREAR_TESSDATA: las fuentes libres y los idiomas del lector (en la app instalada van junto al .exe).
-//! Al final, Lotes: la fecha pasa a ser {{fecha}} y un CSV de 3 filas da 3 documentos (PNG y SVG con texto editable).
+//! Al final, Lotes: la fecha pasa a ser {{fecha}} y otra caja un QR {{qr:enlace}}; de un CSV de 4 filas, la revisión avisa
+//! de la que no cabe y salen 3 documentos (PNG, SVG con texto editable, PDF con texto seleccionable y todo en un PDF).
 use egui_kittest::{Harness, kittest::Queryable};
 use recrear_app::app::{App, Formato};
 
@@ -25,7 +26,10 @@ fn esperar(h: &mut Harness<'_, App>, max_s: u64) {
     }
 }
 
+/// Una captura de la ventana. Con RECREAR_PRUEBA_SIN_CAPTURAS (un equipo sin GPU ni GPU emulada, como el Linux de
+/// desarrollo) no se pinta: la prueba sigue sin ella (en Windows, CI siempre las hace).
 fn captura(h: &mut Harness<'_, App>, dir: &std::path::Path, nombre: &str) {
+    if std::env::var_os("RECREAR_PRUEBA_SIN_CAPTURAS").is_some() { return; }
     match h.render() { Ok(im) => im.save(dir.join(format!("{nombre}.png"))).unwrap(), Err(e) => panic!("sin captura {nombre}: {e}") }
 }
 
@@ -127,44 +131,116 @@ fn editar_texto_y_exportar() {
     assert!(png == px2, "el PNG exportado no es lo que enseña la app");
     println!("EXPORTADO {} {}", ps.display(), pp.display());
 
-    // LOTES: la caja de la fecha pasa a ser la variable {{fecha}}; con 3 filas de datos salen 3 documentos, cada uno con su
-    // fecha en la misma fuente y nada cambiado fuera de esa caja, con el nombre del patrón
+    // LOTES: la caja de la fecha pasa a ser la variable {{fecha}} y otra caja ancha, lejos de ella, un QR {{qr:enlace}};
+    // con 4 filas de datos (la última con una fecha larguísima) la revisión avisa de la fila que no cabe (también en
+    // informe-lote.txt) y «Generar las que caben» hace 3 documentos (PNG, SVG, PDF y todo en un PDF), cada uno con su
+    // fecha en la misma fuente, su QR legible y nada cambiado fuera de esas dos cajas, con el nombre del patrón
     let ls = h.state().lineas_texto().to_vec();
     let (iv, lv) = ls.iter().enumerate().find(|(_, x)| x.texto == nuevo).map(|(i, x)| (i, x.clone())).expect("la caja cambiada");
     let plantilla = lv.texto.replace("15/07/2026", "{{fecha}}");
     assert!(plantilla.contains("{{fecha}}"), "la caja no tiene la fecha esperada: «{}»", lv.texto);
+    // la caja del QR: la más pequeña en la que cabe un QR de versión 3 (con el mínimo de módulo) sin tocar la caja de la fecha
+    let dpi = h.state().documento().unwrap().dpi;
+    let min_mod = recrear_lotes::qr_lote::modulo_min(dpi);
+    let toca = |a: [f64; 4], b: [f64; 4], m: f64| a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m;
+    let (iq, lq, cq) = ls.iter().enumerate().filter(|(k, _)| *k != iv).map(|(k, x)| (k, x.clone(), recrear_lotes::qr_lote::cuadro(x.caja, w as f64, hh as f64)))
+        .filter(|(_, _, c)| recrear_lotes::qr_lote::version_max(c.lado, min_mod) >= 3)
+        .filter(|(_, _, c)| !toca([c.x as f64, c.y as f64, (c.x + c.lado as i64) as f64, (c.y + c.lado as i64) as f64], lv.caja, m + 2.0))
+        .min_by_key(|(_, _, c)| c.lado).expect("ninguna caja sirve para el QR");
+    println!("QR en la caja «{}» ({},{}) de {} px", lq.texto, cq.x, cq.y, cq.lado);
     h.state_mut().cambiar_texto(&ctx, iv, plantilla.clone()); h.step(); esperar(&mut h, 1200);
     assert!(h.state().lineas_texto().iter().any(|x| x.texto == plantilla), "la caja no tiene la variable: {}", h.state().aviso());
+    h.state_mut().cambiar_texto(&ctx, iq, "{{qr:enlace}}".into()); h.step(); esperar(&mut h, 1200);
+    assert!(h.state().lineas_texto().iter().any(|x| x.texto == "{{qr:enlace}}"), "la caja no tiene el QR: {}", h.state().aviso());
+    let mut vars = recrear_app::trabajo::variables(h.state().lineas_texto()); vars.sort();
+    assert_eq!(vars, ["enlace", "fecha"], "variables de la plantilla");
     let csv = salida.join("datos-lote.csv");
-    std::fs::write(&csv, "Fecha;Cliente\n01/01/2027;Ana\n02/02/2027;Luis\n03/03/2027;Marta\n").unwrap();
+    let enlaces = ["https://recrear.es/f/0001", "https://recrear.es/f/0002?c=Luis", "https://recrear.es/f/0003", "https://recrear.es/f/0004"];
+    std::fs::write(&csv, format!("Fecha;Cliente;Enlace\n01/01/2027;Ana;{}\n02/02/2027;Luis;{}\n03/03/2027;Marta;{}\n04/04/2027 y una nota larguísima que de ninguna manera cabe en el sitio de la fecha de la factura;Pepe;{}\n",
+        enlaces[0], enlaces[1], enlaces[2], enlaces[3])).unwrap();
     let t = recrear_app::trabajo::leer_datos(&csv).expect("leer el CSV");
-    assert_eq!((t.cols.len(), t.filas.len()), (2, 3));
+    assert_eq!((t.cols.len(), t.filas.len()), (3, 4));
     h.state_mut().poner_lote(t);
+    h.state_mut().formatos_lote(true, true, true, true);
+    captura(&mut h, &salida, "t3b-lote");
     let dir_lote = salida.join("lote");
     let _ = std::fs::remove_dir_all(&dir_lote);
+    let tr = std::time::Instant::now();
     h.state_mut().generar_lote(&ctx, dir_lote.clone()); h.step(); esperar(&mut h, 2400);
-    println!("LOTE: {}", h.state().aviso());
+    println!("REVISIÓN en {:.1} s: {}", tr.elapsed().as_secs_f64(), h.state().aviso());
+    let rev = h.state().revision_lote().expect("la revisión no encontró problemas").clone();
+    for l in rev.lineas() { println!("  {l}"); }
+    assert!(!rev.filas[3].no_cabe.is_empty(), "la fila 4 (fecha larguísima) no sale como que no cabe");
+    assert!(rev.filas[3].no_cabe.iter().any(|p| p.contains("sobran")), "la fila 4 no dice cuántos px sobran");
+    assert_eq!(rev.las_que_caben(), [0, 1, 2], "filas que caben");
+    assert!(h.state().aviso().contains(&format!("{} de 4 filas con problemas", rev.con_problemas())), "aviso: {}", h.state().aviso());
+    assert!(h.query_all_by_label("Generar las que caben (3)").next().is_some(), "el panel no ofrece «Generar las que caben (3)»");
+    captura(&mut h, &salida, "t3c-revision");
+    let inf = std::fs::read_to_string(dir_lote.join("informe-lote.txt")).expect("sin informe-lote.txt tras la revisión");
+    assert!(inf.contains("fila 4:") && inf.contains("sobran"), "informe-lote.txt no lista la fila 4: {inf}");
+    let tg = std::time::Instant::now();
+    h.state_mut().generar_las_que_caben(&ctx); h.step(); esperar(&mut h, 2400);
+    println!("LOTE en {:.1} s: {}", tg.elapsed().as_secs_f64(), h.state().aviso());
     let mut hechos: Vec<String> = std::fs::read_dir(&dir_lote).expect("la carpeta del lote").map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     hechos.sort();
     println!("LOTE: {hechos:?}");
-    assert_eq!(hechos, ["01_01_2027.png", "01_01_2027.svg", "02_02_2027.png", "02_02_2027.svg", "03_03_2027.png", "03_03_2027.svg"], "archivos del lote");
+    assert_eq!(hechos, ["01_01_2027.pdf", "01_01_2027.png", "01_01_2027.svg", "02_02_2027.pdf", "02_02_2027.png", "02_02_2027.svg", "03_03_2027.pdf", "03_03_2027.png", "03_03_2027.svg",
+        "informe-lote.txt", "lote-completo.pdf"], "archivos del lote");
+    let inf = std::fs::read_to_string(dir_lote.join("informe-lote.txt")).unwrap();
+    assert!(inf.contains("fila 4:") && inf.contains("de 4 filas con problemas"), "informe-lote.txt: {inf}");
+    let fuentes = std::path::PathBuf::from(std::env::var("RECREAR_FUENTES").expect("RECREAR_FUENTES"));
+    let (_, rs) = h.state().sesion_texto().unwrap();
+    let cat = &rs.cat;
+    let leer_qr = |w: usize, h: usize, rgba: &[u8]| -> Vec<String> {
+        let mut p = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| { let k = (y * w + x) * 4; ((rgba[k] as u32 * 3 + rgba[k + 1] as u32 * 6 + rgba[k + 2] as u32) / 10) as u8 });
+        p.detect_grids().iter().filter_map(|g| g.decode().ok().map(|(_, t)| t)).collect()
+    };
+    let completo = recrear_texto::pdf::abrir(std::fs::read(dir_lote.join("lote-completo.pdf")).unwrap()).expect("lote-completo.pdf no se abre");
+    assert_eq!(recrear_texto::pdf::n_paginas(&completo), 3, "lote-completo.pdf: una página por documento");
+    let ppp = if dpi == 0 { 96.0 } else { dpi as f64 };
     let mut previo: Option<Vec<u8>> = None;
-    for f in ["01_01_2027", "02_02_2027", "03_03_2027"] {
+    for (k, f) in ["01_01_2027", "02_02_2027", "03_03_2027"].iter().enumerate() {
         let sv = std::fs::read_to_string(dir_lote.join(format!("{f}.svg"))).unwrap();
         let fecha_lote = f.replace('_', "/");
         assert!(sv.contains(&fecha_lote), "{f}.svg no lleva «{fecha_lote}» como texto");
-        assert!(!sv.contains("{{fecha}}"), "{f}.svg aún lleva la variable");
+        assert!(!sv.contains("{{fecha}}") && !sv.contains("{{qr:"), "{f}.svg aún lleva una variable");
         let (lw, lh, lp) = decodificar_png(&std::fs::read(dir_lote.join(format!("{f}.png"))).unwrap());
         assert_eq!((lw, lh), (w, hh));
-        // fuera de la caja de la fecha, cada documento es la página de antes (con todo el texto vivo)
+        assert_eq!(leer_qr(lw, lh, &lp), [enlaces[k]], "{f}.png: el QR no se lee o no lleva su enlace");
+        // fuera de la caja de la fecha y del cuadrado del QR, cada documento es la página de antes (con todo el texto vivo)
         let mut fuera_l = 0;
-        for (k, (a, b)) in lp.chunks_exact(4).zip(px2.chunks_exact(4)).enumerate() {
+        let [qx0, qy0, qx1, qy1] = [cq.x as f64, cq.y as f64, (cq.x + cq.lado as i64) as f64, (cq.y + cq.lado as i64) as f64];
+        for (kk, (a, b)) in lp.chunks_exact(4).zip(px2.chunks_exact(4)).enumerate() {
             if a[..3] == b[..3] { continue; }
-            let (x, y) = ((k % w) as f64, (k / w) as f64);
-            if x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m { fuera_l += 1; }
+            let (x, y) = ((kk % w) as f64, (kk / w) as f64);
+            let en_fecha = !(x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m);
+            let en_qr = !(x < qx0 - m || x > qx1 + m || y < qy0 - m || y > qy1 + m);
+            if !en_fecha && !en_qr { fuera_l += 1; }
         }
-        assert_eq!(fuera_l, 0, "{f}.png cambió píxeles fuera de la caja de la fecha");
+        assert_eq!(fuera_l, 0, "{f}.png cambió píxeles fuera de la caja de la fecha y del QR");
         assert!(previo.as_ref() != Some(&lp), "{f}.png es igual que el anterior");
+        // el PDF: una página del tamaño del documento a su resolución; vuelto a abrir con el lector de la app, como el PNG
+        let pb = std::fs::read(dir_lote.join(format!("{f}.pdf"))).unwrap();
+        let pd = recrear_texto::pdf::abrir(pb.clone()).expect("el PDF no se abre");
+        assert_eq!(recrear_texto::pdf::n_paginas(&pd), 1);
+        let (pw, ph) = pd.pages().get(0).unwrap().render_dimensions();
+        assert!((pw as f64 - w as f64 * 72.0 / ppp).abs() < 0.05 && (ph as f64 - hh as f64 * 72.0 / ppp).abs() < 0.05, "{f}.pdf mide {pw} × {ph} pt");
+        let tp = recrear_texto::pdf::texto(&pd, 0, 1.0, cat).expect("sin capa de texto");
+        let todo: String = tp.tramos.iter().map(|t| t.text.clone()).collect::<Vec<_>>().join(" ");
+        assert!(todo.contains(&fecha_lote), "{f}.pdf no lleva «{fecha_lote}» como texto seleccionable");
+        let ab = recrear_app::formatos::abrir(&format!("{f}.pdf"), &pb, 0, &fuentes).unwrap().expect("la app no abre el PDF");
+        let esc = ab.im.w as f64 / w as f64;
+        let (mut lejos, mut n) = (0usize, 0usize);
+        for y in 0..ab.im.h { for x in 0..ab.im.w {
+            let (sx, sy) = (((x as f64 + 0.5) / esc) as usize, ((y as f64 + 0.5) / esc) as usize);
+            if sx >= w || sy >= hh { continue; }
+            let (a, b) = (&lp[(sy * w + sx) * 4..][..3], &ab.im.rgba[(y * ab.im.w + x) * 4..][..3]);
+            n += 1; if (0..3).any(|c| (a[c] as i32 - b[c] as i32).abs() > 64) { lejos += 1; }
+        } }
+        let pct = 100.0 * lejos as f64 / n.max(1) as f64;
+        println!("{f}.pdf: {:.0} × {:.0} pt, abierto a {} × {} px; {pct:.2} % de píxeles lejos del PNG", pw, ph, ab.im.w, ab.im.h);
+        assert!(pct < 3.0, "{f}.pdf no se parece al PNG ({pct:.2} %)");
+        assert_eq!(leer_qr(ab.im.w, ab.im.h, &ab.im.rgba), [enlaces[k]], "{f}.pdf: el QR no se lee");
         previo = Some(lp);
     }
 
