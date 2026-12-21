@@ -219,7 +219,7 @@ Cambios (solo en esas líneas; `rayas`, `alto_letra`, `sin_raya`, `linea_lim` y 
   AutoFallback, destino suave normal; una HintingInstance por cuerpo en 1/64 px y caché de contornos) y
   `Cara::trazo_hint`. En la votación, con cifras de 9 a 20 px de cuerpo (alto fino / 0,72), el cuerpo se prueba en pasos de
   0,25 px dentro del margen con origen continuo (`solo_xy`). La página y lo exportado siguen con `trazo`/`trazo_ws`.
-- Interruptores: `RECREAR_CORTO_ALTO=viejo` (el cálculo de antes), `RECREAR_CORTO_HINTING=0`, `RECREAR_CORTO_LIM` (0,04).
+- Interruptores: `RECREAR_CORTO_ALTO=viejo` (el cálculo de antes), `RECREAR_CORTO_HINTING=1` (enciende el hinting, apagado por defecto), `RECREAR_CORTO_LIM` (0,04).
 
 Medido con la batería de cifras (48 páginas × 2 pistas, `cifras_generar.py --n 48` con el catálogo de 215 familias;
 Tesseract 5.3.4; 577 líneas sin letras por pista y parte). Línea a línea (cifras_medir.py), antes (389a613) → (a) alto fino →
@@ -229,6 +229,19 @@ Tesseract 5.3.4; 577 líneas sin letras por pista y parte). Línea a línea (cif
 |---|---|---|---|---|
 | limpia | 62,8 → 70,4 → **75,6** | 79,8 → 87,7 → 87,2 | 66,8 → 74,5 → **78,3** | 82,9 → 89,5 → **90,8** |
 | digital (JPEG) | 55,8 → **71,2** → 67,8 | 79,7 → 88,4 → 88,4 | 55,1 → 68,0 → 68,0 | 69,3 → 81,5 → 81,7 |
+
+Reserva completa (24 páginas por pista, 582 líneas sin letras por pista; nunca usada para afinar), antes (389a613) →
+(a) alto fino → (a)+(b) hinting:
+
+| pista | familia | grosor | cuerpo ±5 % | cuerpo ±10 % |
+|---|---|---|---|---|
+| limpia | 58,7 → **67,6** → 64,1 | 80,4 → **85,0** → 83,2 | 66,5 → **76,2** → 75,7 | 79,3 → 87,6 → 87,6 |
+| digital | 49,5 → **68,7** → 61,2 | 70,4 → **90,7** → 89,1 | 53,4 → **71,7** → 71,6 | 73,4 → 85,3 → 86,8 |
+
+Votación por página en la reserva (cifras_votar.py, regla de la app): familia 29,8 → 66,0 % (a) / 59,6 % (a)+(b); grosor
+76,6 → 87,2 / 83,0 %. Decisión (con lo de entrenamiento: empate en la votación y pérdida en JPEG): **el hinting queda
+apagado por defecto** (`RECREAR_CORTO_HINTING=1` lo enciende); el alto fino y el cuerpo sujeto se quedan.
+
 
 Reserva (20 páginas de la pista limpia, lo que dio tiempo): familia 64,7 → 66,7 %, grosor 87,6 → 90,0 %, cuerpo ±5 %
 68,4 → 74,7 %, ±10 % 79,3 → 86,4 %; en reserva la familia sube mucho menos: falta medirla entera.

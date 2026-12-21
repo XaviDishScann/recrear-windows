@@ -1152,8 +1152,10 @@ fn fuente_de_lo_corto(src: &Img, rows: &mut [Fila], todas: &[Fam], errs: &[Optio
     // (capturas, PDF rasterizados, Windows: troncos de 2 px justos) y lo dibujado sin ajustar se parece más, a veces, al
     // de otra familia (Tinos ganaba a Arimo en un plano en Arial). Solo en la comparación (la votación), con el cuerpo en
     // pasos de 0,25 px dentro del margen y el origen continuo; la página y lo exportado se dibujan sin ajustar.
-    // RECREAR_CORTO_HINTING=0 lo quita
-    let con_hint = std::env::var("RECREAR_CORTO_HINTING").map_or(true, |v| v != "0");
+    // Apagado por defecto: en entrenamiento empata en la votación por página (74,5 % con y sin) y resta en la pista JPEG
+    // (familia 71,2 → 67,8 %); en la reserva también resta (limpia 67,6 → 64,1 %, digital 68,7 → 61,2 %).
+    // RECREAR_CORTO_HINTING=1 lo enciende para seguir midiéndolo.
+    let con_hint = std::env::var("RECREAR_CORTO_HINTING").map_or(false, |v| v == "1");
     let ajusta_x = |i: usize, fm: &crate::fuentes::Familia, w: u16, comparar: bool| -> Option<crate::afinar::Afinado> {
         let f = rows[i].f.as_ref()?; let cara = fm.cara_estilo(w, false)?; let h = *altos.get(&i)?;
         let r0 = { let b = cara.trazo("0", 100.0, 0.0, 0.0, 0.0).compute_tight_bounds(); b.height() as f64 / 100.0 }; if r0 < 0.3 { return None; }

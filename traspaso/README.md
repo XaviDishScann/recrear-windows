@@ -226,10 +226,13 @@ Total ≈ 150/200.
 - `fuente_de_lo_corto` saca el cuerpo del alto de la tinta en fracciones de píxel medido igual que en el texto dibujado
   (`doc::alto_tinta_frac`), el afinado sujeta el cuerpo a ±4 % en vez de descartar la familia (`afinar::linea_opc`) y, en
   cifras de 9 a 20 px, la votación compara con el dibujo ajustado a los píxeles (skrifa 0.50, `Cara::trazo_hint`; la
-  página y lo exportado no cambian). Interruptores: `RECREAR_CORTO_ALTO=viejo`, `RECREAR_CORTO_HINTING=0`.
+  página y lo exportado no cambian). Interruptores: `RECREAR_CORTO_ALTO=viejo`, `RECREAR_CORTO_HINTING=1` (el hinting queda apagado: ver la reserva).
 - Batería de cifras, entrenamiento, línea a línea (antes → ahora): limpia familia 62,8 → 75,6 %, grosor 79,8 → 87,2 %,
   cuerpo ±5 % 66,8 → 78,3 %; digital familia 55,8 → 67,8 % (71,2 % sin hinting: el hinting gana en PNG y pierde en
   JPEG), grosor 79,7 → 88,4 %, cuerpo ±5 % 55,1 → 68,0 %. Votación por página 34,8 → 74,5 %. Líneas con letras: iguales.
+- Reserva completa (sin hinting, lo que queda por defecto): limpia familia 58,7 → 67,6 %, cuerpo ±5 % 66,5 → 76,2 %;
+  digital familia 49,5 → 68,7 %, grosor 70,4 → 90,7 %; votación por página 29,8 → 66,0 %. Con hinting la reserva baja
+  (64,1 y 61,2 %), así que queda apagado.
 - Reserva (solo dio tiempo a 20 páginas de la pista limpia, el cerrojo de cargo compartido retrasó todo): familia 64,7 →
   66,7 %, grosor 87,6 → 90,0 %, cuerpo ±5 % 68,4 → 74,7 %, ±10 % 79,3 → 86,4 %. En reserva la familia sube mucho menos que en
   entrenamiento: hay que medir la reserva entera (y la digital) antes de dar la cifra por buena.
