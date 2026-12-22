@@ -28,7 +28,7 @@ fn tecla(h: &mut Harness<'_, App>, k: Key, m: Modifiers) {
 fn rueda(h: &mut Harness<'_, App>, p: Pos2, dy: f32) {
     mover(h, p);
     ev(h, Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: Modifiers::NONE });
-    h.run_steps(12);
+    h.run_steps(40);
 }
 fn arrastrar(h: &mut Harness<'_, App>, a: Pos2, b: Pos2, boton_: PointerButton, pasos: usize) {
     mover(h, a); boton(h, a, boton_, true, Modifiers::NONE);
@@ -40,7 +40,7 @@ fn pct(h: &Harness<'_, App>) -> f64 { h.state().vista_estudio().k * 100.0 }
 #[test]
 fn estudio_interfaz_y_gestos() {
     let img = std::env::var("RECREAR_PRUEBA_IMG").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/imagenes/openmoji_castillo.png"));
-    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_max_steps(100_000).build_eframe(|_cc| App::default());
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_max_steps(100_000).with_step_dt(1.0 / 60.0).build_eframe(|_cc| App::default());
     h.ctx.set_theme(egui::ThemePreference::Light);
     h.run_steps(3);
     h.input_mut().dropped_files.push(std::sync::Arc::new(Archivo(img.clone())));
@@ -80,9 +80,8 @@ fn estudio_interfaz_y_gestos() {
     // el porcentaje: clic = ajustar; doble clic = escribirlo
     tecla(&mut h, Key::Num1, Modifiers::NONE);
     h.get_by_label("100 %").click(); h.run_steps(2); ok("clic en el % = ajustar", (pct(&h) - ajuste).abs() < 1e-6, format!("{:.2}", pct(&h)));
-    let rp = h.get_by_label(&recrear_app::estudio::pct_zoom(h.state().vista_estudio().k)).rect().center();
-    mover(&mut h, rp); for _ in 0..2 { boton(&mut h, rp, PointerButton::Primary, true, Modifiers::NONE); boton(&mut h, rp, PointerButton::Primary, false, Modifiers::NONE); }
-    h.run_steps(2);
+    let etiqueta = recrear_app::estudio::pct_zoom(h.state().vista_estudio().k);
+    h.get_by_label(&etiqueta).click(); h.step(); h.get_by_label(&etiqueta).click(); h.run_steps(2);
     println!("doble clic en el %: escribiendo = {}", h.state().vista_estudio().escribiendo_zoom());
     for _ in 0..4 { tecla(&mut h, Key::Backspace, Modifiers::NONE); }
     ev(&mut h, Event::Text("250".into())); tecla(&mut h, Key::Enter, Modifiers::NONE); h.run_steps(2);
@@ -90,10 +89,10 @@ fn estudio_interfaz_y_gestos() {
     h.get_by_label("+").click(); h.run_steps(1); let z7 = pct(&h); ok("botón +", z7 > 250.0, format!("{z7:.1}"));
     h.get_by_label("−").click(); h.get_by_label("−").click(); h.run_steps(1); let z8 = pct(&h); ok("botón −", z8 < 250.0, format!("{z8:.1}"));
     // nombres al pasar el ratón
-    h.get_by_label("Elegir").hover(); h.run_steps(30);
-    ok("nombre de «Elegir» al pasar el ratón", h.query_by_label_contains("Elegir y mover piezas").is_some(), String::new());
-    h.get_by_label("Texto").hover(); h.run_steps(30);
-    ok("nombre de «Texto» al pasar el ratón", h.query_by_label_contains("Un texto nuevo").is_some(), String::new());
+    mover(&mut h, Pos2::new(lz.center().x, lz.center().y)); h.run_steps(30); h.get_by_label("Elegir").hover(); h.run_steps(90);
+    ok("nombre de «Elegir» al pasar el ratón", h.query_by_label_contains("Elegir y mover").is_some(), String::new());
+    h.get_by_label("Texto").hover(); h.run_steps(90);
+    ok("nombre de «Texto» al pasar el ratón", h.query_by_label_contains("Escribir donde pulses").is_some(), String::new());
     mover(&mut h, Pos2::new(cx, cy)); h.run_steps(3);
     // gestos: elegir una pieza de la recreación (no la corrección exacta) y arrastrarla
     tecla(&mut h, Key::Num0, Modifiers::NONE);

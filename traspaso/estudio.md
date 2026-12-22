@@ -86,7 +86,8 @@ El código de la app web está en la subida `/mnt/project-files/uploads/hearth/2
 
 ## Qué falta
 
-- Más prueba de interfaz (la de `tests/texto.rs` cubre abrir, leer, elegir, escribir y cancelar).
+- Hecho el 22-dic: la prueba de interfaz como interfaz.js, `codigo/app/tests/estudio.rs` (24 de 24, ver
+  `pruebas/fase-7/interfaz/README.md`). Con egui_kittest hay que usar `with_step_dt(1.0 / 60.0)`: con 0,25 s por paso el doble clic no existe.
 - Hecho después: buscar y reemplazar (Ctrl+F), elegir con recuadro, alinear y repartir. Siguiente por valor: panel de capas.
 - Medida de rendimiento nativa (tiempos de cada tecla, arrastre y zoom; `Vista::tiempos` los guarda) y las cifras de la web
   (pedirlas a la tarea principal, que tiene Chrome 153).

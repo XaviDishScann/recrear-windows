@@ -1,0 +1,29 @@
+OK   abre el Estudio  20 ms
+OK   rueda acerca  117.6 % → 1115.8 %
+OK   el punto bajo el ratón no se mueve  (186.55400491400496, 170.56801037987563) → (186.55400491400488, 170.5680103798756)
+OK   botón central mueve la vista  (134.9311544706345, 148.68207164995755) → (154.64821540386626, 163.02175232867154)
+OK   espacio + arrastrar mueve la vista  (154.64821540386626, 163.02175232867154) → (145.68591497967, 158.5406021165734)
+OK   tecla 1 = 100 %  100.00
+OK   tecla 0 = ajustar  117.60
+OK   tecla + acerca  147.00
+OK   tecla − aleja  117.60
+OK   clic en el % = ajustar  117.60
+OK   escribir 250 %  250.00
+OK   botón +  312.5
+OK   botón −  200.0
+OK   nombre de «Elegir» al pasar el ratón  
+OK   nombre de «Texto» al pasar el ratón  
+OK   arrastrar mueve la pieza  dx 51.02 dy 17.01, 20 ms con 16 movimientos
+OK   tras arrastrar: zonas = todo  0 px, 1906 vs 1906
+OK   Ctrl+Z deshace  
+OK   Ctrl+Mayús+Z rehace  
+OK   flechas  dx 60.37
+OK   texto nuevo «Hola»  
+OK   al final: zonas = todo  0 px, 1913 vs 1913
+OK   Listo vuelve a la ventana  Cambios aplicados. Puedes exportarlos en SVG o PNG.
+OK   el SVG exportado lleva la pieza movida  
+abrir el Estudio: 20 ms
+repintado: flecha: n=2 mediana 0.82 ms, máx 0.82 ms
+fotograma: n=587 mediana 0.00 ms, máx 2.34 ms
+soltar: n=1 mediana 0.77 ms, máx 0.77 ms
+tecla: n=4 mediana 0.02 ms, máx 0.11 ms
