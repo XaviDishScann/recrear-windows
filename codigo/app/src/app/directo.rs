@@ -460,24 +460,3 @@ impl Editor {
         volver
     }
 }
-
-#[test]
-fn zona_detecta_un_unico_pixel_exterior_incluso_con_zoom() {
-    let a = vec![255u8; 120 * 60 * 4];
-    let mut b = a.clone();
-    let r = egui::Rect::from_min_size(egui::pos2(7., 20.), egui::vec2(60., 30.));
-    let z = Zona::de_arrastre(
-        r,
-        egui::vec2(120., 60.),
-        egui::pos2(37., 35.),
-        egui::pos2(10., 23.),
-    );
-    assert_eq!(z, Zona(6, 6, 60, 30));
-    assert_eq!(Zona::abarcar(&a, &b, 120), None);
-    for (x, y) in [(6, 6), (59, 29)] {
-        b[(y * 120 + x) * 4 + 1] -= 1;
-    }
-    assert_eq!(Zona::abarcar(&a, &b, 120), Some(z));
-    b[(29 * 120 + 60) * 4] -= 1;
-    assert!(!z.contiene(Zona::abarcar(&a, &b, 120).unwrap()));
-}

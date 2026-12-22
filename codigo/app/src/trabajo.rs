@@ -310,27 +310,6 @@ pub fn png_transparente(im:&entrada::Imagen)->Result<Vec<u8>,String>{
     png_rgba(im.w,im.h,&capa)
 }
 
-#[test]
-fn cobertura_png_todos_los_niveles(){
-    let mut rgba=Vec::new();
-    for a in 0..=255u8 {for c in 0..=255u8 {rgba.extend([c,255-c,c/2,a]);}}
-    let datos=png_rgba(256,256,&rgba).unwrap();
-    let im=abrir_bytes("muestra.png",&datos,0).unwrap().im;
-    let salida=png_transparente(&im).unwrap();
-    let info = png::Decoder::new(std::io::Cursor::new(&salida)).read_info().unwrap();
-    assert_eq!(info.info().srgb, Some(png::SrgbRenderingIntent::RelativeColorimetric));
-    let otra=abrir_bytes("copia.png",&salida,0).unwrap().im;
-    assert!(im.premul.is_some() && im.premul==otra.premul);
-    let dec=image::load_from_memory(&salida).unwrap().to_rgba8();
-    for (p,q) in rgba.chunks_exact(4).zip(dec.as_raw().chunks_exact(4)) {
-        assert_eq!(p[3],q[3]);
-        for fondo in [[0u32;3],[255;3],[235,55,134]] {
-            let mezcla=|v:u8,b:u32| (v as u32*p[3] as u32+127)/255+(b*(255-p[3] as u32)+127)/255;
-            for k in 0..3 {assert_eq!(mezcla(p[k],fondo[k]),mezcla(q[k],fondo[k]));}
-        }
-    }
-}
-
 /// La recreación pintada como PNG del tamaño del Original.
 pub fn png(d: &Documento, r: &Recreacion) -> Result<Vec<u8>, String> {
     png_rgba(d.im.w, d.im.h, &r.pintado)

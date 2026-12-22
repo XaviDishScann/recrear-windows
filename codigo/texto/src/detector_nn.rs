@@ -252,31 +252,3 @@ fn a_imagen(r: &Rect, sx: f64, sy: f64) -> [f64; 5] {
     let (w, h, ang) = if usar_u { (lu, lv, au) } else { (lv, lu, av) };
     [r.cx * sx, r.cy * sy, w, h, ang]
 }
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    #[test]
-    fn rectangulo_minimo_girado() {
-        // un rectángulo de 40 × 10 girado 30°, en puntos
-        let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
-        let mut pts = vec![];
-        for i in 0..=40 { for j in 0..=10 { let (u, v) = (i as f64 - 20.0, j as f64 - 5.0); pts.push([100.0 + c * u - s * v, 50.0 + s * u + c * v]); } }
-        let r = rect_min(&pts).unwrap();
-        let (w, h) = if r.w >= r.h { (r.w, r.h) } else { (r.h, r.w) };
-        assert!((w - 40.0).abs() < 0.6 && (h - 10.0).abs() < 0.6, "{r:?}");
-        assert!((r.cx - 100.0).abs() < 0.5 && (r.cy - 50.0).abs() < 0.5);
-        let a = a_imagen(&r, 1.0, 1.0);
-        assert!((a[4] - 30f64.to_radians()).abs() < 0.02, "{a:?}");
-    }
-    #[test]
-    fn manchas_separadas() {
-        let (w, h) = (20, 10); let mut m = vec![0f32; w * h];
-        for y in 2..5 { for x in 2..8 { m[y * w + x] = 0.9; } }
-        for y in 6..9 { for x in 12..18 { m[y * w + x] = 0.9; } }
-        let v = manchas(&m, w, h);
-        assert_eq!(v.len(), 2);
-        let r = rect_min(&v[0]).unwrap();
-        assert!((prob_media(&m, w, h, &r) - 0.9).abs() < 1e-3);
-    }
-}

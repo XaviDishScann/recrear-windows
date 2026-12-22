@@ -283,6 +283,3 @@ pub(super) fn pintar(
     cv.draw_image(s.image_snapshot(), (x0 as f32, y0 as f32), Some(pa));
     Some(())
 }
-
-#[cfg(test)]
-mod pruebas;

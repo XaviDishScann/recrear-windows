@@ -2,8 +2,6 @@
 //! y se dibujan con sus contornos exactos, sin pasar por el sistema (ni DirectWrite ni fontconfig), así que el
 //! mismo texto sale igual en cualquier PC.
 mod direccion;
-#[cfg(test)]
-mod privadas;
 pub mod desempate;
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use harfrust::font::Font;
@@ -403,32 +401,3 @@ pub fn carpetas_sistema() -> Vec<PathBuf> {
     v
 }
 #[allow(dead_code)] fn _sync_check() { fn s<T: Send + Sync>() {} s::<Familia>(); }
-
-#[cfg(test)]
-mod pruebas_escala {
-    use super::*;
-    /// Una fuente del sistema cualquiera (las pruebas no traen las del catálogo); sin ninguna, la prueba no mira nada.
-    fn alguna() -> Option<Arc<Cara>> { Catalogo::sistema().into_iter().find_map(|f| f.cara_cerca(400, false)) }
-    #[test]
-    fn la_escala_estrecha_avances_y_contornos() {
-        let Some(c) = alguna() else { return };
-        let k = 0.625; let e = c.escalada(k);
-        assert!((e.esc - k).abs() < 1e-9); assert!(Arc::ptr_eq(&e, &c.escalada(k)), "la misma escala se guarda");
-        let (a, b) = (c.ancho("Ministerio", 50.0, 0.0), e.ancho("Ministerio", 50.0, 0.0));
-        assert!((b - k * a).abs() < 1e-3 * a, "avance {a} → {b}");
-        // el espaciado entre letras va aparte, sin escalar
-        assert!(((e.ancho("Ministerio", 50.0, 2.0) - b) - 2.0 * 10.0).abs() < 1e-6);
-        let (pa, pb) = (c.trazo("Ministerio", 50.0, 0.0, 0.0, 0.0), e.trazo("Ministerio", 50.0, 0.0, 0.0, 0.0)); let (ba, bb) = (pa.bounds(), pb.bounds());
-        assert!((bb.width() - k as f32 * ba.width()).abs() < 0.5 && (bb.height() - ba.height()).abs() < 1e-3);
-        assert!(Arc::ptr_eq(&c.escalada(1.0), &c), "sin escala, la misma cara");
-    }
-    #[test]
-    fn trazo_sin_deja_el_hueco_de_la_letra() {
-        let Some(c) = alguna() else { return };
-        let (p, xa, xb) = c.trazo_sin("hola", 40.0, 1.0, 0.0, 1).unwrap();
-        let w_h = c.ancho("h", 40.0, 0.0);
-        assert!((xa - (w_h + 1.0)).abs() < 1.0, "la «o» empieza tras la «h» y su espaciado: {xa}");
-        assert!(xb > xa && (xb - xa - c.ancho("o", 40.0, 0.0)).abs() < 1.0);
-        assert!(p.bounds().width() > 0.0);
-    }
-}

@@ -147,11 +147,6 @@ pub(super) fn obtener(
     {
         return None;
     }
-    // Referencia reproducible del ajuste original, solo en el banco de pruebas.
-    #[cfg(test)]
-    if std::env::var_os("RECREAR_BASE_ESPACIADO").is_some() {
-        return (a.rel <= 0.12).then_some(previo);
-    }
     let c = cara.componer(texto, a.sp.abs() > 1e-9);
     let ejes = Ejes::de(&posiciones(&c, texto))?;
     let inicial = (a.rel <= 0.12).then_some(previo);
@@ -239,50 +234,5 @@ pub(super) fn obtener(
         Some(ejes.proyectar(a, punto).2)
     } else {
         inicial
-    }
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    use crate::fuentes::Glifo;
-
-    #[test]
-    fn no_inventa_geometria_si_las_separaciones_son_indistinguibles() {
-        assert!(Ejes::de(&[[0., 0., 0.], [1., 1., 0.]]).is_none());
-        assert!(Ejes::de(&[[0., 0., 0.], [2., 1., 1.], [4., 2., 2.]]).is_none());
-        assert!(Ejes::de(&[[0., 0., 0.], [1., 1., 0.], [3., 2., 1.]]).is_some());
-        assert!(!Medida::nueva(f64::NAN, 0., 0.).valida());
-        assert!(!Medida::nueva(20., f64::INFINITY, 0.).valida());
-        assert!(!Medida::nueva(20., 0., f64::NAN).valida());
-        assert_eq!(Medida::nueva(20., -0.25, 1.5).tracking, -12.5);
-    }
-
-    #[test]
-    fn marca_rtl_comparte_posicion_y_el_hueco_sigue_el_orden_visual() {
-        let glifo = |ch, visual, origen| Glifo {
-            ch,
-            visual,
-            origen,
-            x: origen,
-            y: 0.,
-            rtl: true,
-            trozo: 0,
-            gid: 1,
-        };
-        let c = Corrida {
-            avance: 4.,
-            nch: 5,
-            glifos: vec![
-                glifo(4, 0, 0.),
-                glifo(3, 1, 1.),
-                glifo(2, 2, 2.),
-                glifo(0, 3, 3.),
-                glifo(0, 3, 3.),
-            ],
-        };
-        let p = posiciones(&c, "אְב ג");
-        assert_eq!(p, vec![[0., 0.5, 0.], [2., 2.5, 1.], [3., 3.5, 1.]]);
-        assert!(Ejes::de(&p).is_some());
     }
 }

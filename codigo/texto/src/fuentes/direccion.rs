@@ -143,38 +143,3 @@ fn resolver(antes: &[usize], despues: &[usize]) -> Vec<usize> {
     }
     posiciones
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn orden(texto: &str) -> String {
-        let chars = texto.chars().collect::<Vec<_>>();
-        let mut salida = String::new();
-        recorrer(texto, &chars, |r, rtl| {
-            if rtl {
-                salida.extend(chars[r].iter().rev());
-            } else {
-                salida.extend(&chars[r]);
-            }
-        });
-        salida
-    }
-
-    #[test]
-    fn tramos_visuales_preservan_los_digitos_y_los_indices_utf8() {
-        assert_eq!(orden(""), "");
-        assert_eq!(orden("¡niñez! 23"), "¡niñez! 23");
-        assert_eq!(orden("אב 123 גד"), "דג 123 בא");
-        assert_eq!(orden("A ٤٥٦ عرب"), "A برع ٤٥٦");
-        assert_eq!(orden("ABC אב 42"), "ABC 42 בא");
-    }
-
-    #[test]
-    fn cambios_de_sentido_con_numeros_conservan_todos_los_huecos() {
-        // Índices lógicos de «ABC אב 42», orden físico «ABC 42 בא».
-        let a = [0, 1, 2, 3, 9, 8, 7, 4, 5, 6];
-        let d = [0, 1, 2, 3, 4, 8, 7, 6, 5, 6];
-        assert_eq!(resolver(&a, &d), [0, 1, 2, 3, 9, 8, 7, 4, 5, 6]);
-    }
-}

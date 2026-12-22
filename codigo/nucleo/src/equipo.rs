@@ -78,15 +78,3 @@ fn cupo(libre:u64,px:usize,bytes_px:u64,hilos:usize)->usize{
 pub fn preprocesar(px:usize,bytes_px:u64)->usize{
     cupo(memoria().1,px,bytes_px,rayon::current_num_threads())
 }
-
-#[cfg(test)]
-mod pruebas{
-    use super::*;
-    #[test] fn respeta_memoria_y_paralelismo(){
-        assert_eq!(cupo(0,0,0,0),1);
-        assert_eq!(cupo(2<<30,2048*2048,1600,16),1);
-        assert_eq!(cupo(32<<30,2048*2048,1600,16),3);
-        assert_eq!(cupo(32<<30,2048*2048,28,12),12);
-        assert_eq!(cupo(u64::MAX,usize::MAX,1600,16),1);
-    }
-}

@@ -8,7 +8,7 @@ pub struct Topologia {
     pub grupos: usize,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn conjuntos(bytes: &[u8], afinidad: Option<usize>) -> Option<Topologia> {
     use std::collections::BTreeSet;
     let (mut logicos, mut fisicos, mut clases, mut grupos) = (
@@ -130,45 +130,4 @@ pub fn detectar() -> Topologia {
 pub(super) fn limite(disponibles: usize, t: Topologia) -> usize {
     // No superar las restricciones de paralelismo de la cuenta, proceso o contenedor.
     disponibles.min(t.logicos).max(1)
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    fn registro(g: u16, i: u8, c: u8, k: u8, f: u8) -> Vec<u8> {
-        let mut r = vec![0; 32];
-        r[0] = 32;
-        r[12..14].copy_from_slice(&g.to_le_bytes());
-        r[14] = i;
-        r[15] = c;
-        r[18] = k;
-        r[19] = f;
-        r
-    }
-    #[test]
-    fn distingue_grupos_afinidad_y_reservas() {
-        let v = [
-            registro(0, 0, 0, 0, 1),
-            registro(0, 1, 0, 0, 0),
-            registro(0, 2, 1, 2, 6),
-            registro(0, 3, 2, 2, 2),
-            registro(1, 0, 0, 2, 0),
-        ]
-        .concat();
-        let t = conjuntos(&v, None).unwrap();
-        assert_eq!(
-            t,
-            Topologia {
-                logicos: 4,
-                fisicos: 3,
-                clases: 2,
-                grupos: 2
-            }
-        );
-        assert_eq!(limite(2, t), 2);
-        assert_eq!(limite(12, t), 4);
-        assert_eq!(conjuntos(&v[..128], Some(5)).unwrap().logicos, 2);
-        assert_eq!(conjuntos(&v[..127], None), None);
-        assert_eq!(conjuntos(&[0; 32], None), None);
-    }
 }

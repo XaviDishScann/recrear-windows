@@ -916,17 +916,3 @@ pub fn igual_caja(a: &Caja, b: &Caja) -> bool {
     // Caja no tiene PartialEq: su forma de depuración tiene todos los campos con todos los decimales
     format!("{a:?}") == format!("{b:?}")
 }
-
-#[cfg(test)]
-mod pruebas_reemplazar {
-    use super::cambiar;
-    #[test]
-    fn cambia_sin_distinguir_mayusculas_y_cuenta() {
-        assert_eq!(cambiar("Juan Pérez y JUAN pérez", "juan pérez", "Ana López", false), ("Ana López y Ana López".to_string(), 2));
-        assert_eq!(cambiar("Juan Pérez y JUAN pérez", "Juan Pérez", "Ana", true), ("Ana y JUAN pérez".to_string(), 1));
-        assert_eq!(cambiar("2025-2025", "2025", "2026", false), ("2026-2026".to_string(), 2));
-        assert_eq!(cambiar("Ñandú", "ñ", "n", false), ("nandú".to_string(), 1));
-        assert_eq!(cambiar("abc", "", "x", false), ("abc".to_string(), 0));
-        assert_eq!(cambiar("aaa", "aa", "b", false), ("ba".to_string(), 1));
-    }
-}

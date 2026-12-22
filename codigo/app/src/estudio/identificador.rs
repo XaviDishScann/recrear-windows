@@ -116,17 +116,6 @@ impl Vista {
         self.identificador = None;
     }
 
-    #[cfg(test)]
-    pub(crate) fn sustituir_consulta(
-        &mut self,
-        sin_red: bool,
-        consultar: fn(&str, &[u8]) -> Respuesta,
-    ) {
-        let f = self.identificador.as_mut().unwrap();
-        f.consultar = consultar;
-        f.sin_red = sin_red;
-    }
-
     pub(super) fn boton_fuente(&mut self, ui: &mut egui::Ui, est: &mut Estudio) {
         if ui
             .button("Identificar fuente")

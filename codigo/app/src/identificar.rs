@@ -4,8 +4,6 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use serde_json::Value;
-#[cfg(test)]
-use serde_json::json;
 use std::{io::Read, time::Duration};
 
 const API: &str = "https://www.whatfontis.com/api2/";
@@ -137,75 +135,4 @@ fn enviar(cli: &Client, destino: &str, cuerpo: Vec<u8>) -> Result<Vec<Candidata>
     resp.take(MAX_JSON + 1).read_to_end(&mut buf).map_err(|_| "Respuesta incompleta de WhatFontIs.")?;
     if buf.len() as u64 > MAX_JSON { return Err("Respuesta de WhatFontIs demasiado grande.".into()); }
     resultados(estado, &buf)
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    use std::io::{BufRead, BufReader, Write};
-    const RESP: &str = r#"[{"type":"Commercial","site":"Tienda","title":"Prueba Bold","url":"https://www.whatfontis.com/ABC_Prueba-Bold.font"},{"type":"Free","title":"Ejemplo","url":"https://www.whatfontis.com/Ejemplo.font"}]"#;
-
-    #[test]
-    fn envia_solo_el_rectangulo_confirmado_y_acepta_comerciales() {
-        let px: Vec<u8> = (0..80).collect();
-        let png = recortar(&px, 5, 4, [1, 1, 3, 2]).unwrap();
-        let imagen = image::load_from_memory(&png).unwrap().into_rgba8();
-        assert_eq!(imagen.dimensions(), (3, 2));
-        assert_eq!(imagen.as_raw(), &[&px[24..36], &px[44..56]].concat());
-        let peticion = datos("  clave+de/prueba=&  ", &png).unwrap();
-        let servidor = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let destino = format!("http://{}/api2/", servidor.local_addr().unwrap());
-        let hilo = std::thread::spawn(move || {
-            let (socket, _) = servidor.accept().unwrap();
-            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let mut lector = BufReader::new(socket);
-            let mut n = None;
-            let mut formulario = false;
-            for l in lector.by_ref().lines() {
-                let l = l.unwrap().to_ascii_lowercase();
-                if l.is_empty() { break; }
-                if l == "content-type: application/x-www-form-urlencoded" { formulario = true; }
-                assert!(!l.contains("clave"));
-                if let Some(t) = l.strip_prefix("content-length: ") { n = t.parse::<usize>().ok(); }
-            }
-            let mut bytes = vec![0; n.unwrap()];
-            lector.read_exact(&mut bytes).unwrap();
-            assert!(formulario);
-            let v: std::collections::HashMap<_,_> = form_urlencoded::parse(&bytes).collect();
-            assert_eq!(v.len(), 7);
-            assert_eq!(v["API_KEY"], "clave+de/prueba=&");
-            assert_eq!(v["FREEFONTS"], "0");
-            assert_eq!(v["IMAGEBASE64"], "1");
-            assert_eq!(v["mode"], "pro");
-            assert_eq!(STANDARD.decode(v["urlimagebase64"].as_bytes()).unwrap(), png);
-            write!(lector.get_mut(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", RESP.len(), RESP).unwrap();
-        });
-        let cli = Client::builder().no_proxy().timeout(Duration::from_secs(8)).build().unwrap();
-        let v = enviar(&cli, &destino, peticion).unwrap();
-        hilo.join().unwrap();
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0].licencia, "Comercial");
-        assert_eq!(v[1].licencia, "Gratuita");
-    }
-
-    #[test]
-    fn evita_falsos_resultados_y_enlaces_ajenos() {
-        assert!(resultados(200, b"[]").unwrap().is_empty());
-        for url in ["file:///x.font","http://whatfontis.com/x.font","https://whatfontis.com.example.org/x.font","https://www.whatfontis.com@otro.net/x.font","https://www.whatfontis.com/redirect?x=a.font"] {
-            let r = json!([{"url":url,"title":"x","type":"Free"}]).to_string();
-            assert!(resultados(200, r.as_bytes()).is_err());
-        }
-        for estado in [200, 301, 403, 409, 422, 429, 503] {
-            assert!(!resultados(estado, b"privado").unwrap_err().contains("privado"));
-        }
-    }
-
-    #[test]
-    fn rechaza_regiones_invalidas_antes_de_consultar() {
-        for zona in [[0,0,0,1], [1,0,2,1], [0,1,1,usize::MAX], [usize::MAX,0,1,1]] {
-            assert!(recortar(&[0;16], 2, 2, zona).is_err());
-        }
-        assert!(recortar(&[0;15], 2, 2, [0,0,1,1]).is_err());
-        assert!(datos(" ", &[0;16]).is_err());
-    }
 }

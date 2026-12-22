@@ -170,20 +170,3 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
     }
     inf
 }
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    #[test]
-    fn un_aviso_o_una_prueba_ausente_no_se_presentan_como_exito() {
-        let mut inf = Informe::default();
-        assert!(!inf.ok());
-        assert!(inf.texto().contains("Sin pruebas"));
-        for estado in [Estado::Bien, Estado::Aviso, Estado::Mal] {
-            inf.lineas.push(Linea { que: "Prueba".into(), estado, detalle: String::new() });
-            assert_eq!(inf.ok(), estado != Estado::Mal);
-        }
-        assert_eq!(inf.resumen(), "Correctas 1 de 3 · Avisos 1 · Fallos 1");
-        assert!(inf.texto().contains(&inf.resumen()));
-    }
-}

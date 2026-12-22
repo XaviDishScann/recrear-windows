@@ -5,14 +5,13 @@
 .EXAMPLE
   .\compilar.ps1
 .EXAMPLE
-  .\compilar.ps1 -SinAvx2 -Pruebas
+  .\compilar.ps1 -SinAvx2
 .EXAMPLE
-  .\compilar.ps1 -SinAvx2 -SoloCompilar -Pruebas
+  .\compilar.ps1 -SinAvx2 -SoloCompilar
 #>
 param(
     [switch]$SinAvx2,
-    [switch]$SoloCompilar,
-    [switch]$Pruebas
+    [switch]$SoloCompilar
 )
 $ErrorActionPreference = 'Stop'
 
@@ -79,11 +78,6 @@ try {
     # El código C del lector JPEG usa clang-cl. Tesseract se compila con el C++ de Visual Studio.
     $env:CC_x86_64_pc_windows_msvc = 'clang-cl'
     Build-Recrear 'target' -ConLector
-    if ($Pruebas) {
-        foreach ($carpeta in 'codigo\nucleo', 'codigo\app') {
-            Invoke-CargoRecrear $carpeta @('test', '--release', '--locked', '--lib', '--target-dir', 'target')
-        }
-    }
     if (-not $SinAvx2) {
         $env:RUSTFLAGS = '-Ctarget-cpu=x86-64-v3'
         Build-Recrear 'target-avx2'

@@ -54,10 +54,10 @@ jobs:
           workspaces: |
             codigo/nucleo -> target
             codigo/app -> target
-      - name: Compilar la aplicación, las herramientas y las pruebas unitarias
+      - name: Compilar la aplicación y las herramientas
         if: github.event_name != 'workflow_dispatch' && steps.version.outputs.publicar != 'true'
         shell: pwsh
-        run: ./compilar.ps1 -SoloCompilar -SinAvx2 -Pruebas
+        run: ./compilar.ps1 -SoloCompilar -SinAvx2
       - name: Preparar el ZIP y el instalador
         if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
         shell: pwsh

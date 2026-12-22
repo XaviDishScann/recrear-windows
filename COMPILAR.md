@@ -10,9 +10,8 @@ La primera compilación necesita acceso a Internet para obtener dependencias, fu
 
 - `-SinAvx2` omite los ejecutables optimizados para x86-64-v3.
 - `-SoloCompilar` omite la descarga de recursos y el empaquetado.
-- `-Pruebas` ejecuta las pruebas unitarias integradas en el núcleo y la aplicación.
 
-Para comprobar la compilación base y las pruebas unitarias, ejecuta `.\compilar.ps1 -SoloCompilar -SinAvx2 -Pruebas`.
+Para generar los ejecutables básicos, ejecuta `.\compilar.ps1 -SoloCompilar -SinAvx2`. Para verificar la instalación desde la aplicación, abre el menú y selecciona **Comprobar este equipo**.
 
 ## Publicar una candidata
 

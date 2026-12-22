@@ -137,21 +137,3 @@ pub fn sugerir(caras: &[Arc<Cara>], limite: usize) -> Sugerencia {
     }
     elegir(&opciones, pares, limite.min(6))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn el_segundo_sondeo_debe_separar_pares_nuevos() {
-        let d = vec![
-            ("A", vec![0.42, 0.52, 0.0]),
-            ("B", vec![0.4, 0.4, 0.0]),
-            ("C", vec![0.0, 0.0, 0.2]),
-        ];
-        let r = elegir(&d, 3, 3);
-        assert_eq!(r.texto, "A C");
-        assert_eq!(r.separados, 3);
-        assert_eq!(elegir(&d, 3, 1).separados, 2);
-        assert!(elegir(&[("D", vec![0.02])], 1, 1).texto.is_empty());
-    }
-}

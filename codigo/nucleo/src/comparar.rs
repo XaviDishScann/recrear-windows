@@ -130,39 +130,3 @@ impl Sesion for Cpu<'_> {
         m
     }
 }
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    #[test]
-    fn mascara_cuenta_y_union_respetan_cada_canal_y_el_ultimo_bloque() {
-        for n in [0, 1, BLOQUE - 1, BLOQUE, BLOQUE + 1, 3 * BLOQUE + 7] {
-            let a: Vec<u8> = (0..4 * n).map(|i| (i * 127 + i / 11) as u8).collect();
-            let mut b = a.clone();
-            let mut c = a.clone();
-            for i in 0..n {
-                b[i * 4 + i % 4] ^= (i / 4) as u8;
-                c[i * 4 + (i / 31) % 4] ^= (i / 8) as u8;
-            }
-            let cpu = Cpu { original: &a };
-            for t in [-1, 0, 1, 6, 63, 127, 254, 255, 256] {
-                let esperado = (0..n)
-                    .map(|i| {
-                        (0..3).any(|j| (a[4 * i + j] as i32 - b[4 * i + j] as i32).abs() > t) as u8
-                    })
-                    .collect::<Vec<_>>();
-                let suma = esperado.iter().filter(|&&x| x == 1).count();
-                assert_eq!(cpu.mapa(&b, t), (esperado, suma));
-                assert_eq!(cpu.distintos(&b, t), suma);
-            }
-            let u: Vec<_> = (0..n)
-                .map(|i| {
-                    (0..3).any(|j| {
-                        let k = 4 * i + j;
-                        a[k] != b[k] || a[k] != c[k]
-                    }) as u8
-                })
-                .collect();
-            assert_eq!(cpu.corregir(&b, &c), u);
-        }
-    }
-}

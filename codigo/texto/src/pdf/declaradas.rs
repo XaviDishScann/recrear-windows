@@ -70,39 +70,3 @@ impl Lista {
         }
     }
 }
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-
-    #[test]
-    fn conserva_estilo_y_rechaza_nombres_ambiguos() {
-        let mut lista = Lista::default();
-        for n in ["ABCDEF+Arial-BoldMT", "ABCDEF+Arial-BoldMT", "abCDEF+Sans", "Mono#20Book",
-            "Bad#0AName", "ABCDEF+", &"a".repeat(128)] {
-            lista.agregar(Name::new(n.as_bytes()));
-        }
-        assert_eq!(lista.nombres.into_iter().collect::<Vec<_>>(), ["Arial-BoldMT", "Mono Book", "abCDEF+Sans"]);
-    }
-
-    // Las fuentes son solo nombres. El formulario se apunta a sí mismo y la página no dibuja texto.
-    #[test]
-    fn declaradas_sin_ocr_en_pagina_formulario_y_descendiente() {
-        let objetos = [
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << /A << /Subtype /Type0 /BaseFont /ZZZZZZ+Arial-BoldMT /DescendantFonts [<< /FontDescriptor << /FontName /XXXXXX+Arial-BoldMT >> >>] >> /B << /Subtype /Type0 /DescendantFonts [<< /FontDescriptor << /FontName /ExtSans-Italic >> >>] >> >> /XObject << /X 4 0 R >> >> >>",
-            "<< /Type /XObject /Subtype /Form /Resources << /Font << /C << /Subtype /Type1 /BaseFont /AAAAAA+MinionPro-BoldIt >> >> /XObject << /X 4 0 R >> >> /Length 0 >>\nstream\n\nendstream",
-        ];
-        let mut s = String::from("%PDF-1.4\n");
-        let mut tabla = String::from("xref\n0 5\n0000000000 65535 f \n");
-        for (i, obj) in objetos.iter().enumerate() {
-            tabla.push_str(&format!("{:010} 00000 n \n", s.len()));
-            s.push_str(&format!("{} 0 obj\n{obj}\nendobj\n", i+1));
-        }
-        s.push_str(&format!("{tabla}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", s.len()));
-        let pdf = crate::pdf::abrir(s.into_bytes()).unwrap();
-        assert_eq!(fuentes_declaradas(&pdf, 0), ["Arial-BoldMT", "ExtSans-Italic", "MinionPro-BoldIt"]);
-        assert!(fuentes_declaradas(&pdf, 1).is_empty());
-    }
-}

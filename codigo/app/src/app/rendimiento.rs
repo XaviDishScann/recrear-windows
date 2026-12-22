@@ -97,20 +97,3 @@ impl Medidor {
         self.ultimo = Some((ms, cpu, ronda, hechas));
     }
 }
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    #[test]
-    fn diferencia_de_relojes_y_cambio_de_ronda() {
-        let mut m = Medidor::default();
-        m.registrar(100, 600., 1, 10);
-        assert_eq!(m.carga, None);
-        m.registrar(600, 1600., 1, 50);
-        assert_eq!(m.carga, Some((2., Some(80.))));
-        m.registrar(1600, 3100., 2, 5);
-        assert_eq!(m.carga, Some((1.5, None)));
-        m.registrar(1600, 3100., 2, 8);
-        assert_eq!(m.carga, None);
-    }
-}

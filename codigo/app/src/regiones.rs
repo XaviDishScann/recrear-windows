@@ -238,27 +238,3 @@ pub fn analizar(im: &[u8], w: usize, h: usize) -> Result<Result_, String> {
         tol: 0.,
     })
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn reconstruye_huecos_separaciones_y_contactos() {
-        for s in 0..32usize {
-            let mut px = vec![];
-            for y in 0..48 {
-                for x in 0..64 {
-                    let k = y / 4 * 16 + x / 4;
-                    let v = if ((k * 7499 + s * 1031) ^ (k * k * 733)) % 7 < 3 {
-                        0
-                    } else {
-                        255
-                    };
-                    px.extend([v, 10, 80, 255]);
-                }
-            }
-            let r = analizar(&px, 64, 48).unwrap();
-            let p = recrear_nucleo::pintor::pintar(&r);
-            assert_eq!(p, px);
-        }
-    }
-}

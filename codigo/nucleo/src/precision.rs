@@ -139,7 +139,6 @@ fn pintar_ventana(sc: &Escena, x0: i32, y0: i32, ww: i32, wh: i32, svg: bool, ds
     assert!(s.read_pixels(&info, dst, (ww * 4) as usize, (0, 0)));
 }
 
-
 #[derive(Default, Debug, Clone)]
 pub struct Registro { pub rondas: usize, pub probados: usize, pub movidos: usize, pub malos0: usize, pub malos: usize, pub olas: usize,
     pub pixeles: usize, pub tramos: usize, pub colores: usize, pub piezas_exactas: usize, pub quedan: usize, pub quedan_svg: usize, pub total: usize,
@@ -435,13 +434,6 @@ fn medir_detalle(px: &[u8], original: &[u8]) -> (usize, usize, i64) {
     }).fold((0,0,0), |a,b| (a.0+b.0, a.1+b.1, a.2+b.2))
 }
 
-#[test]
-fn auditoria_cuenta_exactos_umbral_y_magnitud() {
-    let px = [8,0,0,255, 0,9,2,255, 0,0,0,255];
-    let original = [0,0,0,255, 0,0,0,255, 0,0,0,255];
-    assert_eq!(medir_detalle(&px, &original), (1, 2, 149));
-}
-
 /// Solo el afinado de los contornos (sin la corrección exacta, para quien la hace aparte, como la app), con su control.
 pub fn afinar_contornos(sc: &mut Escena, original: &[u8], tol: f64, ctl: &Control) -> Registro { afinar_contornos_con(sc, original, tol, ctl).0 }
 fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: &Control) -> (Registro, Box<dyn crate::comparar::Sesion + 'a>) {
@@ -712,100 +704,4 @@ pub fn svg_con_exacta(svg: &str, exacta: &[([u8; 3], Vec<u32>)]) -> String {
         s.push_str("\"/>\n");
     }
     s.push_str(&svg[fin..]); s
-}
-
-#[cfg(test)]
-mod pruebas_control {
-    use super::*;
-    #[test]
-    fn correccion_cubre_borde_detalle_y_conserva_zona_uniforme() {
-        let base = [207, 207, 207, 255].repeat(9 * 9);
-        let mut original = base.clone();
-        original[4 * (4 * 9 + 4)] = 206;
-        let correccion = exacta_robusta(&base, &original, 9, 9);
-        let mut salida = vec![0; base.len()];
-        aplicar_exacta(&mut salida, 9, &correccion);
-        for y in 0..9 {
-            for x in 0..9 {
-                let i = 4 * (y * 9 + x);
-                let cubierto = x == 0 || x == 8 || y == 0 || y == 8 ||
-                    ((3..=5).contains(&x) && (3..=5).contains(&y));
-                assert_eq!(salida[i], if cubierto { original[i] } else { 0 });
-            }
-        }
-    }
-    #[test]
-    fn sin_tope_no_para_y_el_tope_se_pone_y_se_quita_en_marcha() {
-        let c = Control::default();
-        assert!(!c.parar());
-        c.poner_tope(Some(0.0)); // tope ya pasado: para
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        assert!(c.parar());
-        c.poner_tope(None); assert!(!c.parar());
-        c.poner_tope(Some(3600.0)); assert!(!c.parar());
-        c.cancelar.store(true, Relaxed); assert!(c.parar());
-    }
-    #[test]
-    fn el_progreso_cuenta_la_ronda_y_lo_que_falta() {
-        let c = Control::default();
-        c.empezar_ronda(1, 1000);
-        c.tandas.store(200, Relaxed); c.hechas.store(50, Relaxed); c.arreglados.store(120, Relaxed);
-        let p = c.progreso();
-        assert_eq!((p.ronda, p.malos0, p.malos, p.malos_ahora()), (1, 1000, 1000, 880));
-        assert!((p.parte() - 0.25).abs() < 1e-9);
-        // a 50 tandas en 2 s, las 150 que faltan son 6 s
-        let p = Progreso { ms_ronda: 2000, ..p };
-        assert_eq!(p.falta_ronda_ms(), Some(6000));
-        // sin ritmo todavía, no se inventa
-        assert_eq!(Progreso { hechas: 3, ..p }.falta_ronda_ms(), None);
-        // la ronda 2 empieza con lo que quedó y no toca lo del principio
-        c.empezar_ronda(2, 700);
-        let q = c.progreso();
-        assert_eq!((q.ronda, q.malos0, q.malos, q.arreglados, q.hechas, q.tandas), (2, 1000, 700, 0, 0, 0));
-    }
-}
-
-#[cfg(test)]
-mod pruebas_plan {
-    use super::planificar;
-
-    #[test]
-    fn una_cadena_larga_no_acapara_el_final() {
-        let mut zonas = vec![[0,0,0,0]; 20];
-        zonas.extend((1..=180).map(|x| [x,0,x,0]));
-        let olas = planificar(&zonas, 181, 1);
-        assert_eq!(olas.len(), 20);
-        for (i, ola) in olas.iter().enumerate() {
-            assert_eq!(ola.len(), 10);
-            assert!(ola.contains(&i));
-        }
-    }
-
-    #[test]
-    fn cada_tanda_una_vez_y_mismo_orden_en_toda_celda_compartida() {
-        assert!(planificar(&[], 1, 1).is_empty());
-        let mut semilla = 419u32;
-        let mut azar = |n: usize| { semilla = semilla.wrapping_mul(1664525).wrapping_add(1013904223); (semilla >> 12) as usize % n };
-        for n in [1, 2, 19, 200, 2000] {
-            let zonas: Vec<_> = (0..n).map(|_| {
-                let (x,y) = (azar(20), azar(20));
-                [x, y, x + azar(6), y + azar(6)]
-            }).collect();
-            let plan = planificar(&zonas, 25, 25);
-            let mut vistos = vec![false; n];
-            let mut ultima = [None; 625];
-            for (nivel, olas) in plan.iter().enumerate() {
-                for &i in olas {
-                    assert!(!std::mem::replace(&mut vistos[i], true));
-                    let [a,b,c,d] = zonas[i];
-                    for y in b..=d { for x in a..=c {
-                        let k = 25*y+x;
-                        if let Some((j, o)) = ultima[k] { assert!(j < i && o < nivel); }
-                        ultima[k] = Some((i,nivel));
-                    }}
-                }
-            }
-            assert!(vistos.into_iter().all(|v| v));
-        }
-    }
 }

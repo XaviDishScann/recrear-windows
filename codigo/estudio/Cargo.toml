@@ -11,6 +11,3 @@ skia-safe = "0.159.0"
 
 [profile.release]
 lto = "thin"
-
-[profile.test]
-opt-level = 3

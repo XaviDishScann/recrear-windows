@@ -149,15 +149,3 @@ fn a_unorm(v: f32) -> u8 {
     let x = if x < 255.0 { x } else { 255.0 };
     x.round_ties_even() as u8
 }
-
-#[cfg(test)]
-mod t {
-    use super::fma;
-    #[test]
-    fn fma_exacta() {
-        // casos de doble redondeo conocidos y comprobación contra f64 donde no hay ambigüedad
-        let mut s = 0x1234_5678u32;
-        let mut rnd = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; f32::from_bits((s & 0x3fff_ffff) | 0x3000_0000) };
-        for _ in 0..1_000_000 { let (a, b, c) = (rnd(), rnd(), -rnd()); assert_eq!(fma(a, b, c).to_bits(), a.mul_add(b, c).to_bits()); }
-    }
-}

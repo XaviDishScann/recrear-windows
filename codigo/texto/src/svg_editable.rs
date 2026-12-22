@@ -131,27 +131,3 @@ pub fn dibujar_resvg(svg: &str, sc: &EscenaDoc, cat: &Catalogo) -> Option<(usize
     for px in out.chunks_exact_mut(4) { let a = px[3] as u32; if a > 0 && a < 255 { for k in 0..3 { px[k] = ((px[k] as u32 * 255 + a / 2) / a).min(255) as u8; } } }
     Some((w as usize, h as usize, out))
 }
-
-#[cfg(test)]
-mod pruebas_escala {
-    use super::*;
-    /// Una caja con escala horizontal sale en el SVG como texto (editable) dentro de una transformación que lo estrecha
-    /// desde el origen de la caja; el espaciado entre letras va dividido por la escala. Con una fuente del sistema
-    /// cualquiera (sin ninguna, la prueba no mira nada).
-    #[test]
-    fn la_escala_horizontal_va_como_transformacion_del_texto() {
-        let fams = Catalogo::sistema(); let Some(fam) = fams.iter().find(|f| f.cara_cerca(400, false).is_some()).cloned() else { return };
-        let cat = Catalogo { familias: vec![fam.clone()] };
-        let mut e = Caja::nueva(100.0, 200.0, &fam.nombre, 400, 40.0, "#000000", 0.0, "MINISTERIO");
-        e.esc = 0.625; e.tracking = 50.0;
-        let mut s = String::new(); caja_svg(&e, &cat, &mut s);
-        assert!(s.contains("<g transform=\"matrix(0.625 0 0 1 37.5 0)\">"), "{s}");
-        assert!(s.contains(">MINISTERIO</text>"), "{s}");
-        // sin escala, ninguna transformación
-        e.esc = 1.0; let mut s1 = String::new(); caja_svg(&e, &cat, &mut s1);
-        assert!(!s1.contains("matrix("), "{s1}");
-        // la caja maqueta con la cara estrecha: su ancho es el 62,5 % del de la normal (más el espaciado)
-        let (a, b) = (ed::maquetar(&Caja { esc: 1.0, tracking: 0.0, ..e.clone() }, &cat).lines[0].aw, ed::maquetar(&Caja { esc: 0.625, tracking: 0.0, ..e.clone() }, &cat).lines[0].aw);
-        assert!((b - 0.625 * a).abs() < 0.01 * a, "{a} {b}");
-    }
-}

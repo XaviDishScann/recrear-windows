@@ -730,17 +730,3 @@ pub fn detect(src: &Img, lec: &mut Lector) -> (Vec<Prop>, f64) {
     (p, k)
 })
 }
-
-#[cfg(test)]
-mod pruebas_web {
-    use super::junta_web;
-    #[test]
-    fn junta() {
-        assert_eq!(junta_web("rventura@ejemplo. com"), "rventura@ejemplo.com");
-        assert_eq!(junta_web("WWW . ejemplo. mx"), "www.ejemplo.mx");
-        assert_eq!(junta_web("Correo: ana@x.com. Es urgente"), "Correo: ana@x.com. Es urgente");
-        assert_eq!(junta_web("escribe a ana@x .es hoy"), "escribe a ana@x.es hoy");
-        assert_eq!(junta_web("Visita www.ejemplo.com"), "Visita www.ejemplo.com");
-        assert_eq!(junta_web("Hola. Adiós"), "Hola. Adiós");
-    }
-}

@@ -43,9 +43,5 @@ image = { version = "0.25", default-features = false, features = ["webp", "gif",
 # el manifiesto de Windows del .exe (página de códigos UTF-8, PPP por monitor, rutas largas), sin rc.exe
 embed-manifest = "1.4"
 
-[dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
-egui_kittest = { version = "0.38", features = ["wgpu", "snapshot", "eframe"] }
-
 [profile.release]
 lto = "thin"

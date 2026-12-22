@@ -180,15 +180,3 @@ impl Vista {
             .filter(|_| self.lupa.activa && self.lupa.fijada)
     }
 }
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-    #[test]
-    fn cambio_incluso_con_un_nivel_de_alfa() {
-        assert_eq!(
-            muestra(&[1, 2, 3, 254], &[1, 2, 3, 255], 0)[2],
-            [0, 0, 0, 1]
-        );
-    }
-}

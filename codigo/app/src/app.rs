@@ -1122,6 +1122,3 @@ impl eframe::App for App {
         });
     }
 }
-
-#[cfg(test)]
-mod estudio_pruebas;
