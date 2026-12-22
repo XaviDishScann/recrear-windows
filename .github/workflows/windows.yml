@@ -106,6 +106,11 @@ jobs:
           set -euo pipefail
           sha256sum --check --strict SHA256SUMS.txt
           repo="$GITHUB_REPOSITORY"
+          actual=$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$actual" != "$GITHUB_SHA" ]]; then
+            echo "::error::main avanzó durante la compilación. Publica desde el último commit."
+            exit 1
+          fi
           tags=$(gh api --paginate "repos/$repo/tags?per_page=100" --jq '.[].name')
           releases=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq "$TAG" <<< "$tags" || grep -Fxq "$TAG" <<< "$releases"; then
@@ -113,6 +118,6 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
-            --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --repo "$repo" --target "$GITHUB_SHA" --prerelease \
             --title "Recrear $TAG · Windows x64" \
-            --notes "Instalador y versión portable de Windows x64 compilados desde $GITHUB_SHA. SHA256SUMS.txt contiene las huellas de ambos archivos."
+            --notes "Recrear para Windows x64 incluye 215 familias de fuentes, lectura de páginas en español e inglés y selección automática de AVX2. El Taller es opcional y requiere Python 3.12 x64 y conexión para descargar sus modelos. El instalador no tiene firma digital. SHA256SUMS.txt contiene las huellas del instalador y del ZIP. Compilado desde $GITHUB_SHA."
