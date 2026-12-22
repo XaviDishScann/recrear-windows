@@ -188,6 +188,13 @@ impl Local {
             let finales=if comparadas.len()==1{"1 finalista".into()}else{format!("{} finalistas",comparadas.len())};
             ui.strong(format!("{finales} · {}", if muestras.len()==1{"1 muestra"}else{"2 muestras"}));
             if comparadas.is_empty(){ui.label("No hay una cara finalista común. Revisa si las dos líneas usan el mismo estilo.");return}
+            if muestras.len()>1 {
+                if contraste::compatible(&muestras,&comparadas[0]) {
+                    ui.strong("Dibujo compatible en ambas líneas. Identidad sin confirmar.");
+                }else{
+                    ui.colored_label(ui.visuals().warn_fg_color,"Identidad indeterminada. Las líneas no respaldan una misma candidata con suficiente precisión.");
+                }
+            }
             if comparadas.get(1).is_some_and(|b|(b.error-comparadas[0].error).abs()<0.00001){
                 ui.colored_label(ui.visuals().warn_fg_color,"Empate de dibujo. Comprueba la fuente declarada o añade letras diferentes.");
             }

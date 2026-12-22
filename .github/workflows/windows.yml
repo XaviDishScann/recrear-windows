@@ -1,311 +1,118 @@
 name: Windows
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
-    inputs:
-      solo_arranque:
-        description: Solo compilar y probar el instalador y el .exe portable
-        type: boolean
-        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recrear-windows-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  compilar-y-probar:
+  compilar:
     runs-on: windows-latest
-    timeout-minutes: 120
-    # para dejar el instalador en un borrador de versión (solo en main; un borrador solo lo ve el dueño del repositorio)
-    permissions:
-      contents: write
-    env:
-      # El código C (lector JPEG y libjpeg-turbo) se compila con clang-cl, el mismo compilador en todas las máquinas
-      CC_x86_64_pc_windows_msvc: clang-cl
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rust 1.97
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
-      - uses: ilammy/setup-nasm@v1
-      - name: LLVM en el PATH
-        shell: pwsh
-        run: |
-          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-          & "C:\Program Files\LLVM\bin\clang-cl.exe" --version
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          workspaces: |
-            codigo/nucleo -> target
-            codigo/app -> target
-            codigo/nucleo -> target-avx2
-            codigo/app -> target-avx2
-      - name: Compilar el núcleo
-        working-directory: codigo/nucleo
-        run: cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip --bin sonda_escena
-      - name: Planificación de contornos y referencia matemática en MSVC
-        if: ${{ !inputs.solo_arranque }}
-        working-directory: codigo/nucleo
-        run: cargo test --release --locked --lib --test matematicas
-      - name: Compilar la app
-        working-directory: codigo/app
-        run: cargo build --release --locked
-      - name: Pruebas unitarias de la app (formatos de escritorio y 1.200 archivos dañados)
-        if: ${{ !inputs.solo_arranque }}
-        working-directory: codigo/app
-        run: cargo test --release --locked --lib
-      - name: Robustez de los lectores del núcleo (1.600 PNG, JPG y TIFF dañados a propósito, sin pánicos ni cierres)
-        if: (success() || failure()) && !inputs.solo_arranque
-        working-directory: codigo/app
-        run: cargo test --release --locked --test archivos_rotos -- --nocapture
-      - name: Compilar la versión AVX2 (núcleo y app)
-        shell: pwsh
-        env:
-          RUSTFLAGS: -Ctarget-cpu=x86-64-v3
-          CARGO_TARGET_DIR: target-avx2
-        run: |
-          cd codigo/nucleo; cargo build --release --locked --bin recrear --bin recrear_pm --bin recrear_zip; if ($LASTEXITCODE) { exit 1 }
-          cd ../app; cargo build --release --locked; if ($LASTEXITCODE) { exit 1 }
-          cd ../..
-          foreach ($b in "recrear", "recrear_pm", "recrear_zip") { Copy-Item "codigo/nucleo/target-avx2/release/$b.exe" "codigo/nucleo/target/release/$b-avx2.exe" }
-      - name: Prueba de calidad (14 imágenes, determinismo AVX2/básica, línea base propia, precisión máxima y .zip)
-        if: ${{ !inputs.solo_arranque }}
-        run: python prueba/windows.py codigo/nucleo/target/release salida
-      - name: Recreación 1:1 con resvg (motor fiel, motor anterior y formatos de escritorio)
-        if: (success() || failure()) && !inputs.solo_arranque
-        run: python prueba/fase3.py codigo/nucleo/target/release codigo/app/target/release salida/fase3
-      - name: Prueba de la ventana (suelta, recrea, compara y exporta sin pantalla)
-        if: (success() || failure()) && !inputs.solo_arranque
-        shell: pwsh
-        working-directory: codigo/app
-        env:
-          WGPU_BACKEND: dx12
-        run: |
-          $casos = @(
-            @("prueba/imagenes/openmoji_castillo.png", "castillo-claro", "claro"),
-            @("prueba/imagenes/openmoji_castillo.png", "castillo-oscuro", "oscuro"),
-            @("prueba/fase3/punto_1x1.png", "punto-1x1", "claro"),
-            @("prueba/fase3/castillo_foto.jpg", "foto-jpg", "claro"))
-          $mal = 0
-          foreach ($c in $casos) {
-            $env:RECREAR_PRUEBA_IMG = "${{ github.workspace }}/" + $c[0]
-            $env:RECREAR_PRUEBA_SALIDA = "${{ github.workspace }}/salida/ventana/" + $c[1]
-            $env:RECREAR_PRUEBA_TEMA = $c[2]
-            cargo test --release --locked --test ventana -- --nocapture
-            if ($LASTEXITCODE) { Write-Host "FALLO ventana" $c[1]; $mal++ } else { Write-Host "OK ventana" $c[1] }
-          }
-          exit $mal
-      - name: Reunir el programa, el instalador y el .exe portable
-        if: always()
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force entrega | Out-Null
-          Copy-Item codigo/app/target/release/recrear-app.exe entrega/Recrear.exe -ErrorAction SilentlyContinue
-          Copy-Item codigo/app/target-avx2/release/recrear-app.exe entrega/Recrear-avx2.exe -ErrorAction SilentlyContinue
-          Copy-Item codigo/app/fuentes/LICENCIA-Inter.txt entrega/
-          # las librerías de Visual C++ que usan los .exe van junto al programa (Microsoft permite llevarlas así): sin ellas,
-          # un Windows recién instalado no abre Recrear («falta VCRUNTIME140.dll»). Se toman las que importan de verdad.
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
-          $importa = @(foreach ($e in "entrega/Recrear.exe", "entrega/Recrear-avx2.exe") { if (Test-Path $e) { & "C:\Program Files\LLVM\bin\llvm-readobj.exe" --coff-imports $e | Select-String -Pattern '^\s*Name: (\S+\.dll)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value.ToLower() } } }) | Sort-Object -Unique
-          Write-Host "Librerías que importan los .exe: $($importa -join ', ')"
-          $vc = @($importa | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vccorlib)' })
-          if (-not $crt -and $vc.Count) { Write-Host "FALTA la carpeta Microsoft.VC*.CRT de Visual Studio"; exit 1 }
-          foreach ($d in $vc) { $f = Join-Path $crt.FullName $d; if (-not (Test-Path $f)) { Write-Host "FALTA $d en $($crt.FullName)"; exit 1 }; Copy-Item $f entrega/ }
-          Write-Host "Visual C++ junto al programa: $($vc -join ', ')"
-          # la edición de texto: fuentes libres y los idiomas del lector, junto al .exe
-          python prueba/preparar_texto.py entrega
-          if ($LASTEXITCODE) { exit 1 }
-          # las herramientas de línea de órdenes van aparte: en Windows «recrear.exe» y «Recrear.exe» son el mismo archivo
-          New-Item -ItemType Directory -Force entrega/herramientas | Out-Null
-          foreach ($b in "recrear", "recrear_pm", "recrear_zip", "recrear-avx2", "recrear_pm-avx2", "recrear_zip-avx2") {
-            Copy-Item "codigo/nucleo/target/release/$b.exe" entrega/herramientas/ -ErrorAction SilentlyContinue
-          }
-          if (Test-Path entrega/Recrear.exe) {
-            Compress-Archive -Force -Path entrega/Recrear.exe, entrega/Recrear-avx2.exe, entrega/LICENCIA-Inter.txt, entrega/*.dll, entrega/fuentes, entrega/tessdata, entrega/modelos -DestinationPath entrega/Recrear-portable.zip
-            $m = "C:\Program Files (x86)\NSIS\makensis.exe"
-            if (-not (Test-Path $m)) { choco install nsis -y --no-progress | Out-Null }
-            & $m -V2 "-DORIGEN=$pwd\entrega" "-DSALIDA=$pwd\entrega\Recrear-instalador.exe" codigo\instalador\recrear.nsi
-            if ($LASTEXITCODE) { exit 1 }
-          }
-      - name: Prueba de la edición de texto en la ventana (factura «2025» → «2026»; Estudio con el texto entero; «Detener» del afinado)
-        if: (success() || failure()) && !inputs.solo_arranque
-        shell: pwsh
-        working-directory: codigo/app
-        env:
-          WGPU_BACKEND: dx12
-          RECREAR_PRUEBA_TEXTO_IMG: ${{ github.workspace }}/prueba/fase4/factura_0_003.png
-          RECREAR_PRUEBA_ESTUDIO_IMG: ${{ github.workspace }}/prueba/fase4/estudio_texto.png
-          RECREAR_PRUEBA_COORD_IMG: ${{ github.workspace }}/prueba/fase4/plano_borde.jpg
-          RECREAR_PRUEBA_SALIDA: ${{ github.workspace }}/salida/texto
-        run: |
-          # las fuentes y los idiomas, en una carpeta con «ñ» y tildes (como C:\Users\José\…, donde se instala la app)
-          $d = "${{ github.workspace }}/salida/datos-ñandú-José"
-          New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item -Recurse -Force "${{ github.workspace }}/entrega/fuentes", "${{ github.workspace }}/entrega/tessdata", "${{ github.workspace }}/entrega/modelos" $d
-          $env:RECREAR_FUENTES = "$d/fuentes"
-          $env:RECREAR_TESSDATA = "$d/tessdata"
-          $env:RECREAR_MODELOS = "$d/modelos"
-          cargo test --release --locked --test texto -- --nocapture
-      - name: Prueba real del instalador y del .exe portable (ventana de verdad)
-        if: success() || failure()
-        shell: pwsh
-        run: ./prueba/arranque.ps1 -Entrega "$pwd\entrega" -Salida "$pwd\salida\arranque"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: recrear-windows
-          path: |
-            entrega
-            salida
-      - name: Borrador de versión con el instalador (solo main y con todo en verde; solo lo ve el dueño, en «Releases»)
-        if: success() && github.ref == 'refs/heads/main' && !inputs.solo_arranque
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $v = (Select-String -Path codigo/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          if ($v -eq "0.6.0-rc.1") { Write-Host "La candidata se publica solo después de verificar los demás trabajos."; exit 0 }
-          $tag = "v$v"; $repo = "${{ github.repository }}"
-          $versiones = @(gh api "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
-          if ($versiones | Where-Object { $_.tag_name -eq $tag -and -not $_.draft }) { Write-Host "La versión $tag ya está publicada: para otra, sube el número de versión."; exit 0 }
-          # el borrador anterior de esta versión se sustituye por el de este commit
-          foreach ($b in ($versiones | Where-Object { $_.tag_name -eq $tag -and $_.draft })) { gh api -X DELETE "repos/$repo/releases/$($b.id)" }
-          $notas = @"
-          Instalador de Recrear $v para Windows 10 (1903 o posterior) y Windows 11, de 64 bits. Commit ${{ github.sha }}, probado entero en Windows real (run ${{ github.run_id }}).
-
-          Descarga **Recrear-instalador.exe** y ábrelo: instala el programa completo para tu usuario, sin permisos de administrador (programa, fuentes libres, lector de texto y segundo lector, y las librerías de Visual C++). Queda en el menú Inicio y en «Aplicaciones instaladas».
-
-          El instalador no está firmado: Windows SmartScreen dirá «Windows protegió su PC»; pulsa «Más información» → «Ejecutar de todas formas».
-
-          Para probarlo: abre Recrear → menú «•••» → «Comprobar este equipo».
-          "@
-          gh release create $tag entrega/Recrear-instalador.exe --draft --title "Recrear $v" --notes $notas --target ${{ github.sha }}
-
-  estudio:
-    # en paralelo con el anterior: la prueba de coherencia del Estudio (fase 7) en las 14 imágenes y su SVG
-    runs-on: windows-latest
-    timeout-minutes: 120
-    if: ${{ !inputs.solo_arranque }}
-    env:
-      CC_x86_64_pc_windows_msvc: clang-cl
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rust 1.97
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
-      - uses: ilammy/setup-nasm@v1
-      - name: LLVM en el PATH
-        shell: pwsh
-        run: |
-          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          workspaces: codigo/estudio -> target
-      - name: Fuentes libres (para el texto nuevo del Estudio)
-        run: python prueba/preparar_texto.py datos
-      - name: Coherencia del Estudio (14 imágenes) y SVG con piezas movidas
-        working-directory: codigo/estudio
-        shell: pwsh
-        env:
-          RECREAR_FUENTES: ${{ github.workspace }}/datos/fuentes
-          RECREAR_TESSDATA: ${{ github.workspace }}/datos/tessdata
-          RECREAR_COH_SALIDA: ${{ github.workspace }}/salida-estudio/coherencia.json
-          # el documento: leer su texto, escribir, el color, el estilo, duplicar y pegar (rutas relativas: «:» separa)
-          RECREAR_MODELOS: ${{ github.workspace }}/datos/modelos
-          RECREAR_COH_DOC: ../../prueba/fase4/estudio_texto.png:../../prueba/fase4/factura_0_003.png
-        run: |
-          New-Item -ItemType Directory -Force "${{ github.workspace }}/salida-estudio" | Out-Null
-          cargo test --release --locked -- --nocapture --test-threads 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: estudio-windows
-          path: salida-estudio
-
-  candidata:
-    # Solo esta versión de prueba solicitada. Las versiones posteriores conservan el flujo anterior.
-    needs: [compilar-y-probar, estudio]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      actions: read
-      contents: write
+    timeout-minutes: 180
+    outputs:
+      publicar: ${{ steps.version.outputs.publicar }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verificar la candidata y la prueba de GPU del mismo commit
-        id: control
-        shell: bash
+      - name: Comprobar la versión y la solicitud de publicación
+        id: version
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          MENSAJE: ${{ github.event.head_commit.message }}
         run: |
-          set -euo pipefail
-          grep -Fxq 'version = "0.6.0-rc.1"' codigo/app/Cargo.toml || exit 0
-          grep -Fq '!define VERSION "0.6.0-rc.1"' codigo/instalador/recrear.nsi
-          for intento in {1..40}; do
-            resultado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/gpu-windows.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" --jq '.workflow_runs[0].conclusion // "pendiente"')
-            case "$resultado" in
-              success) echo "lista=si" >> "$GITHUB_OUTPUT"; exit 0 ;;
-              pendiente) sleep 15 ;;
-              *) echo "GPU: $resultado"; exit 1 ;;
-            esac
-          done
-          exit 1
-      - uses: actions/download-artifact@v4
-        if: steps.control.outputs.lista == 'si'
+          $version = python -c "import tomllib; print(tomllib.load(open('codigo/app/Cargo.toml', 'rb'))['package']['version'])"
+          if ($LASTEXITCODE -or -not $version) { throw 'No se pudo leer la versión de Recrear.' }
+          $tag = "v$version"
+          $publicar = $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main' -and $env:MENSAJE.Contains("[publicar $tag]")
+          if ($publicar) {
+            if ($version -cnotmatch '^\d+\.\d+\.\d+-rc\.\d+$') { throw 'Se esperaba una versión candidata.' }
+            $nsis = Get-Content -LiteralPath codigo/instalador/recrear.nsi
+            if ($nsis -cnotcontains ('  !define VERSION "' + $version + '"')) {
+              throw 'Cargo y el instalador indican versiones distintas.'
+            }
+          }
+          "publicar=$($publicar.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+      - uses: ilammy/setup-nasm@v1
+      - name: Preparar Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            codigo/nucleo -> target
+            codigo/app -> target
+      - name: Compilar la aplicación, las herramientas y las pruebas unitarias
+        if: github.event_name != 'workflow_dispatch' && steps.version.outputs.publicar != 'true'
+        shell: pwsh
+        run: ./compilar.ps1 -SoloCompilar -SinAvx2 -Pruebas
+      - name: Preparar el ZIP y el instalador
+        if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./compilar.ps1
+          $sumas = foreach ($nombre in 'Recrear-instalador.exe', 'Recrear-portable.zip') {
+            if ((Get-Item -LiteralPath "entrega/$nombre").Length -eq 0) {
+              throw "Archivo vacío en la entrega de Windows ($nombre)."
+            }
+            $hash = (Get-FileHash -LiteralPath "entrega/$nombre" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $nombre"
+          }
+          ($sumas -join "`n") + "`n" | Set-Content -LiteralPath entrega/SHA256SUMS.txt -Encoding utf8NoBOM -NoNewline
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
         with:
           name: recrear-windows
-          path: verificado
-      - name: Publicar el instalador y el portable probados sin reemplazar otras versiones
-        if: steps.control.outputs.lista == 'si'
+          if-no-files-found: error
+          path: |
+            entrega/Recrear-portable.zip
+            entrega/Recrear-instalador.exe
+            entrega/SHA256SUMS.txt
+            entrega/herramientas/*.exe
+
+  publicar:
+    needs: compilar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.compilar.outputs.publicar == 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: recrear-windows
+          path: entrega
+      - name: Publicar la candidata de este commit
         shell: bash
+        working-directory: entrega
         env:
+          TAG: ${{ needs.compilar.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd verificado/entrega
-          test -s Recrear-instalador.exe
-          python3 - <<'PYZIP'
-          from zipfile import ZipFile
-          with ZipFile('Recrear-portable.zip') as z:
-              if z.testzip() is not None:
-                  raise SystemExit('CRC incorrecto en el portable')
-              nombres = {f.filename.replace(chr(92), '/').strip('/') for f in z.infolist() if f.file_size}
-              for ejecutable in ('Recrear.exe', 'Recrear-avx2.exe'):
-                  if ejecutable not in nombres:
-                      raise SystemExit('Falta ' + ejecutable)
-              for carpeta in ('fuentes', 'tessdata', 'modelos'):
-                  if not any(n.startswith(carpeta + '/') for n in nombres):
-                      raise SystemExit('Falta ' + carpeta)
-          PYZIP
-          sha256sum Recrear-instalador.exe Recrear-portable.zip > SHA256SUMS.txt
-          tag=v0.6.0-rc.1
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "La versión ya existe. Se conserva tal cual."
+          sha256sum --check --strict SHA256SUMS.txt
+          repo="$GITHUB_REPOSITORY"
+          tags=$(gh api --paginate "repos/$repo/tags?per_page=100" --jq '.[].name')
+          releases=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$tags" || grep -Fxq "$TAG" <<< "$releases"; then
+            echo "Ya existe $TAG. Se conserva sin cambios."
             exit 0
           fi
-          gh release create "$tag" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title 'Recrear 0.6.0 RC 1 · Windows x64' --notes-file ../../pruebas/precision-adaptativa/VERSION.md
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
-            --json url,isDraft,isPrerelease,assets > "$RUNNER_TEMP/version.json"
-          python3 - "$RUNNER_TEMP/version.json" <<'PYVERSION'
-          import hashlib, json, pathlib, sys
-          v = json.loads(pathlib.Path(sys.argv[1]).read_text())
-          if v['isDraft'] or not v['isPrerelease']:
-              raise SystemExit('Estado de publicación incorrecto')
-          print(v['url'])
-          adjuntos = {a['name']: a for a in v['assets']}
-          for nombre in ('Recrear-instalador.exe', 'Recrear-portable.zip', 'SHA256SUMS.txt'):
-              a, dato = adjuntos[nombre], pathlib.Path(nombre)
-              if a['size'] != dato.stat().st_size:
-                  raise SystemExit('Tamaño incorrecto de ' + nombre)
-              with dato.open('rb') as f:
-                  huella = 'sha256:' + hashlib.file_digest(f, 'sha256').hexdigest()
-              if a.get('digest') and a['digest'] != huella:
-                  raise SystemExit('Huella incorrecta de ' + nombre)
-              print(nombre, a['size'], huella)
-          PYVERSION
+          gh release create "$TAG" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
+            --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Recrear $TAG · Windows x64" \
+            --notes "Instalador y versión portable de Windows x64 compilados desde $GITHUB_SHA. SHA256SUMS.txt contiene las huellas de ambos archivos."

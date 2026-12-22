@@ -1,5 +1,4 @@
 //! rasterBrowser de workers/nucleo.js: la cobertura tal como la pinta Skia (OffscreenCanvas 2D del navegador).
-//! Comprobado contra Chrome 153: 300 de 300 casos aleatorios iguales píxel a píxel (pruebas/fase-1/pintado-skia).
 //! El lienzo del núcleo crece y nunca encoge dentro de un análisis, y su tamaño cambia el antialiasing en el borde
 //! inferior y derecho. Por eso cada llamada recibe el tamaño que tendría el lienzo en ese momento (el máximo de
 //! los anchos y altos pedidos hasta ella, en el orden del núcleo): así el resultado no depende del hilo que la pinte.

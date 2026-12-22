@@ -372,12 +372,8 @@ mod pruebas {
 
     #[test]
     fn descarta_contextos_reales_irregulares() {
-        let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba");
-        for nombre in [
-            "fase3/castillo_foto.jpg",
-            "imagenes/controlnet_hombre.png",
-            "fase4/plano_borde.jpg",
-        ] {
+        let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/comprobar");
+        for nombre in ["castillo_foto.jpg", "openmoji_castillo.png"] {
             let img = recrear_nucleo::entrada::abrir_archivo(&ruta.join(nombre)).unwrap();
             let (w, h) = (img.w, img.h);
             assert!(

@@ -558,7 +558,6 @@ dependencies = [
  "rayon",
  "regex",
  "ryu",
- "serde_json",
  "sha2",
  "skia-bindings",
  "skia-safe",

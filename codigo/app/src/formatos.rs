@@ -111,6 +111,15 @@ fn limites() -> image::Limits {
     lim
 }
 
+pub(crate) fn png_rgb(b:&[u8])->Result<Imagen,String>{
+    if !b.starts_with(b"\x89PNG\r\n\x1a\n") || b.get(24..26)!=Some(&[8,2]) {
+        return Err("Se requiere un PNG RGB de 8 bits por canal.".into());
+    }
+    let a=raster(b,image::ImageFormat::Png)?;
+    if a.im.premul.is_some(){return Err("Para transparencias usa la apertura normal.".into());}
+    Ok(a.im)
+}
+
 fn raster(b: &[u8], f: image::ImageFormat) -> Result<Abierto, String> {
     // primero el tamaño (sin reservar nada), luego la imagen
     let mut r = image::ImageReader::with_format(std::io::Cursor::new(b), f);
@@ -138,6 +147,15 @@ fn escala_dibujo(w0: f64, h0: f64, minimo: f64) -> f64 {
 /// SVG (o SVGZ) dibujado con resvg y las fuentes del sistema; devuelve RGBA premultiplicado.
 fn svg(b: &[u8], nivel: u8) -> Result<(usize, usize, Vec<u8>, u8), String> {
     use resvg::{tiny_skia, usvg};
+    // El mapa de selección utiliza las dimensiones exactas de la partición.
+    // Ampliarla al mínimo de previsualización desalinearía los grupos pequeños.
+    if let Some(b) = crate::bloques::leer(b) {
+        let (w,h)=(b.w as usize,b.h as usize);
+        comprobar_tam(w,h)?;
+        let factor=muestreo::factor(w,h,nivel);
+        let pm=b.pintar(b.w*factor as u32,b.h*factor as u32,false)?;
+        return Ok((w,h,muestreo::reducir(pm,w,h,factor)?,factor))
+    }
     let datos: Vec<u8> = fnuc::svgz(b).map(String::into_bytes).unwrap_or_else(|| b.to_vec());
     let fr = usvg::FontdbResolver::system();
     let res = usvg::Resolvers { font: &fr, ..usvg::Resolvers::default() };
@@ -192,6 +210,23 @@ mod pruebas {
     use super::*;
 
     #[test]
+    fn png_numerico_conserva_canales_y_rechaza_otras_profundidades() {
+        let mut b=Vec::new();
+        {
+            let mut e=png::Encoder::new(&mut b,2,1);
+            e.set_color(png::ColorType::Rgb);
+            e.set_depth(png::BitDepth::Eight);
+            e.set_source_gamma(png::ScaledFloat::new(1.0));
+            e.write_header().unwrap().write_image_data(&[0,72,192,48,0,255]).unwrap();
+        }
+        let imagen=png_rgb(&b).unwrap();
+        assert_eq!(imagen.rgba,[0,72,192,255,48,0,255,255]);
+        assert!(png_rgb(&b[..17]).is_err());
+        b[24]=16;
+        assert!(png_rgb(&b).is_err());
+    }
+
+    #[test]
     fn sobre_blanco_igual_que_el_nucleo() {
         // de_premul y de_rgba dan lo mismo que entrada::sobre_blanco para cada pareja (valor, alfa)
         for a in 0..=255u32 { for v in (0..=255u32).step_by(5) {
@@ -206,7 +241,7 @@ mod pruebas {
 
     #[test]
     fn pdf_alargado_no_se_recorta_en_silencio() {
-        let mut b = include_bytes!("../../../prueba/formatos/documento.pdf").to_vec();
+        let mut b = include_bytes!("../comprobar/documento.pdf").to_vec();
         let i = b.windows(7).position(|v| v == b"595 842").unwrap();
         b[i..i + 7].copy_from_slice(b"25000 1");
         let mensaje = pdf(&b, 0, Path::new("."), 1).err().expect("PDF sin recortar");
@@ -225,7 +260,7 @@ mod pruebas {
 
     #[test]
     fn el_nivel_vectorial_no_cambia_un_raster() {
-        let b = include_bytes!("../../../prueba/formatos/castillo.webp");
+        let b = include_bytes!("../comprobar/castillo.webp");
         let abrir = |nivel| abrir_con_muestreo("foto.webp", b, 0, Path::new("."), nivel).unwrap().unwrap();
         let (a, b) = (abrir(1), abrir(8));
         assert_eq!((a.muestreo, b.muestreo), (1, 1));
@@ -250,18 +285,18 @@ mod pruebas {
         }
     }
 
-    /// Variantes dañadas (cortadas, bytes cambiados, cabecera alterada) de cada archivo de prueba/formatos: Ok o un error
+    /// Variantes dañadas (cortadas, bytes cambiados, cabecera alterada) de cada formato de la app. Ok o un error
     /// para el usuario, nunca un pánico. Semilla fija. RECREAR_ROTOS_N cambia cuántas por archivo (por defecto 150).
     #[test]
     fn formatos_danados_no_cierran_la_app() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/formatos");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("comprobar");
         let n: usize = std::env::var("RECREAR_ROTOS_N").ok().and_then(|v| v.parse().ok()).unwrap_or(150);
         let mut x: u64 = 0x5EED_2026_1219_0002;
         let mut az = |m: usize| -> usize { x ^= x >> 12; x ^= x << 25; x ^= x >> 27; (x.wrapping_mul(0x2545_F491_4F6C_DD1D) % m.max(1) as u64) as usize };
         let (mut ok, mut err, mut malos) = (0, 0, Vec::new());
         for e in std::fs::read_dir(&dir).unwrap() {
             let p = e.unwrap().path();
-            if p.extension().is_some_and(|x| x == "py") { continue; }
+            if !matches!(p.extension().and_then(|x| x.to_str()), Some("webp" | "tif" | "svg" | "pdf")) { continue; }
             let nombre = p.file_name().unwrap().to_string_lossy().into_owned();
             let orig = std::fs::read(&p).unwrap();
             for k in 0..n {

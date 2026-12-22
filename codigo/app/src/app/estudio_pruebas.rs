@@ -107,6 +107,7 @@ fn ventana(ancho: f32, alto: f32, tema: egui::Theme) -> Harness<'static, App> {
                 ori: 1,
             };
             let doc = trabajo::Documento {
+                nativa: None,
                 muestreo: 1,
                 nombre: "formas.png".into(),
                 ruta: "formas.png".into(),
@@ -439,8 +440,17 @@ fn identificar_con_seleccion_usa_solo_el_original_al_confirmar() {
     pulsar(&mut h, "Clave de API de WhatFontIs");
     h.input_mut()
         .events
-        .push(egui::Event::Text("solo-para-pruebas".into()));
+        .push(egui::Event::Text("reemplazar".into()));
     h.run_steps(3);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::Paste("  solo-para-pruebas\r\n".into()));
+    h.run_steps(3);
+    h.input_mut().events.push(egui::Event::Paste("una\notra".into()));
+    h.run_steps(3);
+    h.get_by_label("Pega una sola línea de texto con la clave.");
+    h.get_by_label("Pegar");
+    assert_eq!(h.state().estudio().unwrap().sel.len(), 3);
     assert!(h.query_all_by_value("solo-para-pruebas").next().is_none());
     assert_eq!(CONSULTAS.load(Ordering::SeqCst), 0);
     pulsar(&mut h, "Enviar recorte a WhatFontIs");
@@ -707,4 +717,32 @@ fn contraste_local_cruza_dos_lineas_y_aplica_una_fuente_deshacible() {
     assert_eq!(anterior.wt, 700);
     assert_eq!(anterior.size, 26.);
     assert_eq!(anterior.tracking, 0.);
+}
+
+#[test]
+fn edicion_directa_en_copia_mantiene_original_y_compara() {
+    let mut h = Harness::builder().with_size([1150., 820.]).with_max_steps(100).build_eframe(|cc| {
+        let datos = include_bytes!("../../comprobar/documento.pdf");
+        let d = trabajo::abrir_bytes_nivel("prueba.pdf", datos, 0, 1).unwrap();
+        let tex = textura(&cc.egui_ctx, "página", d.im.w, d.im.h, &d.im.rgba);
+        App { doc: Some(Arc::new(d)), tex_orig: Some(tex), ..App::default() }
+    });
+    h.run_steps(4);
+    pulsar(&mut h, "Editar original en copia");
+    esperar_etiqueta(&mut h, "Contenido del tramo");
+    pulsar(&mut h, "Contenido del tramo");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::Text("Muestra".into()));
+    h.run_steps(3);
+    pulsar(&mut h, "Comprobar cambios");
+    esperar_etiqueta(&mut h, "Guardar copia editada");
+    pulsar(&mut h, "Diferencias");
+    h.get_by_label_contains("píxeles distintos en la página");
+    pulsar(&mut h, "Restaurar objeto");
+    assert!(h.query_by_label("Guardar copia editada").is_none());
+    pulsar(&mut h, "Volver al original");
+    assert!(h.state().directo.is_none());
+    assert!(h.state().rec.is_none());
+    assert_eq!(h.state().doc.as_ref().unwrap().nativa.as_ref().unwrap().original(), include_bytes!("../../comprobar/documento.pdf"));
 }

@@ -57,16 +57,18 @@ impl Curva {
 /// Una ventana tiene como máximo 160 000 píxeles. Dos acumuladores de 32 bits
 /// bastan para los recuentos, los cuadrados requieren un total de 64 bits.
 #[inline]
-pub(super) fn error(buf: &[u8], referencia: &[u8], umbral: i32) -> (usize, usize, i64) {
+pub(super) fn error(buf: &[u8], referencia: &[u8], umbral: i32, detalle: bool) -> (usize, usize, i64) {
     let (mut nv, mut nf, mut s2) = (0u32, 0u32, 0i64);
     let umbral = umbral.max(6);
+    // En la pasada final también contamos las diferencias de un solo nivel.
+    let fino = if detalle { 0 } else { 6 };
     for (p, q) in buf.chunks_exact(4).zip(referencia.chunks_exact(4)) {
         let a = p[0] as i32 - q[0] as i32;
         let b = p[1] as i32 - q[1] as i32;
         let c = p[2] as i32 - q[2] as i32;
         let d = a.abs().max(b.abs()).max(c.abs());
         s2 += (a * a + b * b + c * c) as i64;
-        nf += (d > 6) as u32;
+        nf += (d > fino) as u32;
         nv += (d > umbral) as u32;
     }
     (nv as usize, nf as usize, s2)
@@ -123,12 +125,14 @@ mod pruebas {
     fn cortes_rgb_y_suma_sin_desbordar() {
         let blanco = vec![255; 640_000];
         assert_eq!(
-            error(&blanco, &vec![0; 640_000], 254),
+            error(&blanco, &vec![0; 640_000], 254, false),
             (160_000, 160_000, 31_212_000_000)
         );
         for d in 0..=255u8 {
             for t in [1, 6, 7, 8, 126, 254, 255] {
-                let a = error(&[0, 0, d, 255], &[0; 4], t);
+                let a = error(&[0, 0, d, 255], &[0; 4], t, false);
+                let fino = error(&[0, 0, d, 255], &[0; 4], t, true);
+                assert_eq!(fino, (a.0, usize::from(d != 0), a.2));
                 assert_eq!(
                     a,
                     (

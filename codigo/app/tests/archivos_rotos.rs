@@ -34,17 +34,20 @@ fn variante(orig: &[u8], az: &mut Azar) -> Vec<u8> {
 
 #[test]
 fn archivos_rotos_no_cierran_la_app() {
-    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba");
-    let semillas = [("imagenes/openmoji_castillo.png", "x.png"), ("fase3/castillo_foto.jpg", "x.jpg"), ("formatos/castillo.tif", "x.tif"), ("fase3/punto_1x1.png", "y.png")];
+    let semillas = [
+        ("openmoji_castillo.png", include_bytes!("../comprobar/openmoji_castillo.png").to_vec()),
+        ("castillo_foto.jpg", include_bytes!("../comprobar/castillo_foto.jpg").to_vec()),
+        ("castillo.tif", include_bytes!("../comprobar/castillo.tif").to_vec()),
+        ("punto_1x1.png", recrear_app::trabajo::png_rgba(1, 1, &[0, 0, 0, 255]).unwrap()),
+    ];
     let n: usize = std::env::var("RECREAR_ROTOS_N").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
     let mut az = Azar(0x5EED_2026_1219_0001);
     let (mut abiertos, mut errores, mut recreados) = (0usize, 0usize, 0usize);
     let mut panicos: Vec<String> = Vec::new();
-    for (ruta, nombre) in semillas {
-        let orig = std::fs::read(raiz.join(ruta)).unwrap_or_else(|e| panic!("falta {ruta}: {e}"));
+    for (ruta, orig) in semillas {
         for k in 0..n {
             let b = variante(&orig, &mut az);
-            let r = entrada::atrapar(|| entrada::abrir_con_nombre(nombre, &b));
+            let r = entrada::atrapar(|| entrada::abrir_con_nombre(ruta, &b));
             match r {
                 Err(e) => panicos.push(format!("{ruta} variante {k} ({} bytes): pánico al abrir: {}", b.len(), entrada::texto_panico(&*e))),
                 Ok(Err(_)) => errores += 1,
@@ -54,7 +57,7 @@ fn archivos_rotos_no_cierran_la_app() {
                     // las pequeñas se recrean: puede salir un error para el usuario, nunca un pánico que escape
                     if im.w * im.h <= 120_000 && k % 8 == 0 {
                         let o = nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false };
-                        match entrada::atrapar(|| entrada::recrear(nombre, &im, &o)) {
+                        match entrada::atrapar(|| entrada::recrear(ruta, &im, &o)) {
                             Err(e) => panicos.push(format!("{ruta} variante {k}: pánico al recrear: {}", entrada::texto_panico(&*e))),
                             // recrear atrapa sus pánicos y los da como «fallo interno»: también cuentan como fallo del motor
                             Ok(Err(m)) if m.contains("fallo interno") => panicos.push(format!("{ruta} variante {k}: {m}")),

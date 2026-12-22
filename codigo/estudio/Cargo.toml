@@ -9,9 +9,6 @@ recrear-nucleo = { path = "../nucleo" }
 recrear-texto = { path = "../texto" }
 skia-safe = "0.159.0"
 
-[dev-dependencies]
-png = "0.18"
-
 [profile.release]
 lto = "thin"
 

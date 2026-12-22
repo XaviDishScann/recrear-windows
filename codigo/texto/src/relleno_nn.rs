@@ -3,7 +3,6 @@
 //! dibujo o textura (fotos, ilustraciones); lo liso sigue con la continuación armónica, exacta en fondos planos.
 //! La red ve un cuadrado de la imagen alrededor del hueco, con contexto (el doble del hueco, al menos 256 px), a
 //! 512 × 512, y solo se toma lo que da dentro del hueco.
-//! Medido en OTR (texto superpuesto a fotos, frente a la foto limpia, la misma máscara): pruebas/benchmarks-texto/fase1.
 //!
 //! Archivo: migan.onnx en la carpeta «modelos» (la de lector_nn). Sin él, la copia de parches de siempre.
 //! RECREAR_SIN_RELLENO_NN=1 lo apaga.

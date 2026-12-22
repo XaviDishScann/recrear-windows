@@ -320,7 +320,7 @@ fn planificar(zonas: &[[usize; 4]], ancho: usize, alto: usize) -> Vec<Vec<usize>
 
 /// Una tanda (pmPieza): hasta 16 nodos de una pieza. Devuelve los nodos movidos (subtrazado, índice, nodo nuevo).
 /// Devuelve los nodos movidos, sus nuevas posiciones y los píxeles que dejaron de no coincidir en la zona de cada uno.
-fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32) -> (usize, Vec<(usize, usize, Node)>, usize) {
+fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32, detalle: bool) -> (usize, Vec<(usize, usize, Node)>, usize) {
     let pz = &sc.piezas[t.pieza];
     let cajas: Vec<(usize, usize, Caja)> = t.nodos.iter().map(|&(s, i)| (s, i, caja_nodo(&pz.paths[s], i, sc.w, sc.h))).filter(|c| c.2[2] >= 2 && c.2[3] >= 2 && c.2[2] * c.2[3] <= 160000).collect();
     if cajas.is_empty() { return (0, vec![], 0); }
@@ -353,7 +353,10 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
     let mut curva = ensayo::Curva::default();
     let mut visibles: Vec<_> = if entera { (0..paths.len()).collect() } else { Vec::new() };
     let mut movidos = 0usize; let mut cambios = Vec::new(); let mut arreglados = 0usize;
-    let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| u.0 < v.0 || (u.0 == v.0 && (u.1 < v.1 || (u.1 == v.1 && u.2 < v.2)));
+    // En detalle, evitar intercambiar un píxel exacto por una mejora de otro.
+    let menor = |u: (usize, usize, i64), v: (usize, usize, i64)| {
+        if detalle { u.0 <= v.0 && u.1 <= v.1 && u.2 < v.2 } else { u < v }
+    };
     let formato = g.image_info().color_type();
     let info = |w: i32, h: i32| ImageInfo::new((w, h), formato, AlphaType::Premul, None);
     let mut buf = Vec::new();
@@ -388,7 +391,7 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
             if let Some(capa) = &encima { cv.draw_image(capa, (0, 0), None); }
             cv.restore();
             assert!(g.read_pixels(&info_lectura, buf, (sw * 4) as usize, (sx, sy)));
-            ensayo::error(buf, &refpx, thr)
+            ensayo::error(buf, &refpx, thr, detalle)
         };
         let n = paths[s].len();
         let (q, pr, nx) = (paths[s][i].clone(), paths[s][(i + n - 1) % n].clone(), paths[s][(i + 1) % n].clone());
@@ -397,7 +400,8 @@ fn afinar_tanda(sc: &Escena, idx: &Indice, t: &Tanda, original: &[u8], thr: i32)
         let tl = { let v = crate::jsm::hypot2(tx, ty); if v == 0.0 { 1.0 } else { v } }; tx /= tl; ty /= tl;
         let ini = err(&paths, &mut g, &mut buf); let mut e0 = ini;
         let mueve = |paths: &mut Vec<Vec<Node>>, dx: f64, dy: f64| { let q = &mut paths[s][i]; q.x += dx; q.y += dy; q.ix += dx; q.iy += dy; q.ox += dx; q.oy += dy; };
-        for paso in PASOS {
+        let pasos: &[f64] = if detalle { &[0.125, 0.0625, 0.03125, 0.015625] } else { &PASOS };
+        for &paso in pasos {
             for (ux, uy) in [(-ty, tx), (tx, ty)] {
                 let mut prueba = |ux: f64, uy: f64, paths: &mut Vec<Vec<Node>>, e0: &mut (usize, usize, i64)| -> bool {
                     let mut mejoro = false;
@@ -421,6 +425,23 @@ pub fn precision_maxima_con(sc: &mut Escena, original: &[u8], tol: f64, ctl: &Co
     corregir(sc, original, &*cmp, &mut log, t0);
     log
 }
+/// Comparar el render completo. Las ventanas de nodos pueden solaparse.
+fn medir_detalle(px: &[u8], original: &[u8]) -> (usize, usize, i64) {
+    assert_eq!(px.len(), original.len());
+    px.chunks(640_000).zip(original.chunks(640_000)).map(|(p,q)| {
+        let (fuera, _, s2) = ensayo::error(p, q, 8, true);
+        let distintos = p.chunks_exact(4).zip(q.chunks_exact(4)).filter(|(a,b)| a != b).count();
+        (fuera, distintos, s2)
+    }).fold((0,0,0), |a,b| (a.0+b.0, a.1+b.1, a.2+b.2))
+}
+
+#[test]
+fn auditoria_cuenta_exactos_umbral_y_magnitud() {
+    let px = [8,0,0,255, 0,9,2,255, 0,0,0,255];
+    let original = [0,0,0,255, 0,0,0,255, 0,0,0,255];
+    assert_eq!(medir_detalle(&px, &original), (1, 2, 149));
+}
+
 /// Solo el afinado de los contornos (sin la corrección exacta, para quien la hace aparte, como la app), con su control.
 pub fn afinar_contornos(sc: &mut Escena, original: &[u8], tol: f64, ctl: &Control) -> Registro { afinar_contornos_con(sc, original, tol, ctl).0 }
 fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: &Control) -> (Registro, Box<dyn crate::comparar::Sesion + 'a>) {
@@ -430,12 +451,15 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
     let (w, h) = (sc.w, sc.h);
     // las comparaciones a tamaño real (en la CPU, o en la GPU si hay un comparador instalado: mismo resultado)
     let cmp = crate::comparar::sesion(original, w, h);
+    let mut detalle = false;
     let mut previo = None;
     for r in 1..=12 {
         if ctl.parar() { log.parado = true; break; }
         // el mapa de lo que no coincide, a tamaño real, y su tabla de sumas
         let px = previo.take().unwrap_or_else(|| pintar(sc, false));
         let (m, malos) = cmp.mapa(&px, thr);
+        let referencia = detalle.then(|| medir_detalle(&px, original));
+        let mut anteriores = Vec::new();
         drop(px);
         if r == 1 { log.malos0 = malos; } log.malos = malos;
         ctl.empezar_ronda(r, malos);
@@ -518,27 +542,57 @@ fn afinar_contornos_con<'a>(sc: &mut Escena, original: &'a [u8], tol: f64, ctl: 
             let res: Vec<_> = (0..ola.len()).into_par_iter().with_max_len(1).map(|_| {
                 let ti = ola[cursor.fetch_add(1, Relaxed)];
                 if ctl.parar() { return (ti, 0, vec![]); }
-                let (mv, cambios, arreglados) = afinar_tanda(sc, &idx, &tandas[ti], original, thr);
+                let (mv, cambios, arreglados) = afinar_tanda(sc, &idx, &tandas[ti], original, thr, detalle);
                 ctl.hechas.fetch_add(1, Relaxed); ctl.arreglados.fetch_add(arreglados, Relaxed); ctl.movidos.fetch_add(mv, Relaxed);
                 (ti, mv, cambios) }).collect();
             for (ti, mv, cambios) in res {
                 log.probados += tandas[ti].nodos.len();
-                if mv > 0 { movidos += mv; let p = &mut sc.piezas[tandas[ti].pieza]; for (s, i, q) in cambios { p.paths[s][i] = q; } p.bb = caja_pieza(&p.paths); }
+                if mv > 0 {
+                    movidos += mv;
+                    let k = tandas[ti].pieza;
+                    let p = &mut sc.piezas[k];
+                    for (s, i, q) in cambios {
+                        let anterior = std::mem::replace(&mut p.paths[s][i], q);
+                        if detalle { anteriores.push((k, s, i, anterior)); }
+                    }
+                    p.bb = caja_pieza(&p.paths);
+                }
             }
             if medido.elapsed().as_secs() >= 20 { ctl.malos.store(cmp.distintos(&pintar(sc, false), thr), Relaxed); ctl.arreglados.store(0, Relaxed); medido = std::time::Instant::now(); }
+        }
+        if let Some(a) = referencia {
+            if movidos > 0 {
+                let px = pintar(sc, false);
+                let b = medir_detalle(&px, original);
+                let tras = cmp.distintos(&px, thr);
+                if tras > malos || b.0 > a.0 || b.1 > a.1 || b.2 > a.2 {
+                    for (k, s, i, q) in anteriores { sc.piezas[k].paths[s][i] = q; }
+                    for p in &mut sc.piezas { p.bb = caja_pieza(&p.paths); }
+                    ctl.movidos.fetch_sub(movidos, Relaxed);
+                } else {
+                    log.movidos += movidos;
+                    log.malos = tras;
+                }
+            }
+            break;
         }
         log.movidos += movidos;
         if log.parado {
             if movidos > 0 { log.malos = cmp.distintos(&pintar(sc, false), thr); }
             break;
         }
-        if movidos == 0 { break; }
+        if movidos == 0 {
+            // Aunque ningún salto de 1/16 sirva, uno de 1/64 puede mejorar el borde.
+            detalle = true;
+            continue;
+        }
         let px = pintar(sc, false); let tras = cmp.distintos(&px, thr);
         ctl.malos.store(tras, Relaxed); ctl.arreglados.store(0, Relaxed);
         let mejora = log.malos.saturating_sub(tras) as f64;
         let minimo = 0.01 * log.malos as f64;
         log.malos = tras;
-        if mejora <= minimo { break; }
+        // Una última pasada subpíxel dentro del límite de 12 rondas.
+        detalle = mejora <= minimo;
         previo = Some(px);
     }
     if ctl.ronda.load(Relaxed) == 0 { log.malos = cmp.distintos(&pintar(sc, false), thr); }
@@ -607,7 +661,24 @@ pub fn exacta_robusta(base: &[u8], original: &[u8], w: usize, h: usize) -> Vec<(
     };
     // la máscara puede venir hecha de la GPU (mismo resultado bit a bit); si no, se mira píxel a píxel
     let mk = crate::comparar::vecinos(base, original, w, h);
-    let malo = |x: usize, y: usize| -> bool { match &mk { Some(m) => m[y * w + x] != 0, None => malo(x, y) } };
+    let malo = |x: usize, y: usize| -> bool {
+        // La vecindad no incluye el exterior del lienzo. En la primera y
+        // última fila/columna otro rasterizador puede redondear el recorte
+        // de una curva de forma distinta aunque todos los vecinos coincidan.
+          if x == 0 || y == 0 || x + 1 == w || y + 1 == h ||
+              match &mk { Some(m) => m[y * w + x] != 0, None => malo(x, y) } {
+              return true;
+          }
+          // Una curva subpíxel puede variar un nivel en otro visor aunque el
+          // pintor local redondee todo el entorno al color del fondo. Proteger
+          // también el borde de los detalles que solo quedan en el original.
+          let c = ori((y * w + x) * 4);
+          for fila in (y - 1)..=(y + 1) {
+              let i = (fila * w + x) * 4;
+              if ori(i - 4) != c || ori(i) != c || ori(i + 4) != c { return true; }
+          }
+          false
+    };
     let filas: Vec<Vec<(u32, u32, u32, u32)>> = (0..h).into_par_iter().map(|y| {
         let mut v = Vec::new(); let mut x = 0usize;
         while x < w {
@@ -646,6 +717,23 @@ pub fn svg_con_exacta(svg: &str, exacta: &[([u8; 3], Vec<u32>)]) -> String {
 #[cfg(test)]
 mod pruebas_control {
     use super::*;
+    #[test]
+    fn correccion_cubre_borde_detalle_y_conserva_zona_uniforme() {
+        let base = [207, 207, 207, 255].repeat(9 * 9);
+        let mut original = base.clone();
+        original[4 * (4 * 9 + 4)] = 206;
+        let correccion = exacta_robusta(&base, &original, 9, 9);
+        let mut salida = vec![0; base.len()];
+        aplicar_exacta(&mut salida, 9, &correccion);
+        for y in 0..9 {
+            for x in 0..9 {
+                let i = 4 * (y * 9 + x);
+                let cubierto = x == 0 || x == 8 || y == 0 || y == 8 ||
+                    ((3..=5).contains(&x) && (3..=5).contains(&y));
+                assert_eq!(salida[i], if cubierto { original[i] } else { 0 });
+            }
+        }
+    }
     #[test]
     fn sin_tope_no_para_y_el_tope_se_pone_y_se_quita_en_marcha() {
         let c = Control::default();

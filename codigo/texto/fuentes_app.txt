@@ -1,5 +1,5 @@
 # Las fuentes libres que trae la app (paquetes de npm @fontsource, licencias OFL, Apache o UFL): de cada una solo
-# los .woff2 latin y latin-ext, metadata.json y su licencia. Las descarga prueba/preparar_texto.py.
+# los .woff2 latin y latin-ext, metadata.json y su licencia. Las descarga herramientas/preparar_texto.py.
 @fontsource/abeezee@5.3.1
 @fontsource/abhaya-libre@5.3.1
 @fontsource/abril-fatface@5.3.1

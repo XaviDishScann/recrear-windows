@@ -19,6 +19,7 @@ typedef struct {
   unsigned char *icc; size_t icc_len;
   unsigned char *app1; size_t app1_len;   /* primer APP1 «Exif» */
   int color_space;   /* jpeg_color_space */
+  int filas_cmyk;    /* con ICC, las cuatro tintas invertidas se convierten en Rust */
 } bj_salida;
 
 typedef struct { struct jpeg_error_mgr pub; jmp_buf salto; int corruptos; } bj_err;
@@ -65,7 +66,10 @@ static int filas(j_decompress_ptr d, JSAMPARRAY m, bj_salida *o) {
     int y = d->output_scanline;
     if (jpeg_read_scanlines(d, m, 1) != 1) return 0;
     unsigned char *f = o->rgba + (size_t)y * o->w * 4, *s = m[0];
-    if (d->out_color_space == JCS_CMYK) {
+    if (d->out_color_space == JCS_CMYK && o->icc_len) {
+      memcpy(f, s, (size_t)o->w * 4);
+      if (o->filas_cmyk < y + 1) o->filas_cmyk = y + 1;
+    } else if (d->out_color_space == JCS_CMYK) {
       for (int x = 0; x < o->w; x++) { unsigned k = s[4 * x + 3]; f[4 * x] = s[4 * x] * k / 255; f[4 * x + 1] = s[4 * x + 1] * k / 255; f[4 * x + 2] = s[4 * x + 2] * k / 255; f[4 * x + 3] = 255; }
     } else memcpy(f, s, (size_t)o->w * 4);
   }

@@ -24,6 +24,7 @@ struct Autoprueba {
     cuadros: u32,
     /// --comprobar: además, «Comprobar este equipo» (la ventana del informe sale en la captura)
     comprobar: bool,
+    rgb: bool,
 }
 
 fn png(ruta: &std::path::Path, w: usize, h: usize, rgba: &[u8]) -> std::io::Result<()> {
@@ -81,6 +82,7 @@ impl eframe::App for Autoprueba {
         if self.gpu.is_empty() {
             self.gpu = frame.wgpu_render_state().map(|r| { let i = r.adapter.get_info(); format!("{} ({:?}, {:?})", i.name, i.backend, i.device_type) }).unwrap_or_else(|| "sin wgpu".into());
         }
+        if self.rgb && let Some(p)=self.app.inicial.take(){self.app.abrir_rgb(&ctx,p);}
         self.app.ui(ui, frame);
         if self.paso == Paso::Fin { return; }
         if self.t0.elapsed().as_secs() > 3000 { return self.terminar(&ctx, Some("tiempo agotado".into())); }
@@ -139,6 +141,7 @@ fn main() -> eframe::Result {
     if args.get(1).map(|a| a == "--autoprueba").unwrap_or(false) && args.len() >= 4 {
         let salida = PathBuf::from(&args[3]);
         let comprobar = args.iter().any(|a| a == "--comprobar");
+        let rgb = args.iter().any(|a| a == "--rgb");
         let _ = std::fs::create_dir_all(&salida);
         // lo que pase antes de la ventana también queda escrito: el arranque y, si algo se rompe, el porqué
         let _ = std::fs::write(salida.join("arranque.txt"), format!("arrancó {:?}\n", args));
@@ -147,9 +150,16 @@ fn main() -> eframe::Result {
         arrancar_gpu();
         let mut app = App::default();
         app.inicial = Some(PathBuf::from(&args[2]));
+        if args.iter().any(|v|v=="--paleta") {
+            app.motor=recrear_app::trabajo::Motor::Paleta;
+            app.modo=recrear_app::trabajo::Modo::Formas;
+        } else if args.iter().any(|v|v=="--contornos") {
+            app.motor=recrear_app::trabajo::Motor::Contornos;
+            app.modo=recrear_app::trabajo::Modo::Formas;
+        }
         let s2 = salida.clone();
         let r = eframe::run_native("Recrear", opciones, Box::new(move |_cc| Ok(Box::new(Autoprueba {
-            app, salida, paso: Paso::Abriendo, t0: std::time::Instant::now(), captura: Arc::new(Mutex::new(None)), gpu: String::new(), cuadros: 0, comprobar }))));
+            app, salida, paso: Paso::Abriendo, t0: std::time::Instant::now(), captura: Arc::new(Mutex::new(None)), gpu: String::new(), cuadros: 0, comprobar, rgb }))));
         if let Err(e) = &r { let _ = std::fs::write(s2.join("informe.json"), format!("{{\"ok\":false,\"error\":{}}}\n", json(&e.to_string()))); }
         return r;
     }

@@ -8,11 +8,14 @@
 //!    (Intro) la recreación se vuelve a pintar con el texto nuevo en su fuente y lo de detrás reconstruido. «Exportar» da
 //!    entonces también el SVG con el texto editable.
 mod rendimiento;
+mod directo;
 use crate::trabajo::{self, Modo, Motor};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use std::sync::mpsc;
 
 enum Msg {
+    Zonas(Result<(trabajo::Documento,std::sync::Arc<[u32]>),String>),
+    Plantilla(Result<String,String>),
     Abierto(Result<trabajo::Documento, String>),
     Recreado(Result<trabajo::Recreacion, String>),
     /// el texto leído: los recursos (se cargan una vez), la sesión y la capa editable pintada
@@ -34,6 +37,7 @@ enum Msg {
 pub enum Formato { Svg, Png, Zip, SvgTexto }
 
 pub struct App {
+    directo: Option<directo::Editor>,
     doc: Option<std::sync::Arc<trabajo::Documento>>,
     pub inicial: Option<std::path::PathBuf>,
     rec: Option<trabajo::Recreacion>,
@@ -51,6 +55,7 @@ pub struct App {
     pub motor: Motor,
     pub modo: Modo,
     muestreo: u8,
+    ancho_bordes: usize,
     rendimiento: rendimiento::Medidor,
     /// zoom relativo al encaje (1 = la imagen cabe entera) y desplazamiento en px de pantalla
     zoom: f32,
@@ -96,7 +101,7 @@ pub struct App {
 
 impl Default for App {
     fn default() -> Self {
-        App { rendimiento:Default::default(), muestreo: crate::formatos::muestreo_predeterminado(), doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
+        App { directo:None, ancho_bordes:0, rendimiento:Default::default(), muestreo: crate::formatos::muestreo_predeterminado(), doc: None, inicial: None, rec: None, ocupado: None, rx: None, aviso: String::new(), tex_orig: None, tex_rec: None, tex_dif: None,
             distintos: 0, corte: 0.5, ver_dif: false, motor: Motor::Fiel, modo: Modo::Exacta, zoom: 1.0, pan: Vec2::ZERO, preparado: false, guardado: None, rect_img: Rect::NOTHING,
             recursos: None, ctx: None, texto: None, lineas: vec![], escrito: vec![], pintado_texto: None, cambios: 0,
             estudio: None, vista_estudio: Default::default(), en_estudio: false, estudio_base_editada: false,
@@ -109,6 +114,21 @@ const ACENTO_OSCURO: Color32 = Color32::from_rgb(0x4F, 0x86, 0xF7);
 const BIEN: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
 
 fn textura(ctx: &egui::Context, nombre: &str, w: usize, h: usize, rgba: &[u8]) -> egui::TextureHandle {
+    let max = ctx.input(|i| i.max_texture_side).max(1);
+    if w.max(h) > max {
+        // Solo el visor se ajusta al adaptador. Comparar y exportar a resolución completa.
+        let k = max as f64 / w.max(h) as f64;
+        let (nx, ny) = (((w as f64 * k).round() as usize).max(1), ((h as f64 * k).round() as usize).max(1));
+        let mut datos = Vec::with_capacity(nx * ny * 4);
+        for y in 0..ny {
+            let fila = (2*y+1)*h/(2*ny)*w;
+            for x in 0..nx {
+                let i = (fila+(2*x+1)*w/(2*nx))*4;
+                datos.extend_from_slice(&rgba[i..i+4]);
+            }
+        }
+        return ctx.load_texture(nombre, egui::ColorImage::from_rgba_unmultiplied([nx,ny], &datos), egui::TextureOptions::NEAREST);
+    }
     ctx.load_texture(nombre, egui::ColorImage::from_rgba_unmultiplied([w, h], rgba), egui::TextureOptions::NEAREST)
 }
 
@@ -190,6 +210,12 @@ impl App {
         self.en_segundo_plano(ctx, "Abriendo…", move || Msg::Abierto(trabajo::abrir_nivel(&ruta, 0, nivel)));
     }
 
+    pub fn abrir_rgb(&mut self,ctx:&egui::Context,p:std::path::PathBuf) {
+        if self.ocupado.is_none() {
+            self.en_segundo_plano(ctx,"Leyendo los canales RGB…",move||Msg::Abierto(trabajo::abrir_rgb(&p)));
+        }
+    }
+
     /// Otra página del PDF abierto (desde 0).
     pub fn abrir_pagina(&mut self, ctx: &egui::Context, pagina: usize) {
         if self.ocupado.is_some() { return; }
@@ -208,7 +234,7 @@ impl App {
     pub fn recrear(&mut self, ctx: &egui::Context) {
         let Some(d) = self.doc.clone() else { return };
         if self.ocupado.is_some() { return; }
-        let (m, o) = (self.motor, self.modo);
+        let (m, o) = (self.motor, if self.motor.es_particion() {Modo::Formas} else {self.modo});
         let ctl = std::sync::Arc::new(recrear_nucleo::precision::Control::default());
         if let Some(min) = self.tope_afinado { ctl.poner_tope(Some(min as f64 * 60.0)); }
         self.rendimiento=Default::default();
@@ -231,7 +257,10 @@ impl App {
                 self.estudio = None; self.en_estudio = false; self.olvidar_lectura_estudio();
                 self.doc = Some(std::sync::Arc::new(d)); self.rec = None; self.zoom = 1.0; self.pan = Vec2::ZERO; self.corte = 0.5; self.guardado = None;
             }
-            Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
+            Msg::Zonas(Ok((d,mapa))) => {
+                self.directo=Some(directo::Editor::zonas(std::sync::Arc::new(d),mapa));
+            }
+            Msg::Zonas(Err(e)) | Msg::Abierto(Err(e)) | Msg::Recreado(Err(e)) => self.aviso = e,
             Msg::Recreado(Ok(r)) => {
                 let d = self.doc.as_ref().unwrap();
                 let (dif, n) = trabajo::diferencias(&d.im.rgba, &r.pintado);
@@ -256,6 +285,7 @@ impl App {
                 match res { Ok(como) => { self.cambios += 1; self.aviso = format!("Texto cambiado ({como})."); } Err(e) => self.aviso = e }
                 self.texto = Some(ses); self.poner_pintado(ctx, px);
             }
+            Msg::Plantilla(r) => self.aviso=r.unwrap_or_else(|e|e),
             Msg::Datos(Ok(t)) => self.recibir_datos(t),
             Msg::Datos(Err(e)) => self.aviso = e,
             Msg::Lote(r) => { self.progreso = None; self.aviso = match r {
@@ -666,6 +696,12 @@ impl App {
     fn menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let libre = self.ocupado.is_none();
         if ui.add_enabled(libre, egui::Button::new("Abrir otra imagen…").shortcut_text("Ctrl+O")).clicked() { ui.close(); self.elegir(ctx); }
+        if ui.add_enabled(libre,egui::Button::new("Abrir PNG por valores RGB…")).on_hover_text("Conserva los valores numéricos del PNG RGB de 8 bits sin convertir el perfil ICC. El aspecto puede cambiar si el original no está en sRGB.").clicked(){
+            ui.close();
+            if let Some(p)=rfd::FileDialog::new().set_title("PNG RGB opaco de 8 bits sin conversión de color").add_filter("PNG",&["png"]).pick_file(){
+                self.abrir_rgb(ctx,p);
+            }
+        }
         ui.separator();
         ui.add_enabled_ui(libre, |ui| {
             ui.horizontal(|ui| {
@@ -687,16 +723,80 @@ impl App {
                 }
             }
         });
-        let mut afinar = self.modo == Modo::Afinada;
-        if ui.add_enabled(libre, egui::Checkbox::new(&mut afinar, "Afinar contornos (más lento)")).on_hover_text("Ajusta cada forma al borde real antes de corregir: menos píxeles en la capa de corrección.").changed() {
+        if let Some(d)=self.doc.clone().filter(|d|d.im.w*d.im.h<=1_250_000){
+            ui.menu_button("Exportar SVG a otra escala…",|ui|{
+                let (w,h)=(d.im.w,d.im.h);
+                let mut ancho=if self.ancho_bordes==0 {2*w} else {self.ancho_bordes.min(2*w)};
+                ui.label("Bordes estimados a partir de la entrada sobre blanco.");
+                ui.label("Para ilustraciones. Puede cambiar los colores del borde.");
+                ui.horizontal(|ui|{
+                    ui.label("Ancho");
+                    if ui.add(egui::DragValue::new(&mut ancho).range(1..=2*w).suffix(" px")).changed(){self.ancho_bordes=ancho;}
+                    if ui.button("2×").clicked(){ancho=w*2;self.ancho_bordes=0;}
+                });
+                let alto=((h*ancho+w/2)/w).max(1);
+                if ui.add_enabled(libre,egui::Button::new(format!("Guardar copia de {ancho} × {alto} px…"))).clicked(){
+                    ui.close();
+                    if let Some(destino)=rfd::FileDialog::new().set_file_name(format!("bordes-{ancho}x{alto}.svg")).add_filter("SVG",&["svg"]).save_file(){
+                        self.en_segundo_plano(ctx,"Estimando bordes…",move||Msg::Plantilla((||{
+                            let svg=crate::bordes::svg_escala(&d.im.rgba,w,h,ancho)?;
+                            crate::nativa::guardar_copia(&destino,&svg)?;
+                            Ok(format!("SVG de {ancho} × {alto} px guardado en {}",destino.display()))
+                        })()));
+                    }
+                }
+            });
+        }
+        if let Some(d)=self.doc.as_ref().filter(|d| d.im.premul.is_some()) {
+            if ui.add_enabled(libre,egui::Button::new("Exportar capa original con alfa…")).on_hover_text("PNG antes de mezclar con blanco, sin ediciones. Conserva la cobertura de la entrada.").clicked(){
+                ui.close();
+                if let Some(p)=rfd::FileDialog::new().set_file_name("capa-original.png").add_filter("PNG",&["png"]).save_file(){
+                    self.aviso=trabajo::png_transparente(&d.im).and_then(|png|crate::nativa::guardar_copia(&p,&png))
+                        .map(|_|format!("Capa guardada en {}",p.display())).unwrap_or_else(|e|e);
+                }
+            }
+        }
+        if ui.add_enabled(libre && self.doc.is_some(),egui::Button::new("Estimar plantilla común…"))
+            .on_hover_text("Selecciona de 3 a 9 capturas del mismo tamaño, con la misma escala y sin rotación. Se alinean hasta 16 px con la primera. Los píxeles sin mayoría quedan transparentes. Un elemento repetido puede quedar en la estimación.")
+            .clicked(){
+            ui.close();
+            if let Some(archivos)=rfd::FileDialog::new().set_title("Selecciona de 3 a 9 versiones").add_filter("Imágenes",trabajo::EXTENSIONES).pick_files(){
+                if let Some(destino)=rfd::FileDialog::new().set_file_name("plantilla-estimada.png").add_filter("PNG",&["png"]).save_file(){
+                    self.en_segundo_plano(ctx,"Alineando versiones…",move||Msg::Plantilla((||{
+                        let f=crate::plantilla::cargar(&archivos)?;
+                        let png=trabajo::png_rgba(f.w,f.h,&f.rgba)?;
+                        crate::nativa::guardar_copia(&destino,&png)?;
+                        Ok(format!("Plantilla estimada · {} píxeles sin mayoría · {}", f.sin_acuerdo,destino.display()))
+                    })()));
+                }
+            }
+        }
+        let mut zonas = self.motor.es_particion();
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut zonas, "Contornos por color")).on_hover_text("SVG con zonas independientes y sin capa de corrección. En fotografías puede generar numerosas piezas de un píxel. Hasta 4 millones de píxeles.").changed() {
+            self.motor = if zonas { Motor::Contornos } else { Motor::Fiel };
+        }
+        if zonas {
+            let mut tintas = self.motor == Motor::Paleta;
+            if ui.add_enabled(libre,egui::Checkbox::new(&mut tintas,"Agrupar por tinta")).on_hover_text("Para fotos grandes. Los tonos repetidos comparten un trazado sin alterar el color. Mover un grupo puede afectar partes distantes. Hasta 5 millones de píxeles.").changed() {
+                self.motor=if tintas { Motor::Paleta } else { Motor::Contornos };
+            }
+            let mut unir = self.motor == Motor::Compacto;
+            if ui.add_enabled(libre && !tintas,egui::Checkbox::new(&mut unir,"Unir detalles aislados")).on_hover_text("Fusiona las piezas de un píxel con un vecino. Reduce trazados y puede cambiar el color.").changed() {
+                self.motor=if unir { Motor::Compacto } else { Motor::Contornos };
+            }
+        }
+        let mut afinar = !zonas && self.modo == Modo::Afinada;
+        if ui.add_enabled(libre && !zonas, egui::Checkbox::new(&mut afinar, "Afinar contornos (más lento)")).on_hover_text("Ajusta cada forma al borde real antes de corregir: menos píxeles en la capa de corrección.").changed() {
             self.modo = if afinar { Modo::Afinada } else { Modo::Exacta };
         }
         let mut planas = self.motor == Motor::Planas;
+        let mut regiones = self.motor == Motor::Regiones;
+        if ui.add_enabled(libre, egui::Checkbox::new(&mut regiones, "Regiones de color")).on_hover_text("Agrupa tonos vecinos en formas editables con bordes de píxel. Útil para fotografías e ilustraciones con muchos colores. La capa de corrección conserva el detalle fino. Hasta 4 megapíxeles.").changed() { self.motor = if regiones { Motor::Regiones } else { Motor::Fiel }; }
         if ui.add_enabled(libre, egui::Checkbox::new(&mut planas, "Tintas planas")).changed() { self.motor = if planas { Motor::Planas } else { Motor::Fiel }; }
         let mut ant = self.motor == Motor::Anterior;
         if ui.add_enabled(libre, egui::Checkbox::new(&mut ant, "Motor anterior")).on_hover_text("Círculos, elipses, rectángulos y arcos medidos, como el motor anterior de la app web.").changed() { self.motor = if ant { Motor::Anterior } else { Motor::Fiel }; }
-        let mut sin = self.modo == Modo::Formas;
-        if ui.add_enabled(libre, egui::Checkbox::new(&mut sin, "Solo formas, sin corrección")).on_hover_text("Como la app web: sin la capa que deja la recreación idéntica al Original.").changed() { self.modo = if sin { Modo::Formas } else { Modo::Exacta }; }
+        let mut sin = self.motor.es_particion() || self.modo == Modo::Formas;
+        if ui.add_enabled(libre && !self.motor.es_particion(), egui::Checkbox::new(&mut sin, "Solo formas, sin corrección")).on_hover_text("Exporta las formas sin aplicar una capa de corrección.").changed() { self.modo = if sin { Modo::Formas } else { Modo::Exacta }; }
         ui.separator();
         ui.add_enabled(self.rec.is_some(), egui::Checkbox::new(&mut self.ver_dif, "Ver diferencias")).on_hover_text("Rojo: falta en la recreación. Azul: sobra.");
         ui.separator();
@@ -826,6 +926,11 @@ impl eframe::App for App {
         self.recibir(&ctx);
         self.recibir_lectura_estudio();
         if let Some(p) = self.inicial.take() { self.abrir_ruta(&ctx, p); }
+        if let (Some(editor),Some(d),Some(tex))=(&mut self.directo,&self.doc,&self.tex_orig) {
+            let referencia=if editor.es_zonas(){ self.tex_rec.as_ref().unwrap_or(tex) }else{tex};
+            if editor.ui(ui,d.clone(),referencia) { self.directo=None; }
+            return;
+        }
         // No sustituir el documento que se está editando sin aplicar o descartar sus cambios.
         let abrir = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O));
         let soltado = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()));
@@ -939,7 +1044,16 @@ impl eframe::App for App {
                 match &self.rec {
                     None => {
                         let b = egui::Button::new(fuerte("Recrear", 17.0).color(Color32::WHITE)).fill(acento).min_size(egui::vec2(200.0, 46.0)).corner_radius(23);
-                        if ui.add_enabled(libre, b).on_hover_text("Intro").clicked() { self.recrear(&ctx); }
+                        if self.doc.as_ref().is_some_and(|d|d.nativa.is_some()) {
+                            ui.columns(2,|u|{
+                                u[0].with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                    if ui.add_enabled(libre,egui::Button::new("Editar original en copia").min_size(egui::vec2(172.,44.))).on_hover_text("Editar texto PDF o mover objetos SVG antes de rasterizar").clicked(){
+                                        self.directo=Some(directo::Editor::abrir(self.doc.as_ref().unwrap().clone()));
+                                    }
+                                });
+                                if u[1].add_enabled(libre,b).on_hover_text("Recrear desde la imagen").clicked(){self.recrear(&ctx);}
+                            });
+                        } else if ui.add_enabled(libre, b).on_hover_text("Intro").clicked() { self.recrear(&ctx); }
                         if !self.aviso.is_empty() { ui.label(RichText::new(&self.aviso).color(ui.visuals().error_fg_color).size(13.0)); }
                     }
                     Some(r) => {
@@ -948,7 +1062,7 @@ impl eframe::App for App {
                         let mut detalle = format!("{base}Formas editables: {} %  ·  {} piezas", pct(r.nota_formas), miles(r.piezas));
                         if r.corregidos > 0 { detalle.push_str(&format!("  ·  corrección exacta: {} px", miles(r.corregidos))); }
                         detalle.push_str(&format!("  ·  {}", segundos(r.ms)));
-                        let mut exportar = None; let mut editar = false; let mut estudio = false;
+                        let mut exportar = None; let mut editar = false; let mut estudio = false; let mut mover = false;
                         let resultado = |ui: &mut egui::Ui| {
                             ui.vertical(|ui| {
                                 if !pie_estrecho { ui.set_max_width((total.width() - 410.0).max(100.0)); }
@@ -966,10 +1080,15 @@ impl eframe::App for App {
                                 let con_estudio = self.con_estudio();
                                 let hay_texto = self.texto.is_some() || con_estudio;
                                 let editada = con_estudio || self.texto.as_ref().is_some_and(|t| t.todo_editable || self.cambios > 0);
+                                if r.motor.es_particion(){
+                                    let accion = if r.motor==Motor::Paleta {"Mover tintas"} else {"Mover zonas"};
+                                    mover=ui.add_enabled(libre,egui::Button::new(fuerte(accion,15.0)).min_size(egui::vec2(128.0,40.0)).corner_radius(20)).clicked();
+                                } else {
                                 if ui.add_enabled(libre && matches!(r.escena, Some(trabajo::Escena::Fiel(_))), egui::Button::new(fuerte("Estudio", 15.0)).min_size(egui::vec2(112.0, 40.0)).corner_radius(20))
                                     .on_hover_text("Mover, borrar o cambiar de color las piezas y escribir textos, con deshacer.").clicked() { estudio = true; }
                                 if !hay_texto && ui.add_enabled(libre && matches!(r.escena, Some(trabajo::Escena::Fiel(_))), egui::Button::new(fuerte("Editar texto", 15.0)).min_size(egui::vec2(132.0, 40.0)).corner_radius(20))
                                     .on_hover_text("Lee el texto de la imagen para cambiarlo en su misma fuente.").clicked() { editar = true; }
+                                }
                                 egui::Popup::menu(&b).show(|ui| {
                                     ui.set_min_width(230.0);
                                     if self.texto.is_some() && ui.button("SVG con texto editable (.svg)").on_hover_text("Convierte todas las cajas en texto en una copia. El dibujo de las letras puede variar. La vista y el PNG conservan los cambios locales.").clicked() { exportar = Some(Formato::SvgTexto); }
@@ -981,6 +1100,19 @@ impl eframe::App for App {
                                 });
                             });
                         });
+                        if mover {
+                            if let Some(trabajo::Escena::Contornos{mapa,..})=&r.escena {
+                                let (datos,mapa)=(r.svg.clone(),mapa.clone());
+                                self.en_segundo_plano(&ctx,"Preparando zonas…",move || Msg::Zonas(
+                                    trabajo::abrir_bytes_nivel("zonas.svg",&datos,0,1).and_then(|d|{
+                                        if d.nativa.is_none() || d.im.w*d.im.h!=mapa.len() {
+                                            return Err("No se pudo abrir el SVG por zonas. Puedes guardarlo desde Exportar.".into())
+                                        }
+                                        Ok((d,mapa))
+                                    })
+                                ));
+                            }
+                        }
                         if let Some(f) = exportar { self.exportar(f); }
                         if editar { self.editar_texto(&ctx); }
                         if estudio { self.abrir_estudio(); }

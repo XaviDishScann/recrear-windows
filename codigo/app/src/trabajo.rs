@@ -15,14 +15,18 @@ pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
 
 /// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
 /// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).
-pub struct Documento { pub muestreo: u8, pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
+pub struct Documento { pub nativa: Option<crate::nativa::Fuente>, pub muestreo: u8, pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
 
 /// La escena editable de la recreación, para el paquete .zip y para editar.
-pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>) }
+pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>),
+    Contornos { grupos:usize, aislados:usize, mapa:Arc<[u32]> } }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 /// `Ninguno`: ningún motor pudo (p. ej. una imagen de 1 × 1 px): la recreación es el fondo y la capa de corrección.
-pub enum Motor { Fiel, Planas, Anterior, Ninguno }
+pub enum Motor { Fiel, Planas, Regiones, Contornos, Compacto, Paleta, Anterior, Ninguno }
+impl Motor {
+    pub fn es_particion(self)->bool { matches!(self, Self::Contornos|Self::Compacto|Self::Paleta) }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo {
@@ -70,6 +74,16 @@ pub fn abrir_pagina(ruta: &std::path::Path, pagina: usize) -> Result<Documento, 
     abrir_nivel(ruta, pagina, crate::formatos::muestreo_predeterminado())
 }
 
+/// Conserva la codificación numérica. Sólo para cotejar canales RGB de
+/// entradas opacas. La apertura habitual sigue haciendo gestión del color.
+pub fn abrir_rgb(ruta:&std::path::Path)->Result<Documento,String>{
+    let b=std::fs::read(ruta).map_err(|e|e.to_string())?;
+    let im=crate::formatos::png_rgb(&b)?;
+    let nombre=format!("[RGB sin conversión] {}",ruta.file_name().unwrap_or_default().to_string_lossy());
+    Ok(Documento{nativa:None,muestreo:1,nombre,ruta:ruta.to_path_buf(),im,
+        dpi:exportar::dpi_de(&b[..b.len().min(262144)]),pagina:0,paginas:1,texto_pdf:None,fuentes_pdf:vec![]})
+}
+
 /// Sobremuestreo solicitado para la próxima apertura de PDF o SVG. El resultado
 /// informa del nivel que cupo en el presupuesto del equipo.
 pub fn abrir_nivel(ruta: &std::path::Path, pagina: usize, nivel: u8) -> Result<Documento, String> {
@@ -90,16 +104,19 @@ pub fn abrir_bytes_nivel(nombre: &str, bytes: &[u8], pagina: usize, nivel: u8) -
     if let Some(r) = crate::formatos::abrir_con_muestreo(nombre, bytes, pagina, &carpetas_texto().0, nivel) {
         let a = r?;
         let pagina = pagina.min(a.paginas.saturating_sub(1));
-        return Ok(Documento { nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, muestreo:a.muestreo, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
+        return Ok(Documento { nativa:crate::nativa::Fuente::de(nombre,bytes,pagina), nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, muestreo:a.muestreo, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
     }
     let im = entrada::abrir_con_nombre(nombre, bytes)?;
     let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
-    Ok(Documento { nombre: nombre.into(), ruta, im, dpi, muestreo:1, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
+    Ok(Documento { nativa:None, nombre: nombre.into(), ruta, im, dpi, muestreo:1, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
 /// Un SVG dibujado por resvg (otro programa, que no comparte código con la app) al tamaño `w` × `h`, sobre blanco, en
 /// RGBA: así se comprueba que el SVG exportado se ve igual fuera de Recrear.
 pub fn pintar_con_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    if let Some(b) = crate::bloques::detectar(svg) {
+        return b.pintar(w,h,true);
+    }
     let t = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).map_err(|e| e.to_string())?;
     let mut pm = resvg::tiny_skia::Pixmap::new(w, h).ok_or("sin memoria para dibujar el SVG")?;
     pm.fill(resvg::tiny_skia::Color::WHITE);
@@ -115,6 +132,26 @@ pub fn recrear(d: &Documento, motor: Motor, modo: Modo) -> Result<Recreacion, St
 /// recrear con el control del afinado («Afinar contornos»): por dónde va, parar cuando se pida y el tope que se ponga.
 pub fn recrear_con(d: &Documento, motor: Motor, modo: Modo, ctl: &precision::Control) -> Result<Recreacion, String> {
     let t0 = std::time::Instant::now();
+    if motor.es_particion() {
+        let (w,h)=(d.im.w,d.im.h);
+        let c=if motor==Motor::Paleta {crate::contornos::por_tinta(&d.im.rgba,w,h)?}
+              else {crate::contornos::trazar(&d.im.rgba,w,h,motor==Motor::Compacto)?};
+        // La vista, el PNG y la puntuación proceden exclusivamente del SVG reabierto.
+        let pintado=pintar_con_resvg(&c.svg,w as u32,h as u32)?;
+        let quedan=distintos(&pintado,&d.im.rgba);
+        let nota=100.*((w*h-quedan) as f64)/((w*h) as f64);
+        let unidad=if motor==Motor::Paleta {"grupos de tintas"} else {"zonas editables"};
+        let extra=if c.trazados+c.grupos>980_000 {" SVG grande. Algunos lectores externos limitan el número de objetos."} else {""};
+        let aviso=format!("{} {unidad} · {:.2} % del área en piezas de 1 px. Sin capa de corrección.{extra}",c.grupos,100.*c.aislados as f64/(w*h) as f64);
+        return Ok(Recreacion{svg:c.svg,pintado,nota,nota_formas:nota,tintas:c.tintas,piezas:c.trazados,
+            corregidos:0,ms:t0.elapsed().as_millis(),modo:Modo::Formas,motor,exacta:None,
+            quedan,quedan_svg:quedan,aviso:Some(aviso),
+            escena:Some(Escena::Contornos{grupos:c.grupos,aislados:c.aislados,mapa:c.mapa.into()})});
+    }
+    if motor == Motor::Regiones {
+        let r=crate::regiones::analizar(&d.im.rgba,d.im.w,d.im.h)?;
+        return Ok(fiel(d,r,motor,modo,t0,ctl));
+    }
     if motor != Motor::Anterior {
         let o = nucleo::Opts { jpeg: d.im.jpeg, tol_poli: 0.02, nb: 8, planas: motor == Motor::Planas };
         match entrada::recrear(&d.nombre, &d.im, &o) {
@@ -240,24 +277,63 @@ pub fn zip(d: &Documento, r: &Recreacion) -> Option<(String, Vec<u8>)> {
     let z = match r.escena.as_ref()? {
         Escena::Fiel(e) => exportar::zip(e, &d.nombre, d.dpi, &creado),
         Escena::Anterior(sc) => exportar::zip_anterior(sc, &d.nombre, d.dpi, &creado),
+        Escena::Contornos{grupos,aislados,..} => {
+            let info=serde_json::json!({"ancho":d.im.w,"alto":d.im.h,"grupos":grupos,
+                "trazados":r.piezas,"aislados":aislados,"tintas":r.tintas,
+                "motor":format!("{:?}",r.motor),"coincidencia_rgb":r.nota_formas});
+            exportar::zip_store(&[("recreacion.svg",&r.svg),("zonas.json",info.to_string().as_bytes())])
+        }
     };
     Some((exportar::nombre_zip(&d.nombre), z))
 }
 
-/// Un RGBA cualquiera como PNG.
+/// El lienzo está en sRGB. No copiar un ICC de entrada tras la conversión.
 pub fn png_rgba(w: usize, h: usize, rgba: &[u8]) -> Result<Vec<u8>, String> {
     let mut o = Vec::new();
     { let mut e = png::Encoder::new(&mut o, w as u32, h as u32); e.set_color(png::ColorType::Rgba); e.set_depth(png::BitDepth::Eight);
+      e.set_source_srgb(png::SrgbRenderingIntent::RelativeColorimetric);
       let mut wr = e.write_header().map_err(|e| e.to_string())?; wr.write_image_data(rgba).map_err(|e| e.to_string())?; }
     Ok(o)
 }
 
+/// Exporta la capa de entrada antes de mezclar con blanco. Los RGB no
+/// asociados al alfa pueden haber perdido precisión en la decodificación.
+pub fn png_transparente(im:&entrada::Imagen)->Result<Vec<u8>,String>{
+    let mut capa=im.premul.clone().ok_or("La imagen abierta no aporta transparencia.")?;
+    for p in capa.chunks_exact_mut(4) {
+        let a=u32::from(p[3]);
+        for c in &mut p[..3] {
+            if u32::from(*c)>a{return Err("Canal premultiplicado fuera del intervalo.".into())}
+            *c=if a==0 {0}else{((u32::from(*c)*255+a/2)/a) as u8};
+        }
+    }
+    png_rgba(im.w,im.h,&capa)
+}
+
+#[test]
+fn cobertura_png_todos_los_niveles(){
+    let mut rgba=Vec::new();
+    for a in 0..=255u8 {for c in 0..=255u8 {rgba.extend([c,255-c,c/2,a]);}}
+    let datos=png_rgba(256,256,&rgba).unwrap();
+    let im=abrir_bytes("muestra.png",&datos,0).unwrap().im;
+    let salida=png_transparente(&im).unwrap();
+    let info = png::Decoder::new(std::io::Cursor::new(&salida)).read_info().unwrap();
+    assert_eq!(info.info().srgb, Some(png::SrgbRenderingIntent::RelativeColorimetric));
+    let otra=abrir_bytes("copia.png",&salida,0).unwrap().im;
+    assert!(im.premul.is_some() && im.premul==otra.premul);
+    let dec=image::load_from_memory(&salida).unwrap().to_rgba8();
+    for (p,q) in rgba.chunks_exact(4).zip(dec.as_raw().chunks_exact(4)) {
+        assert_eq!(p[3],q[3]);
+        for fondo in [[0u32;3],[255;3],[235,55,134]] {
+            let mezcla=|v:u8,b:u32| (v as u32*p[3] as u32+127)/255+(b*(255-p[3] as u32)+127)/255;
+            for k in 0..3 {assert_eq!(mezcla(p[k],fondo[k]),mezcla(q[k],fondo[k]));}
+        }
+    }
+}
+
 /// La recreación pintada como PNG del tamaño del Original.
 pub fn png(d: &Documento, r: &Recreacion) -> Result<Vec<u8>, String> {
-    let mut o = Vec::new();
-    { let mut e = png::Encoder::new(&mut o, d.im.w as u32, d.im.h as u32); e.set_color(png::ColorType::Rgba); e.set_depth(png::BitDepth::Eight);
-      let mut wr = e.write_header().map_err(|e| e.to_string())?; wr.write_image_data(&r.pintado).map_err(|e| e.to_string())?; }
-    Ok(o)
+    png_rgba(d.im.w, d.im.h, &r.pintado)
 }
 
 /// Guarda escribiendo primero a un archivo temporal al lado y luego renombrando, para no dejar un archivo a medias.

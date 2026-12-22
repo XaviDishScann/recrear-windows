@@ -1,0 +1,74 @@
+{
+  "palabras/modelos/CLIP4STR-B-STR/LICENSE": [
+    11408,
+    "ae52e6bb1f6aec734e088af478755a5bbac6c5c59e711c6e4d5984ba15542fbd"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/LICENSE-CLIP": [
+    1064,
+    "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/README.md": [
+    11513,
+    "57d6b2d5bba0f37846c6d01caf3f978eda44599283bd7a8d803143bfd67bbcb9"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/config.json": [
+    1155,
+    "44c935af73c7dfdbed01570cc45e47d7f72e9343de25007ae11db16ae096bfb0"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/cross_decoder.onnx": [
+    15226085,
+    "40a7e1e5778c0e01d817191002b9d8388b1c30828bdda256692d7c26f85f4fa0"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/cross_kv.onnx": [
+    2101754,
+    "9d4cc8803aa19a19c18d2c91773c41227c0fb0ab136a2cb869e294bea2dfb23a"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/merges.txt": [
+    524619,
+    "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/model.safetensors": [
+    633086076,
+    "3e775edc4e3c71ff78cc4a97f6c206bd1f410a20d7741cab26eb8bf55f64651b"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/texto.onnx": [
+    253607781,
+    "cfdef01b2dafa29499dc8ea674a9dd5c06c4b07d6116fd7a8a10aa12da17a8ba"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/vision.onnx": [
+    344786925,
+    "47e99b42c37747dcc5b67c3d878210d689e52b2d1f53f52b4198fba9b1f0822f"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/visual_decoder.onnx": [
+    15226086,
+    "4ea589b7e1071e4f79a38f65ccd26f311bc72306dfb07e11c3a1d6224a6d5790"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/visual_kv.onnx": [
+    2101755,
+    "60e89bc79dcb2ac05053bcd7cad44470c6275a0dce1c6f129c8b0612b552e8ec"
+  ],
+  "palabras/modelos/CLIP4STR-B-STR/vocab.json": [
+    961143,
+    "3f0c4f7d2086b61b38487075278ea9ed04edb53a03cbb045b86c27190fa8fb69"
+  ],
+  "palabras/modelos/parseq-small/LICENSE.txt": [
+    11358,
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  ],
+  "palabras/modelos/parseq-small/README.md": [
+    1273,
+    "9159b955256b8b5542dce7cf256f2c3435875c36396ff3efa10399b77207708b"
+  ],
+  "palabras/modelos/parseq-small/lenguaje.onnx": [
+    8667872,
+    "7a900914e98cf9f39b82f68bff5db79166e74a72ac005ddf27cb2a2de22a9951"
+  ],
+  "palabras/modelos/parseq-small/pytorch_model.bin": [
+    95392675,
+    "bb5792a68e367476abca029cbf8699abc805f3d3dc7e57aae45c8ec4f7b7cd00"
+  ],
+  "palabras/modelos/parseq-small/vision.onnx": [
+    86722683,
+    "40183eef19eddeb812928b5364a304648256eefb711b16517cd86337f3c7a46c"
+  ]
+}

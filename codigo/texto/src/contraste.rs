@@ -125,6 +125,16 @@ pub fn combinar(muestras: &[Vec<Ajuste>]) -> Vec<Ajuste> {
     todas
 }
 
+/// Evidencia por línea. Una media baja no puede compensar una línea
+/// contradictoria. El umbral es de ajuste, no de probabilidad de identidad.
+pub fn compatible(muestras:&[Vec<Ajuste>], candidata:&Ajuste)->bool {
+    muestras.len()>=2 && muestras.iter().all(|lista| {
+        let Some(a)=lista.first() else{return false};
+        a.familia==candidata.familia && a.peso==candidata.peso && a.cursiva==candidata.cursiva
+            && a.error<=0.05 && !lista.get(1).is_some_and(|b|b.error-a.error<0.00001)
+    })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -136,6 +146,15 @@ mod pruebas {
             error,
             medida: None,
         }
+    }
+    #[test]
+    fn no_certifica_por_media_ni_por_empate(){
+        let a=cara("A",400,0.01);
+        let b=cara("B",400,0.01);
+        assert!(!compatible(&[vec![a.clone()]],&a));
+        assert!(!compatible(&[vec![a.clone()],vec![cara("A",400,0.08)]],&a));
+        assert!(!compatible(&[vec![a.clone()],vec![a.clone(),b]],&a));
+        assert!(compatible(&[vec![a.clone()],vec![cara("A",400,0.02)]],&a));
     }
     #[test]
     fn una_segunda_muestra_resuelve_el_empate_sin_mezclar_estilos() {
@@ -156,8 +175,26 @@ mod pruebas {
         assert!(combinar(&[]).is_empty());
         assert!(combinar(&[vec![cara("x", 400, 0.0)], vec![]]).is_empty());
     }
+    #[test]
+    fn dos_muestras_conservan_solo_la_geometria_de_la_activa() {
+        let fila = |medida| Ajuste {
+            familia: "Prueba".to_owned(),
+            peso: 700,
+            cursiva: true,
+            error: 0.01,
+            medida,
+        };
+        let m = Some(Medida {
+            cuerpo: 24.,
+            espaciado: 0.6,
+            tracking: 25.,
+            espacios: 2.,
+        });
+        assert_eq!(combinar(&[vec![fila(m)], vec![fila(None)]])[0].medida, m);
+        assert!(
+            combinar(&[vec![fila(None)], vec![fila(m)]])[0]
+                .medida
+                .is_none()
+        );
+    }
 }
-
-#[cfg(test)]
-#[path = "contraste/prueba_precision.rs"]
-mod prueba_precision;

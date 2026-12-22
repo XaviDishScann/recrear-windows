@@ -415,7 +415,7 @@ fn caracteres_visibles(page: &Page<'_>) -> Option<usize> {
 #[cfg(test)]
 mod pruebas_directo {
     use super::*;
-    const DOS_PAGINAS: &[u8] = include_bytes!("../../../prueba/formatos/documento.pdf");
+    const DOS_PAGINAS: &[u8] = include_bytes!("../../app/comprobar/documento.pdf");
 
     #[test]
     fn dimensiones_a_200_ppp_sin_perder_filas() {

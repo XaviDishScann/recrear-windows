@@ -39,12 +39,12 @@ impl Informe {
 
 /// Las muestras de la recreación 1:1 (dentro del .exe).
 const MUESTRAS: &[(&str, &[u8])] = &[
-    ("castillo.png", include_bytes!("../../../prueba/imagenes/openmoji_castillo.png")),
-    ("foto.jpg", include_bytes!("../../../prueba/fase3/castillo_foto.jpg")),
-    ("castillo.webp", include_bytes!("../../../prueba/formatos/castillo.webp")),
-    ("castillo.tif", include_bytes!("../../../prueba/formatos/castillo.tif")),
-    ("dibujo.svg", include_bytes!("../../../prueba/formatos/dibujo.svg")),
-    ("documento.pdf", include_bytes!("../../../prueba/formatos/documento.pdf")),
+    ("castillo.png", include_bytes!("../comprobar/openmoji_castillo.png")),
+    ("foto.jpg", include_bytes!("../comprobar/castillo_foto.jpg")),
+    ("castillo.webp", include_bytes!("../comprobar/castillo.webp")),
+    ("castillo.tif", include_bytes!("../comprobar/castillo.tif")),
+    ("dibujo.svg", include_bytes!("../comprobar/dibujo.svg")),
+    ("documento.pdf", include_bytes!("../comprobar/documento.pdf")),
 ];
 /// La muestra del texto: dos líneas con tildes, «nº» y una fecha.
 const TEXTO: &[u8] = include_bytes!("../comprobar/texto.png");

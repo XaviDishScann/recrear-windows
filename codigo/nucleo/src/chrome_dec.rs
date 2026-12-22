@@ -1,12 +1,12 @@
 //! Abrir una imagen exactamente como Chrome 153 la entrega al lienzo de la app (new Image + drawImage sobre blanco).
-//! - JPG: lector de Blink portado a C (c/blink_jpeg.c) sobre libjpeg-turbo; perfil ICC y giro EXIF como Blink.
+//! - JPG: Blink sobre libjpeg-turbo. Para CMYK con ICC se preservan las cuatro tintas hasta la conversión a sRGB.
 //! - PNG: como SkPngRustCodec (crate png 0.18.1, mismas transformaciones y reglas de perfil gAMA/cHRM/sRGB/iCCP/cICP);
 //!   lo que no llega a decodificarse queda transparente y sale blanco, como en Blink.
 //! Devuelve Err con el motivo cuando Chrome no puede abrirla (la app dice «No pude abrir …»).
 use skia_safe::{codec, AlphaType, ColorSpace, ColorType, Data, ImageInfo};
 
 #[repr(C)]
-struct BjSalida { estado: i32, w: i32, h: i32, rgba: *mut u8, cmyk: i32, icc: *mut u8, icc_len: usize, app1: *mut u8, app1_len: usize, color_space: i32 }
+struct BjSalida { estado: i32, w: i32, h: i32, rgba: *mut u8, cmyk: i32, icc: *mut u8, icc_len: usize, app1: *mut u8, app1_len: usize, color_space: i32, filas_cmyk: i32 }
 unsafe extern "C" { fn bj_decodificar(d: *const u8, len: usize, max_px: usize, o: *mut BjSalida) -> i32; fn bj_decodificar_escala(d: *const u8, len: usize, max_px: usize, num: i32, mcu: *mut i32, o: *mut BjSalida) -> i32; fn bj_liberar(o: *mut BjSalida); }
 
 /// `rgba` es la imagen pintada sobre blanco; `premul`, si la imagen tiene transparencia, los píxeles premultiplicados
@@ -163,6 +163,27 @@ pub fn jpeg_escala(b: &[u8], num: i32) -> Option<(usize, usize, Vec<u8>)> {
     Some((d.w, d.h, px))
 }
 
+// skcms espera las cuatro tintas invertidas de libjpeg. Usar colorimetría
+// relativa cuando el perfil tenga A2B1, y el intento perceptual en su defecto.
+fn cmyk_a_srgb(px: &mut [u8], icc: Option<&[u8]>) {
+    if let Some(icc) = icc {
+        let mut perfil: Box<skcms_ICCProfile> = Box::new(unsafe { std::mem::zeroed() });
+        let prio = [1i32, 0];
+        let valido = unsafe {
+            skcms_ParseWithA2BPriority(icc.as_ptr(), icc.len(), prio.as_ptr(), 2, &mut *perfil)
+        };
+        if valido && perfil.data_color_space == SIG_CMYK
+            && skcms_rgba(px, &perfil, &perfil_de(&ColorSpace::new_srgb()), 1, 0) {
+            return;
+        }
+    }
+    for tinta in px.chunks_exact_mut(4) {
+        let negro = u16::from(tinta[3]);
+        for v in &mut tinta[..3] { *v = (u16::from(*v) * negro / 255) as u8; }
+        tinta[3] = 255;
+    }
+}
+
 fn jpeg_num(b: &[u8], num: i32, mcu: &mut [i32; 4]) -> Result<Decod, String> {
     let mut o: BjSalida = unsafe { std::mem::zeroed() };
     let e = unsafe { bj_decodificar_escala(b.as_ptr(), b.len(), MAX_PX, num, mcu.as_mut_ptr(), &mut o) };
@@ -171,12 +192,13 @@ fn jpeg_num(b: &[u8], num: i32, mcu: &mut [i32; 4]) -> Result<Decod, String> {
     let mut px = unsafe { std::slice::from_raw_parts(o.rgba, w * h * 4) }.to_vec();
     let icc = if o.icc.is_null() { None } else { icc_jpeg(unsafe { std::slice::from_raw_parts(o.icc, o.icc_len) }) };
     let ori = if o.app1.is_null() { 1 } else { orientacion(unsafe { std::slice::from_raw_parts(o.app1, o.app1_len) }) };
-    let cmyk = o.cmyk != 0; let jcs0 = o.color_space;
+    let filas = (o.filas_cmyk as usize).min(h);
+    let jcs = o.color_space;
     unsafe { bj_liberar(&mut o) };
-    let jcs = jcs0;
-    let _ = cmyk;
-    if let Some(icc) = icc { if let Some((dcs, p)) = perfil_blink(&icc) {
-        let vale = match jcs { 4 | 5 => dcs == SIG_CMYK, 1 => dcs == SIG_GRAY || dcs == SIG_RGB, _ => dcs == SIG_RGB };
+    if filas > 0 {
+        cmyk_a_srgb(&mut px[..filas * w * 4], icc.as_deref());
+    } else if let Some(icc) = icc { if let Some((dcs, p)) = perfil_blink(&icc) {
+        let vale = match jcs { 4 | 5 => false, 1 => dcs == SIG_GRAY || dcs == SIG_RGB, _ => dcs == SIG_RGB };
         if vale { aplicar_perfil_opaco(w, h, &mut px, &p); }
     } }
     let (w, h, mut px) = orientar(w, h, px, ori);

@@ -7,19 +7,20 @@ edition = "2024"
 metallic = "=0.3.2"
 num-bigint = "0.5.1"
 ryu = "1.0.23"
-serde_json = "1.0.157"
 skia-safe = "0.159.0"
 skia-bindings = { version = "=0.159.0", default-features = false }
 png = "0.18"
 turbojpeg = "1.6"
 rayon = "1"
 turbojpeg-sys = "1.2"
-sha2 = "0.10"
 regex = "1.13.2"
 flate2 = "1.1.11"
 
 [build-dependencies]
 cc = "1"
+
+[dev-dependencies]
+sha2 = "0.10"
 
 [target.'cfg(not(target_env = "msvc"))'.dev-dependencies]
 # Solo para la prueba: CORE-MATH en C, la referencia con la que se compara Metallic.

@@ -3,7 +3,9 @@
 //! https://www.whatfontis.com/API-identify-fonts-from-image.html
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{Url, blocking::Client, redirect::Policy};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use std::{io::Read, time::Duration};
 
 const API: &str = "https://www.whatfontis.com/api2/";
@@ -50,10 +52,17 @@ fn datos(clave: &str, png: &[u8]) -> Result<Vec<u8>, String> {
         return Err("Se requiere un recorte PNG de hasta 5 MB.".into());
     }
     // El plan de API y la licencia de cada fuente son independientes.
-    serde_json::to_vec(&json!({
-        "API_KEY": clave, "IMAGEBASE64": 1, "urlimagebase64": STANDARD.encode(png),
-        "NOTTEXTBOXSDETECTION": 1, "FREEFONTS": 0, "limit": LIMITE, "mode": "pro"
-    })).map_err(|_| "No se pudo preparar el recorte.".into())
+    // El ejemplo oficial de API 2.2 usa un formulario en el cuerpo del POST.
+    // Escapar también +, / y = de Base64. La URL nunca contiene la clave.
+    let mut formulario = form_urlencoded::Serializer::new(String::new());
+    formulario.append_pair("API_KEY", clave)
+        .append_pair("IMAGEBASE64", "1")
+        .append_pair("urlimagebase64", &STANDARD.encode(png))
+        .append_pair("NOTTEXTBOXSDETECTION", "1")
+        .append_pair("FREEFONTS", "0")
+        .append_pair("limit", &LIMITE.to_string())
+        .append_pair("mode", "pro");
+    Ok(formulario.finish().into_bytes())
 }
 
 fn texto(v: &Value, campo: &str) -> Option<String> {
@@ -81,9 +90,12 @@ fn candidata(v: &Value) -> Option<Candidata> {
 fn resultados(estado: u16, cuerpo: &[u8]) -> Result<Vec<Candidata>, String> {
     match estado {
         200 => {}
-        401 | 403 | 409 => return Err("WhatFontIs no aceptó la clave. Comprueba el acceso a la API.".into()),
+        401 => return Err("HTTP 401. WhatFontIs no autorizó la consulta.".into()),
+        403 => return Err("HTTP 403. Acceso denegado. No confirma que la clave sea incorrecta.".into()),
+        409 => return Err("HTTP 409. WhatFontIs no reconoció la clave en la petición.".into()),
+        420 => return Err("HTTP 420. La API de WhatFontIs no está disponible.".into()),
         429 => return Err("Se agotó la cuota de WhatFontIs. Inténtalo más tarde.".into()),
-        422 => return Err("No se pudo identificar el texto. Prueba otra línea con letras separadas.".into()),
+        422 => return Err("HTTP 422. WhatFontIs no pudo procesar la imagen o la consulta.".into()),
         _ => return Err(format!("WhatFontIs no completó la consulta (HTTP {estado}).")),
     }
     let Value::Array(lista) = serde_json::from_slice::<Value>(cuerpo)
@@ -117,7 +129,7 @@ pub fn consultar(clave: &str, png: &[u8]) -> Result<Vec<Candidata>, String> {
 }
 
 fn enviar(cli: &Client, destino: &str, cuerpo: Vec<u8>) -> Result<Vec<Candidata>, String> {
-    let resp = cli.post(destino).header("Content-Type", "application/json").body(cuerpo)
+    let resp = cli.post(destino).header("Content-Type", "application/x-www-form-urlencoded").body(cuerpo)
         .send().map_err(|e| if e.is_timeout() { "Se agotó el tiempo de espera." } else { "No se pudo conectar con WhatFontIs." })?;
     let estado = resp.status().as_u16();
     if estado != 200 { return resultados(estado, &[]); }
@@ -140,7 +152,7 @@ mod pruebas {
         let imagen = image::load_from_memory(&png).unwrap().into_rgba8();
         assert_eq!(imagen.dimensions(), (3, 2));
         assert_eq!(imagen.as_raw(), &[&px[24..36], &px[44..56]].concat());
-        let peticion = datos("clave-de-prueba", &png).unwrap();
+        let peticion = datos("  clave+de/prueba=&  ", &png).unwrap();
         let servidor = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let destino = format!("http://{}/api2/", servidor.local_addr().unwrap());
         let hilo = std::thread::spawn(move || {
@@ -148,19 +160,24 @@ mod pruebas {
             socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let mut lector = BufReader::new(socket);
             let mut n = None;
+            let mut formulario = false;
             for l in lector.by_ref().lines() {
                 let l = l.unwrap().to_ascii_lowercase();
                 if l.is_empty() { break; }
+                if l == "content-type: application/x-www-form-urlencoded" { formulario = true; }
+                assert!(!l.contains("clave"));
                 if let Some(t) = l.strip_prefix("content-length: ") { n = t.parse::<usize>().ok(); }
             }
             let mut bytes = vec![0; n.unwrap()];
             lector.read_exact(&mut bytes).unwrap();
-            let v: Value = serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(v.as_object().unwrap().len(), 7);
-            assert_eq!(v["FREEFONTS"], 0);
-            assert_eq!(v["IMAGEBASE64"], 1);
+            assert!(formulario);
+            let v: std::collections::HashMap<_,_> = form_urlencoded::parse(&bytes).collect();
+            assert_eq!(v.len(), 7);
+            assert_eq!(v["API_KEY"], "clave+de/prueba=&");
+            assert_eq!(v["FREEFONTS"], "0");
+            assert_eq!(v["IMAGEBASE64"], "1");
             assert_eq!(v["mode"], "pro");
-            assert_eq!(STANDARD.decode(v["urlimagebase64"].as_str().unwrap()).unwrap(), png);
+            assert_eq!(STANDARD.decode(v["urlimagebase64"].as_bytes()).unwrap(), png);
             write!(lector.get_mut(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", RESP.len(), RESP).unwrap();
         });
         let cli = Client::builder().no_proxy().timeout(Duration::from_secs(8)).build().unwrap();

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 #[test]
 fn svg_con_cambios() {
-    let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prueba/imagenes/openmoji_castillo.png");
+    let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/comprobar/openmoji_castillo.png");
     let im = entrada::abrir_archivo(&ruta).unwrap();
     let r = entrada::recrear("openmoji_castillo.png", &im, &nucleo::Opts { jpeg: im.jpeg, tol_poli: 0.02, nb: 8, planas: false }).unwrap();
     let mut pe = precision::Escena::de(&r); let base = precision::pintar(&pe, false); pe.exacta = precision::exacta_robusta(&base, &im.rgba, pe.w, pe.h);

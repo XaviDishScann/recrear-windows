@@ -29,6 +29,7 @@ pub(super) struct Identificador {
     muestra_inicial: Option<(Caja, usize, usize)>,
     recorte: Option<Recorte>,
     clave: String,
+    espera_pegado: Option<std::time::Instant>,
     pendiente: Option<Receiver<Respuesta>>,
     respuesta: Option<Respuesta>,
     consultar: fn(&str, &[u8]) -> Respuesta,
@@ -166,6 +167,7 @@ impl Vista {
                 muestra_inicial,
                 recorte: None,
                 clave: String::new(),
+                espera_pegado: None,
                 pendiente: None,
                 respuesta: None,
                 consultar: identificar::consultar,
@@ -434,12 +436,57 @@ impl Identificador {
         } else {
             "Clave de API de WhatFontIs"
         };
-        let r = ui.add_enabled(self.pendiente.is_none(), egui::TextEdit::singleline(&mut self.clave)
-            .password(true).hint_text(pista).desired_width(f32::INFINITY)).accessible_name("Clave de API de WhatFontIs")
-            .on_hover_text("La clave que escribas solo se usa en esta consulta. También puedes definir RECREAR_WHATFONTIS_KEY.");
+        let id = egui::Id::unique("whatfontis_api");
+        let activo = self.pendiente.is_none();
+        let sin_texto = "No se recibió texto. Copia la clave y vuelve a pegarla.";
+        if activo && ui.memory(|m| m.has_focus(id)) {
+            ui.input_mut(|i| {
+                for evento in &mut i.events {
+                    if let egui::Event::Paste(texto) = evento {
+                        self.espera_pegado = None;
+                        *texto = texto.trim().to_owned();
+                        if texto.is_empty() || texto.contains(['\r', '\n']) {
+                            texto.clear();
+                            self.aviso = "Pega una sola línea de texto con la clave.".into();
+                        } else {
+                            self.aviso.clear();
+                        }
+                    } else if matches!(evento, egui::Event::PasteImage(_)) {
+                        self.espera_pegado = None;
+                        self.aviso = sin_texto.into();
+                    }
+                }
+            });
+        }
+        if self.espera_pegado.is_some_and(|t| t.elapsed().as_millis() >= 500) {
+            self.espera_pegado = None;
+            self.aviso = sin_texto.into();
+        }
+        let r = ui.horizontal(|ui| {
+            let ancho = (ui.available_width() - 80.0).max(80.0);
+            let r = ui.add_enabled(activo, egui::TextEdit::singleline(&mut self.clave)
+                .id(id).password(true).hint_text(pista).desired_width(ancho)).accessible_name("Clave de API de WhatFontIs")
+                .on_hover_text("La clave que escribas solo se usa en esta consulta. También puedes definir RECREAR_WHATFONTIS_KEY.");
+            let pegar = ui.add_enabled(activo, egui::Button::new("Pegar")).clicked();
+            let mut menu = false;
+            r.context_menu(|ui| {
+                if ui.button("Pegar").clicked() {
+                    menu = true;
+                    ui.close();
+                }
+            });
+            if activo && (pegar || menu) {
+                r.request_focus();
+                self.espera_pegado = Some(std::time::Instant::now());
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(510));
+            }
+            r
+        }).inner;
         // egui conserva un historial por campo incluso si está enmascarado. No retener la clave allí.
         if let Some(mut estado) = egui::TextEdit::load_state(ui.ctx(), r.id) {
             estado.clear_undoer();
+            estado.store(ui.ctx(), r.id);
         }
         if self.pendiente.is_some() {
             ui.horizontal(|ui| {
