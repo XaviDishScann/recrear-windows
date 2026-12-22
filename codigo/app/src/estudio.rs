@@ -88,6 +88,7 @@ pub fn pct_zoom(k: f64) -> String { let z = k * 100.0; if z >= 10.0 { format!("{
 
 impl Vista {
     pub fn lienzo(&self) -> Rect { self.lienzo }
+    pub fn escribiendo_zoom(&self) -> bool { self.escribiendo_pct.is_some() }
     /// La escena del Estudio se cambió por otra del mismo tamaño (la del texto leído): se sube entera y se suelta lo que se
     /// arrastraba; el zoom y el sitio de la vista se quedan.
     pub fn escena_nueva(&mut self) {
