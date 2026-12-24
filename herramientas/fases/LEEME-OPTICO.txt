@@ -1,0 +1,39 @@
+RECREAR   /   ESTUDIO ÓPTICO
+Edición experimental portátil para Windows
+
+Extrae la carpeta completa y abre Recrear.exe. El programa y sus auxiliares
+necesitan permanecer juntos. Esta edición conserva los métodos anteriores.
+
+Para analizar una ilustración
+1. En Ctrl+K, abre los motores y elige el análisis óptico.
+2. Pulsa «Analizar imagen…» y elige un original opaco de 8 bits por canal.
+   Puedes probar con Ejemplos\Texto.png. Elige la carpeta de resultados.
+   Cada análisis crea una subcarpeta nueva.
+3. Selecciona un paso del historial. Activa «Comparar» y arrastra el divisor.
+   La rueda amplía y el arrastre desplaza la vista. Si hay una propuesta
+   descartada, puedes verla sin alterar el resultado.
+4. Usa «Guardar copia…» para conservar el paso actual. «Abrir sesión…»
+   necesita el archivo NPZ y su imagen original, que se verifica al abrir.
+
+Para editar capas en Recrear, elige «Óptico experimental» como método de
+separación. La aplicación puede agrupar varias regiones en una misma capa
+para respetar el máximo elegido. Guarda las ediciones en tu proyecto Recrear.
+El historial del análisis conserva decisiones de segmentación por separado.
+
+Archivos del análisis
+  sesion.npz      Historial reversible con propuestas y evidencias.
+  resumen.json    Decisiones, contactos en disputa, profundidad e hipótesis.
+  etiquetas.png   Una etiqueta de 16 bits por píxel. Su aspecto oscuro es normal.
+  cobertura.npz   Estimación local de mezcla y desplazamiento en el contorno.
+  formas.svg      Trazados editables con el color medio de cada región.
+  capas.svg       Máscaras vectoriales con textura de la imagen original.
+
+La herramienta analiza píxeles visibles. Las curvas de partes ocultas son
+hipótesis y no se pintan en las capas. Una recomposición sin diferencias
+puede tener piezas mal agrupadas. El indicador de desacuerdo orienta la
+revisión visual y no equivale a una probabilidad de acierto.
+
+El análisis es local. Admite entre 8 × 8 píxeles y 30 megapíxeles. Escenas
+muy densas pueden superar los límites de memoria, perfiles o segmentos.
+La validación principal se hizo con ilustraciones sintéticas. No acredita
+precisión universal ni validación pericial.

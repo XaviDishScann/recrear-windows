@@ -4118,12 +4118,13 @@ dependencies = [
 
 [[package]]
 name = "recrear-app"
-version = "0.6.0-rc.2"
+version = "0.8.0-dev.2"
 dependencies = [
  "base64 0.22.1",
  "eframe",
  "egui",
  "embed-manifest",
+ "flate2",
  "form_urlencoded",
  "image",
  "lopdf",
@@ -4139,8 +4140,10 @@ dependencies = [
  "resvg",
  "rfd",
  "roxmltree",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
+ "wuff",
 ]
 
 [[package]]
@@ -4149,6 +4152,8 @@ version = "0.1.0"
 dependencies = [
  "recrear-nucleo",
  "recrear-texto",
+ "serde",
+ "serde_json",
  "skia-safe",
 ]
 
@@ -4187,6 +4192,7 @@ dependencies = [
  "rayon",
  "regex",
  "ryu",
+ "serde",
  "skia-bindings",
  "skia-safe",
  "turbojpeg",
@@ -4206,6 +4212,7 @@ dependencies = [
  "recrear-nucleo",
  "regex",
  "resvg",
+ "serde",
  "serde_json",
  "skia-safe",
  "tesseract-rs",

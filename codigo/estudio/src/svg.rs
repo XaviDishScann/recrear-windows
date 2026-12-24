@@ -22,7 +22,16 @@ fn fx5(v: f64) -> String { recrear_nucleo::jsm::num_str(recrear_nucleo::jsm::to_
 pub fn svg(e: &Estudio) -> String {
     let vacio = Catalogo { familias: vec![] };
     let cat = e.cat.as_ref().map(|c| c.cat()).unwrap_or(&vacio);
-    let base = recrear_texto::svg_editable::svg(&e.sc, cat);
+    transformar_piezas(e, recrear_texto::svg_editable::svg(&e.sc, cat))
+}
+
+pub fn svg_curvas(e: &Estudio) -> Result<String, String> {
+    let vacio = Catalogo { familias: vec![] };
+    let cat = e.cat.as_ref().map(|c| c.cat()).unwrap_or(&vacio);
+    Ok(transformar_piezas(e, recrear_texto::svg_editable::svg_curvas(&e.sc, cat)?))
+}
+
+fn transformar_piezas(e: &Estudio, base: String) -> String {
     let movidas: std::collections::HashMap<&str, String> = e.sc.piezas.iter().filter(|p| !p.del)
         .filter_map(|p| e.tr.get(&p.id).filter(|t| !t.es_id()).map(|t| (p.id.as_str(), transformacion(p.bb, t)))).collect();
     if movidas.is_empty() { return base; }

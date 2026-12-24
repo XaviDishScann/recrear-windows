@@ -2233,6 +2233,8 @@ version = "0.1.0"
 dependencies = [
  "recrear-nucleo",
  "recrear-texto",
+ "serde",
+ "serde_json",
  "skia-safe",
 ]
 
@@ -2248,6 +2250,7 @@ dependencies = [
  "rayon",
  "regex",
  "ryu",
+ "serde",
  "skia-bindings",
  "skia-safe",
  "turbojpeg",
@@ -2267,6 +2270,7 @@ dependencies = [
  "recrear-nucleo",
  "regex",
  "resvg",
+ "serde",
  "serde_json",
  "skia-safe",
  "tesseract-rs",

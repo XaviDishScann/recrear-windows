@@ -180,7 +180,20 @@ impl<V> OMap<V> {
 impl OSet { #[inline] pub fn add(&mut self, v: i64) { if !self.0.contains(&v) { self.0.push(v); } } #[inline] pub fn has(&self, v: i64) -> bool { self.0.contains(&v) } #[inline] pub fn size(&self) -> usize { self.0.len() } }
 
 #[derive(Clone, Debug)] pub struct Ink { pub lab: Lab3, pub n: f64 }
-#[derive(Clone, Debug)] pub struct Disc { pub lab: Lab3, pub n: f64, pub why: Option<&'static str> }
+#[derive(Clone, Debug)] #[derive(serde::Serialize)]
+pub struct Disc { pub lab: Lab3, pub n: f64, pub why: Option<&'static str> }
+impl<'de> serde::Deserialize<'de> for Disc {
+fn deserialize<D:serde::Deserializer<'de>>(de:D)->Result<Self,D::Error>{
+    #[derive(serde::Deserialize)]
+    struct Tinta {lab: Lab3, n:f64, why:Option<String>}
+    let Tinta{lab,n,why}=Tinta::deserialize(de)?;
+    const MOTIVO:&str="las demás tintas reproducen sus píxeles sin diferencia perceptible";
+    let why=match why.as_deref(){
+        None=>None,Some(MOTIVO)=>Some(MOTIVO),_=>return Err(serde::de::Error::custom("Motivo desconocido.")),
+    };
+    Ok(Self{lab,n,why})
+}
+}
 pub struct Palette { pub inks: Vec<Ink>, pub discarded: Vec<Disc>, pub added: usize }
 #[derive(Clone, Copy)] pub struct Ruido { pub s: f64, pub e: f64, pub c: bool }
 
@@ -687,8 +700,10 @@ pub fn cluster(bins: &OMap<[f64; 4]>, tau: f64, min_pix: f64) -> Palette {
 pub fn nearest_ink(inks: &[Ink], c: &Lab3) -> usize { let (mut bi, mut bd) = (0usize, 1e18f64); for (i, k) in inks.iter().enumerate() { let d = sq(k.lab[0] - c[0]) + sq(k.lab[1] - c[1]) + sq(k.lab[2] - c[2]); if d < bd { bd = d; bi = i; } } bi }
 
 // ---------- escena ----------
-#[derive(Clone, Debug)] pub struct Node { pub x: f64, pub y: f64, pub ix: f64, pub iy: f64, pub ox: f64, pub oy: f64 }
-#[derive(Clone, Debug)] pub struct Element { pub ink: usize, pub loops: Vec<Loop>, pub paths: Vec<Vec<Node>>, pub tile: usize, pub fill: String }
+#[derive(Clone, Debug)] #[derive(serde::Serialize, serde::Deserialize)]
+pub struct Node { pub x: f64, pub y: f64, pub ix: f64, pub iy: f64, pub ox: f64, pub oy: f64 }
+#[derive(Clone, Debug)] #[derive(serde::Serialize, serde::Deserialize)]
+pub struct Element { pub ink: usize, pub loops: Vec<Loop>, pub paths: Vec<Vec<Node>>, pub tile: usize, pub fill: String }
 pub struct Recon { pub elements: Vec<Element>, pub tol: f64, pub islas: usize }
 
 pub struct Job { pieza: usize, fc: Vec<f32>, wc: usize, hc: usize, ox: f64, oy: f64, lienzo: (usize, usize) }
@@ -867,6 +882,7 @@ pub fn reconstruct_b(p: &Prep, f1: Fase1, inks: &[Ink], z: &[i32], bg_k: usize, 
 
 /// planas: el motor «Tintas planas» de la app (una forma plana por color: tau = máx(8, 6σ) en vez de máx(1,5, 3σ))
 pub struct Opts { pub jpeg: bool, pub tol_poli: f64, pub nb: usize, pub planas: bool }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Result_ { pub w: usize, pub h: usize, pub background: String, pub inks: Vec<String>, pub order: Vec<usize>, pub elements: Vec<Element>, pub sigma: f64, pub tau: f64, pub tintas: usize, pub descartadas: Vec<Disc>, pub added: usize, pub tol: f64 }
 
 /// Una sola tesela (imágenes ≤ tile): el mismo camino que analyzeTiled con tiles.length === 1

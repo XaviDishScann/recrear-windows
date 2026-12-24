@@ -6,7 +6,7 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.6.0-rc.2"
+  !define VERSION "0.8.0-dev.2"
 !endif
 !ifndef SALIDA
   !define SALIDA "Recrear-instalador.exe"
@@ -34,21 +34,57 @@ Section "Recrear"
   File "${ORIGEN}\Recrear.exe"
   File "${ORIGEN}\LeerPagina.exe"
   !ifndef SIN_AVX2
-  File /nonfatal "${ORIGEN}\Recrear-avx2.exe"
+  File "${ORIGEN}\Recrear-avx2.exe"
+  !else
+  ; La aplicación busca este nombre al inicio, incluso si pertenece a otra versión.
+  Delete "$INSTDIR\Recrear-avx2.exe"
   !endif
   File "${ORIGEN}\LICENCIA-Inter.txt"
   File "${ORIGEN}\LICENCIA-OpenMoji.txt"
+  File "${ORIGEN}\LEEME.txt"
+  !ifdef CON_OPTICO
+  !ifdef SIN_SOLAPES
+  !error "El motor óptico requiere Solapes."
+  !endif
+  File "${ORIGEN}\LEEME-OPTICO.txt"
+  !endif
   ; las librerías de Visual C++ que usa el programa (para que abra en un Windows recién instalado)
   File /nonfatal "${ORIGEN}\*.dll"
   ; la edición de texto: las fuentes libres (cada una con su licencia) y los idiomas del lector (inglés y español)
   SetOutPath "$INSTDIR\fuentes"
   File /r "${ORIGEN}\fuentes\*.*"
+  SetOutPath "$INSTDIR\variables"
+  File "${ORIGEN}\variables\*.ttf"
+  File "${ORIGEN}\variables\*-OFL.txt"
+  File "${ORIGEN}\variables\manifest.json"
   SetOutPath "$INSTDIR\tessdata"
   File "${ORIGEN}\tessdata\eng.traineddata"
   File "${ORIGEN}\tessdata\spa.traineddata"
   ; el segundo lector de texto (PP-OCRv5 latín en ONNX, Apache 2.0)
   SetOutPath "$INSTDIR\modelos"
   File /r "${ORIGEN}\modelos\*.*"
+  !ifndef SIN_SOLAPES
+  SetOutPath "$INSTDIR\motor"
+  File /r "${ORIGEN}\motor\*.*"
+  !endif
+  !ifdef CON_OPTICO
+  SetOutPath "$INSTDIR\optico"
+  File /r "${ORIGEN}\optico\*.*"
+  !endif
+  SetOutPath "$INSTDIR\Ejemplos"
+  File "${ORIGEN}\Ejemplos\Rosa.png"
+  File "${ORIGEN}\Ejemplos\Texto.png"
+  !if /FileExists "${ORIGEN}\Ejemplos\Piezas.png"
+  File "${ORIGEN}\Ejemplos\Piezas.png"
+  !if /FileExists "${ORIGEN}\Ejemplos\Piezas-limites.png"
+  File "${ORIGEN}\Ejemplos\Piezas-limites.png"
+  !endif
+  !if /FileExists "${ORIGEN}\Ejemplos\Galeria.recrear"
+  File "${ORIGEN}\Ejemplos\Galeria.recrear"
+  File "${ORIGEN}\Ejemplos\Catalogo.csv"
+  !endif
+  File "${ORIGEN}\Ejemplos\Primeros pasos.txt"
+  !endif
   SetOutPath "$INSTDIR\herramientas"
   File "${ORIGEN}\herramientas\instalar_taller.ps1"
   SetOutPath "$INSTDIR\herramientas\taller"
@@ -80,6 +116,8 @@ Section "Uninstall"
   Delete "$INSTDIR\Recrear-avx2.exe"
   Delete "$INSTDIR\LICENCIA-Inter.txt"
   Delete "$INSTDIR\LICENCIA-OpenMoji.txt"
+  Delete "$INSTDIR\LEEME.txt"
+  Delete "$INSTDIR\LEEME-OPTICO.txt"
   Delete "$INSTDIR\herramientas\instalar_taller.ps1"
   RMDir /r "$INSTDIR\herramientas\taller"
   RMDir "$INSTDIR\herramientas"
@@ -90,8 +128,19 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Recrear - Preparar Taller.lnk"
   Delete "$INSTDIR\*.dll"
   RMDir /r "$INSTDIR\fuentes"
+  RMDir /r "$INSTDIR\variables"
   RMDir /r "$INSTDIR\tessdata"
   RMDir /r "$INSTDIR\modelos"
+  RMDir /r "$INSTDIR\motor"
+  RMDir /r "$INSTDIR\optico"
+  Delete "$INSTDIR\Ejemplos\Rosa.png"
+  Delete "$INSTDIR\Ejemplos\Piezas.png"
+  Delete "$INSTDIR\Ejemplos\Piezas-limites.png"
+  Delete "$INSTDIR\Ejemplos\Texto.png"
+  Delete "$INSTDIR\Ejemplos\Galeria.recrear"
+  Delete "$INSTDIR\Ejemplos\Catalogo.csv"
+  Delete "$INSTDIR\Ejemplos\Primeros pasos.txt"
+  RMDir "$INSTDIR\Ejemplos"
   Delete "$INSTDIR\Desinstalar Recrear.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Recrear.lnk"

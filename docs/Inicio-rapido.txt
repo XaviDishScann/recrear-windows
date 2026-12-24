@@ -1,0 +1,89 @@
+Recrear para Windows x64   ·   0.8.0-dev.2
+
+Abre Recrear.exe desde su carpeta. Mantén las bibliotecas, fuentes y motores
+junto al programa. Esta compilación de prueba no requiere instalación.
+
+Prueba el lienzo
+
+1. Abre Ejemplos/Texto.png o arrastra una imagen a la pantalla de inicio.
+   Con un documento abierto, soltar otra imagen añade una capa.
+2. Pulsa T y escribe en Propiedades. Ajusta el grosor a 405, una cifra
+   decimal o cualquier valor admitido por la familia. Si el ajuste se
+   simula, el inspector lo indica.
+3. Pulsa M para añadir un motivo. Elige la forma y sus parámetros a la
+   derecha. La cuadrícula de puntos de la izquierda añade tramas y teselas.
+4. Pulsa P para dibujar con la pluma. Haz clic para colocar puntos y
+   arrastra para curvar. Pulsa V para seleccionar y mover.
+5. Selecciona la imagen y pulsa B para pintar luz o color. El icono de
+   ajustes reúne las fusiones, sombras, enfoque y texturas de la capa.
+6. Pulsa C y arrastra el divisor. Usa la rueda para acercarte al detalle,
+   espacio y arrastre para desplazar, 0 para encajar y 1 para píxel real.
+   F oculta los paneles. F o Escape los recupera.
+
+Guilloché ornamental
+
+Pulsa G o la flor de la barra izquierda para crear una curva. Elige Loto,
+Margarita, Órbita, Estrella o Corona. Ajusta los dos giros, su sentido,
+la mezcla, el ángulo, el radio, el grosor y el color. En Centro y ecuación
+puedes desplazar el centro o copiar las fórmulas. Se expresan en píxeles
+locales, antes de aplicar los efectos y la transformación de la capa.
+
+Para probar la reconstrucción, abre Ejemplos/Rosa.png. Selecciona la capa
+de imagen y pulsa Reconstruir guilloché en Propiedades o Mayús+G.
+El cálculo trabaja con los píxeles de origen de la capa. Si encuentra
+una curva compatible, oculta la referencia y crea una nueva capa editable.
+C permite comparar con la imagen inicial. Ctrl+Z deshace la operación.
+Guarda el ajuste como proyecto para retomar la edición más adelante.
+
+El ajuste busca curvas aisladas de dos armónicos con simetría de
+rotación sobre fondo transparente o uniforme. Una figura puede admitir
+varias ecuaciones equivalentes.
+Si hay dibujos superpuestos, un recorte parcial o un fondo con textura,
+la herramienta puede descartar el ajuste. No identifica fórmulas únicas.
+
+Los dos porcentajes corresponden al ajuste inicial sin tolerancia de
+desplazamiento. F1 equivale al doble del número de píxeles compartidos
+dividido por la suma de píxeles de ambas máscaras. Se calcula por separado
+para la tinta y para su borde interior. La máscara de la referencia usa
+el 50 % del contraste estimado del trazo. La del vector, el 50 % de su
+opacidad. El fondo no suma aciertos.
+El resultado se guarda con la curva y no se recalcula al editarla.
+
+Ejemplo Rosa.png de Opensofias, Wikimedia Commons, CC0 1.0
+https://commons.wikimedia.org/wiki/File:Rose_curve_3by2.svg
+
+Capas e historial
+
+La lista de la derecha permite seleccionar, ocultar, bloquear, ordenar,
+duplicar y eliminar capas. Ajusta la posición con las flechas. Alt mueve
+0,1 px y Mayús mueve 10 px. Ctrl+Z deshace y Ctrl+Y rehace.
+El lienzo admite 64 capas y hasta 24 megapíxeles. Una vista ampliada puede
+usar una previsualización reducida. La exportación se calcula desde la escena.
+
+Pulsa Ctrl+K para buscar una función. En una imagen puedes usar Separar
+objetos y elegir el método desde Propiedades. Se comprueba la composición
+antes de aplicar el resultado. Esto no mide la exactitud de cada límite.
+Leer texto permite incorporar una línea en otra capa. La imagen original
+sigue debajo. Para reemplazar texto en la base, usa Analizar objetos y
+tipografía. Confirma con Listo para incorporar el cambio.
+
+La revisión avanzada de capas y la edición nativa de PDF o SVG se abren
+en la misma ventana. Usa Incorporar capas al lienzo o Aplicar vista previa
+al lienzo para transferir sus resultados. Cada aplicación es un paso de
+la composición. Los editores especializados conservan sus propios pasos.
+Desde Ctrl+K, Motores, contornos, catálogos y lotes abre las opciones de
+la base. Para regresar, pulsa Volver al lienzo.
+
+Guardar y exportar
+
+Ctrl+S guarda el proyecto .recrear. Ctrl+Mayús+S guarda una copia y Ctrl+O
+abre archivos. La primera vez que guardes un proyecto de la versión anterior,
+elige otro nombre. El menú con el nombre del documento permite recuperar
+sesiones, crear un lienzo y ajustar el color o la transparencia del papel.
+
+Ctrl+E abre las salidas del lienzo. PNG conserva la apariencia completa.
+El PDF es una página de imagen a 300 ppp. El SVG incluye vectores y
+convierte las letras a curvas, sin fotos ni efectos. El PSD usa capas de
+píxeles. Si hay fusiones especiales, el programa avisa antes de guardar una
+composición visible y las capas rasterizadas ocultas. Para continuar con
+todos los parámetros editables utiliza siempre .recrear.

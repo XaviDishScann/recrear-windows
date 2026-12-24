@@ -31,6 +31,7 @@ impl Recursos {
 
 /// Una caja de texto, como la enseña la app: su texto, la fuente con la que se recrea y dónde está.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct LineaTexto {
     pub uid: String,
     pub texto: String,
@@ -44,6 +45,7 @@ pub struct LineaTexto {
 }
 
 #[derive(Clone)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Sesion { pub sc: EscenaDoc, pub tipo: String, pub ms_leer: u128, pub todo_editable: bool, pub pdf_directo: bool }
 
 /// La comparación de pdf_doc::filas ya exige contraste RGB ≥ 40. Pedimos además que

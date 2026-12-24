@@ -5,6 +5,10 @@
 //! (la caja limpia no se pinta); lo que cambias sale con su fuente medida y sus letras viejas pasan a una capa oculta.
 //! Los índices son de caracteres (la web usa UTF-16; para el texto latino es lo mismo).
 mod cuadricula;
+pub(crate) mod estado;
+pub use estado::Perfiles;
+pub(crate) mod trazado;
+pub use trazado::matriz_caja;
 use crate::analisis::{num_fmt, Analisis, Linea, NumFmt, Relacion, Tipo};
 use crate::fuentes::{Cara, Catalogo};
 use crate::texto_norm::norm;
@@ -36,25 +40,34 @@ pub fn fnv(s: &str) -> String {
 
 // ------------------------------------------------------------------------------------------------ las cajas de texto
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Giro { pub dx: f64, pub dy: f64, pub rot: f64 }
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Tramo { pub role: String, pub start: usize, pub end: usize, pub variable: String }
 #[derive(Clone, Debug, Default)]
-pub struct Sem { pub role: String, pub block: String, pub confidence: f64, pub source: &'static str, pub ocr_confidence: f64, pub font_match: f64, pub spans: Vec<Tramo>, pub variables: Vec<String>, pub review: Option<&'static str> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Sem { pub role: String, pub block: String, pub confidence: f64, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub source: crate::editable::estado::Etiqueta, pub ocr_confidence: f64, pub font_match: f64, pub spans: Vec<Tramo>, pub variables: Vec<String>, #[serde(deserialize_with="crate::editable::estado::opcional")] pub review: Option<crate::editable::estado::Etiqueta> }
 #[derive(Clone, Debug)]
-pub struct Edicion { pub editable: bool, pub preserve_font: bool, pub preserve_color: bool, pub preserve_position: bool, pub overflow_policy: &'static str, pub locked: bool, pub min_size: Option<f64> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Edicion { pub editable: bool, pub preserve_font: bool, pub preserve_color: bool, pub preserve_position: bool, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub overflow_policy: crate::editable::estado::Etiqueta, pub locked: bool, pub min_size: Option<f64> }
 impl Default for Edicion { fn default() -> Self { Edicion { editable: true, preserve_font: true, preserve_color: true, preserve_position: true, overflow_policy: "review", locked: false, min_size: None } } }
 /// El sitio que tiene una caja para crecer (docRoom), en los ejes del documento.
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Sitio { pub left: f64, pub right: f64, pub below: f64, pub u0: f64, pub u1: f64, pub top: f64, pub bot: f64, pub size: f64, pub v1: f64 }
 /// La línea medida de la que sale una caja: su caja leída (P) y el tamaño y los colores de su fuente.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Geo { pub p: [f64; 5], pub size: f64, pub fill: String, pub bg: String }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Caja {
-    pub id: String, pub uid: String, pub z: f64, pub layer: u8, pub by: &'static str, pub del: bool, pub bb: [f64; 4],
-    pub x: f64, pub y: f64, pub anchor: &'static str, pub max_width: f64, pub lead: f64, pub font: String, pub wt: u16, pub it: bool,
+    pub id: String, pub uid: String, pub z: f64, pub layer: u8, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub by: crate::editable::estado::Etiqueta, pub del: bool, pub bb: [f64; 4],
+    pub x: f64, pub y: f64, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub anchor: crate::editable::estado::Etiqueta, pub max_width: f64, pub lead: f64, pub font: String, pub wt: u16, pub it: bool,
+    /// Centésimas del peso solicitado. None conserva la cara discreta y su perfil de rasterización.
+    pub peso_fino: Option<u32>,
     pub size: f64, pub fill: String, pub tracking: f64, pub shift: f64, pub segs: Vec<String>, pub t: Option<Giro>,
     /// nativo: espacio de más tras cada espacio entre palabras, en píxeles al cuerpo de la caja (texto justificado)
     pub ws: f64,
@@ -65,7 +78,7 @@ pub struct Caja {
     /// ensanchada, y el SVG la lleva como una transformación del texto (que sigue siendo texto editable)
     pub esc: f64,
     pub(crate) raster: Option<cuadricula::Perfil>,
-    pub fit: Option<&'static str>, pub min_size: f64, pub max_h: f64, pub valign: Option<&'static str>,
+    #[serde(deserialize_with="crate::editable::estado::opcional")] pub fit: Option<crate::editable::estado::Etiqueta>, pub min_size: f64, pub max_h: f64, #[serde(deserialize_with="crate::editable::estado::opcional")] pub valign: Option<crate::editable::estado::Etiqueta>,
     // lo del documento
     pub sem: Sem, pub edit: Edicion, pub doc_low: bool, pub doc_text: Vec<String>, pub doc_offs: Vec<usize>, pub doc_letters: usize,
     pub doc_room: Option<Sitio>, pub doc_clean: bool, pub doc_sig: String, pub doc_free: bool, pub doc_merged: Option<String>, pub doc_geo: Vec<Geo>, pub is_doc: bool,
@@ -73,14 +86,22 @@ pub struct Caja {
 impl Caja {
     pub fn nueva(x: f64, y: f64, font: &str, wt: u16, size: f64, fill: &str, tracking: f64, text: &str) -> Caja {
         Caja { raster: None, id: String::new(), uid: String::new(), z: 0.0, layer: CAPA_TEXTOS, by: "ocr", del: false, bb: [0.0; 4], x, y, anchor: "left", max_width: 0.0, lead: 1.2,
-            font: font.into(), wt, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, esc: 1.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
+            font: font.into(), wt, peso_fino: None, it: false, size, fill: fill.into(), tracking, shift: 0.0, segs: vec![text.into()], t: None, ws: 0.0, justo: 0.0, esc: 1.0, fit: None, min_size: 0.0, max_h: 0.0, valign: None,
             sem: Sem::default(), edit: Edicion::default(), doc_low: false, doc_text: vec![], doc_offs: vec![], doc_letters: 0, doc_room: None, doc_clean: false, doc_sig: String::new(),
             doc_free: false, doc_merged: None, doc_geo: vec![], is_doc: false }
+    }
+    pub fn peso(&self) -> f64 { self.peso_fino.map_or(self.wt as f64, |v| v as f64 / 100.0) }
+    pub fn fijar_peso(&mut self, peso: f64) {
+        if !peso.is_finite() { return; }
+        let unidades = (peso.clamp(1.0, 1000.0) * 100.0).round() as u32;
+        self.peso_fino = Some(unidades);
+        self.wt = ((unidades + 50) / 100) as u16;
+        self.raster = None;
     }
     pub fn plain(&self) -> String { self.segs.concat() }
     /// docSig: lo que, si cambia, hace que la caja deje de ser la línea original
     pub fn sig(&self) -> String {
-        format!("{:?}|{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.it), (self.size, &self.fill, self.tracking, self.shift, self.ws, self.justo,
+        format!("{:?}|{:?}|{:?}|{:?}", (self.x, self.y, self.anchor, self.max_width, self.lead, &self.font, self.wt, self.peso_fino, self.it), (self.size, &self.fill, self.tracking, self.shift, self.ws, self.justo,
             self.fit, self.min_size, self.max_h, self.valign), (self.del, &self.segs, self.t.as_ref().filter(|t| !is_id(t))), self.esc)
     }
 }
@@ -91,7 +112,11 @@ pub fn cara_de(cat: &Catalogo, font: &str, wt: u16) -> Option<Arc<Cara>> { cara_
 /// La cara con su estilo: la cursiva si la caja es cursiva y la familia la tiene (con el grosor más cercano); si no, la normal.
 pub fn cara_de_it(cat: &Catalogo, font: &str, wt: u16, it: bool) -> Option<Arc<Cara>> { cat.familia(font)?.cara_cerca(wt, it) }
 /// La cara de una caja: su familia, grosor y estilo, con su escala horizontal.
-pub fn cara_caja(cat: &Catalogo, e: &Caja) -> Option<Arc<Cara>> { cara_de_it(cat, &e.font, e.wt, e.it).map(|c| c.escalada(if e.esc > 0.0 { e.esc } else { 1.0 })) }
+pub fn cara_caja(cat: &Catalogo, e: &Caja) -> Option<Arc<Cara>> {
+    let f = cat.familia(&e.font)?;
+    let c = if e.peso_fino.is_some() { f.cara_precisa(e.peso(), e.it) } else { f.cara_cerca(e.wt, e.it) }?;
+    Some(c.escalada(if e.esc > 0.0 { e.esc } else { 1.0 }))
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Ch { c: char, seg: usize, i: usize }
@@ -222,26 +247,33 @@ pub fn maquetar(e: &Caja, cat: &Catalogo) -> Maq {
 pub const CAPA_OCULTA: u8 = 0; pub const CAPA_REC: u8 = 1; pub const CAPA_TEXTOS: u8 = 2;
 /// Una pieza de la recreación (vpath): su color, sus curvas, su caja y a qué texto pertenece.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Pieza { pub id: String, pub uid: String, pub z: f64, pub fill: String, pub paths: Vec<Vec<Node>>, pub bb: [f64; 4], pub layer: u8, pub doc_of: Option<String>, pub del: bool,
     /// p19: una pieza del fondo reconstruido, en tramos de píxeles (x, y, largo), de qué caja es y la capa que tenía antes de esconderse
-    pub runs: Option<Vec<i32>>, pub fondo: Option<String>, pub doc_cover: Option<String>, pub doc_layer: Option<u8>, pub by: &'static str,
+    pub runs: Option<Vec<i32>>, pub fondo: Option<String>, pub doc_cover: Option<String>, pub doc_layer: Option<u8>, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub by: crate::editable::estado::Etiqueta,
     /// de la capa «Corrección exacta» («Precisión máxima»): tramos con el color exacto del Original, encima de la recreación
     pub exacta: bool }
 #[derive(Clone, Debug)]
-pub struct InstDoc { pub uid: String, pub start: usize, pub end: usize, pub case: &'static str, pub label: Option<String>, pub inside: bool, pub template: bool }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct InstDoc { pub uid: String, pub start: usize, pub end: usize, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub case: crate::editable::estado::Etiqueta, pub label: Option<String>, pub inside: bool, pub template: bool }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct VarDoc { pub name: String, pub role: String, pub value: String, pub original: String, pub shared: bool, pub confidence: f64, pub instances: Vec<InstDoc>, pub changed: bool }
 #[derive(Clone, Debug, Default)]
-pub struct Aviso { pub k: &'static str, pub uid: String, pub variable: Option<String>, pub over_px: Option<f64>, pub msg: String }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Aviso { #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub k: crate::editable::estado::Etiqueta, pub uid: String, pub variable: Option<String>, pub over_px: Option<f64>, pub msg: String }
 #[derive(Clone, Debug)]
-pub struct BloqueDoc { pub id: String, pub kind: &'static str, pub align: Option<&'static str>, pub lead: Option<f64>, pub lines: Vec<(String, String)> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct BloqueDoc { pub id: String, #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub kind: crate::editable::estado::Etiqueta, #[serde(deserialize_with="crate::editable::estado::opcional")] pub align: Option<crate::editable::estado::Etiqueta>, pub lead: Option<f64>, pub lines: Vec<(String, String)> }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Documento {
     pub th: f64, pub tipo: Tipo, pub blocks: Vec<BloqueDoc>, pub reading_order: Vec<String>, pub tables: Vec<Value>, pub signatures: Vec<(String, String)>,
     pub variables: Vec<VarDoc>, pub relations: Vec<Relacion>, pub report: Vec<Aviso>, pub lines: usize, pub boxes: usize, pub letters: usize, pub ms_apply: f64, pub template: bool,
 }
 /// Se puede copiar entera (lotes: una copia por registro).
 #[derive(Clone)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct EscenaDoc { pub w: f64, pub h: f64, pub background: String, pub piezas: Vec<Pieza>, pub cajas: Vec<Caja>, pub doc: Option<Documento>,
     /// p19: el Original (RGBA sobre blanco), las máscaras de las letras de cada línea (calculadas una vez) y lo que falta reconstruir
     pub orig: Option<Arc<crate::fondo::Orig>>, pub masc: std::cell::RefCell<HashMap<String, Option<Arc<crate::fondo::Mascara>>>>, pub pend: Vec<(String, Vec<usize>)>, pub n_fondo: u64,
@@ -737,14 +769,14 @@ pub fn set_text(sc: &mut EscenaDoc, uid: &str, text: &str, cat: &Catalogo) -> Aj
             mates.sort_by(|a, b| sc.cajas[*a].y.partial_cmp(&sc.cajas[*b].y).unwrap()); let host = mates[0];
             let wmax = mates.iter().flat_map(|&k| sc.cajas[k].doc_geo.iter().map(|g| g.p[2])).fold(f64::NEG_INFINITY, f64::max);
             sc.cajas[host].max_width = tf(1.02 * wmax, 3); if let Some(l) = blk.lead { sc.cajas[host].lead = l; }
-            let mut vote: Vec<(String, usize)> = vec![];
-            for &k in &mates { let o = &sc.cajas[k]; let key = format!("{}|{}", o.font, o.wt); let n = nch(&o.plain()); match vote.iter_mut().find(|v| v.0 == key) { Some(v) => v.1 += n, None => vote.push((key, n)) } }
-            let mut vs = vote.clone(); vs.sort_by(|a, b| b.1.cmp(&a.1)); let (font, wt) = { let mut it = vs[0].0.splitn(2, '|'); (it.next().unwrap().to_string(), it.next().unwrap().parse::<u16>().unwrap_or(400)) };
-            let same: Vec<usize> = mates.iter().copied().filter(|&k| sc.cajas[k].font == font && sc.cajas[k].wt == wt).collect();
+            let mut vote: Vec<((String, u16, Option<u32>), usize)> = vec![];
+            for &k in &mates { let o = &sc.cajas[k]; let key = (o.font.clone(), o.wt, o.peso_fino); let n = nch(&o.plain()); match vote.iter_mut().find(|v| v.0 == key) { Some(v) => v.1 += n, None => vote.push((key, n)) } }
+            vote.sort_by(|a, b| b.1.cmp(&a.1)); let (font, wt, fino) = vote[0].0.clone();
+            let same: Vec<usize> = mates.iter().copied().filter(|&k| sc.cajas[k].font == font && sc.cajas[k].wt == wt && sc.cajas[k].peso_fino == fino).collect();
             let size = tf(med(&same.iter().map(|&k| sc.cajas[k].size).collect::<Vec<_>>()), 3); let trk = tf(med(&same.iter().map(|&k| sc.cajas[k].tracking).collect::<Vec<_>>()), 2);
             let mut fc: Vec<(String, usize)> = vec![]; for &k in &same { let o = &sc.cajas[k]; let n = nch(&o.plain()); match fc.iter_mut().find(|v| v.0 == o.fill) { Some(v) => v.1 += n, None => fc.push((o.fill.clone(), n)) } }
             let mut fs = fc.clone(); fs.sort_by(|a, b| b.1.cmp(&a.1));
-            { let h = &mut sc.cajas[host]; h.font = font; h.wt = wt; h.size = size; h.tracking = trk; h.fill = fs[0].0.clone(); }
+            { let h = &mut sc.cajas[host]; h.font = font; h.wt = wt; h.peso_fino = fino; h.size = size; h.tracking = trk; h.fill = fs[0].0.clone(); }
             for &k in &mates[1..] {
                 sc.cajas[k].segs = vec![String::new()]; sc.cajas[k].doc_free = true; touch(sc, k); sc.cajas[k].del = true; sc.cajas[k].doc_merged = Some(sc.cajas[host].uid.clone());
                 let ou = sc.cajas[k].uid.clone(); for v in sc.doc.as_mut().unwrap().variables.iter_mut() { v.instances.retain(|q| q.uid != ou); }
@@ -877,8 +909,8 @@ pub(crate) fn calibrar(cajas: &mut [Caja], src: &crate::lienzo::Img, cat: &Catal
 /// El lienzo parcial y el dibujo completo deben tomar la misma decisión.
 pub fn pintar_tramo(cv: &skia_safe::Canvas, e: &Caja, cara: &Cara, r: &Run, y: f64, pa: &skia_safe::Paint) {
     if cuadricula::pintar(cv, e, cara, r, y, pa).is_none() {
-        let p = cara.trazo_ws(&r.t, r.size, r.tr, r.ws, r.x, y);
-        cv.draw_path(&p, pa);
+        let p = trazado::tramo(cara, r, y);
+        if trazado::pintar(cv, &p, pa).is_none() { cv.draw_path(&p, pa); }
     }
 }
 
@@ -896,8 +928,7 @@ pub fn pintar(sc: &EscenaDoc, cat: &Catalogo, k: f64) -> (usize, usize, Vec<u8>)
         if !caja { pieza(cv, &sc.piezas[i], None); } else {
             let e = &sc.cajas[i]; let Some(cara) = cara_caja(cat, e) else { continue; }; let l = maquetar(e, cat);
             cv.save();
-            if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
-                cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
+            cv.concat(&matriz_caja(e));
             let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
             for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
             cv.restore();
@@ -916,8 +947,7 @@ pub fn pintar_textos(sc: &EscenaDoc, cat: &Catalogo) -> Vec<u8> {
     for e in els {
         let Some(cara) = cara_caja(cat, e) else { continue; }; let l = maquetar(e, cat);
         cv.save();
-        if let Some(t) = e.t.as_ref().filter(|t| !is_id(t)) { let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
-            cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32)); }
+        cv.concat(&matriz_caja(e));
         let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
         for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
         cv.restore();
@@ -936,7 +966,7 @@ pub fn doc_json(sc: &EscenaDoc, cat: &Catalogo) -> Value {
             "semantic": {"role": s.role, "variables": s.variables, "spans": s.spans.iter().map(|t| json!({"role": t.role, "start": t.start, "end": t.end, "variable": t.variable})).collect::<Vec<_>>(), "confidence": s.confidence, "source": s.source,
                 "ocr_confidence": s.ocr_confidence, "font_match": s.font_match, "review": s.review, "low_confidence": e.doc_low},
             "editing": {"editable": e.edit.editable, "preserve_font": e.edit.preserve_font, "preserve_color": e.edit.preserve_color, "preserve_position": e.edit.preserve_position, "overflow_policy": e.edit.overflow_policy, "locked": e.edit.locked, "min_size": e.edit.min_size},
-            "box": {"x": r3(e.x), "y": r3(e.y), "anchor": e.anchor, "maxWidth": r3(e.max_width), "lineHeight": e.lead, "font": e.font, "weight": e.wt, "italic": e.it, "size": r3(e.size), "color": e.fill, "tracking": e.tracking, "hscale": r3(if e.esc > 0.0 { e.esc } else { 1.0 }),
+            "box": {"x": r3(e.x), "y": r3(e.y), "anchor": e.anchor, "maxWidth": r3(e.max_width), "lineHeight": e.lead, "font": e.font, "weight": if e.peso_fino.is_some() { json!(e.peso()) } else { json!(e.wt) }, "italic": e.it, "size": r3(e.size), "color": e.fill, "tracking": e.tracking, "hscale": r3(if e.esc > 0.0 { e.esc } else { 1.0 }),
                 "rotation": e.t.as_ref().filter(|t| !is_id(t)).map(|t| r3(t.rot)).unwrap_or(0.0)},
             "letters": sc.piezas.iter().filter(|x| x.doc_of.as_deref() == Some(&e.uid)).map(|x| x.uid.clone()).collect::<Vec<_>>(),
             "room": e.doc_room.as_ref().map(|r| json!({"left": r3(r.left), "right": r3(r.right), "below": r3(r.below), "axis_angle": d.th}))}) }).collect();

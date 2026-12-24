@@ -1,0 +1,6 @@
+[package]
+name = "recrear-solapes"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Partición de regiones para el motor local Solapes de Recrear"

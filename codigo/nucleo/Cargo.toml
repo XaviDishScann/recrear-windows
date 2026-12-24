@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+serde = {version = "1", features = ["derive","rc"]}
 metallic = "=0.3.2"
 num-bigint = "0.5.1"
 ryu = "1.0.23"

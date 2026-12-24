@@ -12,6 +12,7 @@ pub type Lazo = Vec<[f64; 2]>;
 
 /// La ventana de la recreación, en píxeles del Original.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Ventana { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
 
 #[inline] pub fn cdist(p: &Rgb, q: &Rgb) -> f64 { jsm::max(jsm::max((p[0] - q[0]).abs(), (p[1] - q[1]).abs()), (p[2] - q[2]).abs()) }

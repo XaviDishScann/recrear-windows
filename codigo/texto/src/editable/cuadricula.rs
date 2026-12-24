@@ -11,20 +11,22 @@ use skia_safe::{
 };
 use std::collections::HashMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Perfil {
-    cara: Typeface,
+    #[serde(skip)]
+    cara: Option<Typeface>,
     trozo: usize,
     tam: f64,
     familia: String,
     peso: u16,
     it: bool,
+    #[serde(with = "pista")]
     modo: FontHinting,
     dy: f32,
 }
 
 #[derive(Default)]
-struct Tipos {
+pub(super) struct Tipos {
     gestor: Option<FontMgr>,
     cargados: HashMap<(String, u16, bool, usize), Typeface>,
 }
@@ -111,7 +113,8 @@ impl Forma {
     }
 
     fn pintar(&self, cv: &Canvas, p: &Perfil, x: f32, y: f32) {
-        let mut f = Font::new(p.cara.clone(), p.tam as f32);
+        let Some(cara) = p.cara.clone() else { return };
+        let mut f = Font::new(cara, p.tam as f32);
         f.set_subpixel(false)
             .set_hinting(p.modo)
             .set_edging(skia_safe::font::Edging::AntiAlias);
@@ -211,7 +214,7 @@ fn estimar(e: &Caja, src: &Img, cat: &Catalogo, tipos: &mut Tipos) -> Option<Per
         return None;
     }
     let mut perfil = Perfil {
-        cara: tipos.obtener(&cara, e.it, forma.trozo)?,
+        cara: Some(tipos.obtener(&cara, e.it, forma.trozo)?),
         trozo: forma.trozo,
         tam: e.size,
         familia: e.font.clone(),
@@ -260,6 +263,7 @@ pub(super) fn pintar(
     y: f64,
     pa: &Paint,
 ) -> Option<()> {
+    if e.peso_fino.is_some() { return None; }
     let p = e.raster.as_ref()?;
     if p.tam != r.size
         || p.familia != e.font
@@ -282,4 +286,44 @@ pub(super) fn pintar(
     forma.pintar(s.canvas(), p, (r.x - x0) as f32, (y - y0) as f32);
     cv.draw_image(s.image_snapshot(), (x0 as f32, y0 as f32), Some(pa));
     Some(())
+}
+
+// Un proyecto conserva el ajuste elegido, nunca los punteros nativos de Skia.
+mod pista {
+    use super::FontHinting;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &FontHinting, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u8(match *v {
+            FontHinting::None => 0,
+            FontHinting::Slight => 1,
+            FontHinting::Normal => 2,
+            _ => return Err(serde::ser::Error::custom("Pista de trazado desconocida")),
+        })
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<FontHinting, D::Error> {
+        match u8::deserialize(d)? {
+            0 => Ok(FontHinting::None),
+            1 => Ok(FontHinting::Slight),
+            2 => Ok(FontHinting::Normal),
+            _ => Err(serde::de::Error::custom("Pista de trazado desconocida")),
+        }
+    }
+}
+
+impl Perfil {
+    pub(super) fn familia(&self) -> &str { &self.familia }
+
+    pub(super) fn restaurar(&mut self, cat: &crate::fuentes::Catalogo, tipos: &mut Tipos) -> Result<(), String> {
+        if !(0.0 < self.tam && self.tam <= 4096.0 && self.dy.abs() <= 1.0) {
+            return Err("Perfil de letra fuera de rango".into());
+        }
+        let tipo = cat.familia(&self.familia)
+            .and_then(|f| f.cara_cerca(self.peso, self.it))
+            .and_then(|cara| tipos.obtener(&cara, self.it, self.trozo))
+            .ok_or_else(|| format!("No se pudo restaurar el perfil de la fuente {}", self.familia))?;
+        self.cara = Some(tipo);
+        Ok(())
+    }
 }

@@ -1,13 +1,28 @@
 //! Recrear para Windows: la app de escritorio (interfaz y trabajo), sin navegador ni WebView.
 pub mod trabajo;
 pub mod app;
+pub mod creativo;
 pub mod estudio;
 pub mod formatos;
+mod tipografia_svg;
+mod trazo_svg;
+pub mod zonas;
 pub mod comprobar;
 pub mod identificar;
 pub mod nativa;
 pub mod plantilla;
 mod regiones;
+mod objetos;
+mod cruces;
+mod detalle;
+mod figura_global;
+mod interiores;
+mod variacional;
+mod siluetas;
+mod ajuste_bordes;
+mod grafo_capas;
+mod psd_capas;
+pub mod capas;
 mod contornos;
 mod bloques;
 pub mod bordes;

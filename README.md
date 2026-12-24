@@ -1,27 +1,48 @@
-# Recrear para Windows
+# Recrear
 
-[Descargar Recrear para Windows x64](https://github.com/XaviDishScann/recrear-windows/releases)
+[![Compilación de Windows](https://github.com/XaviDishScann/recrear-windows/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/XaviDishScann/recrear-windows/actions/workflows/windows.yml)
 
-Usa **Recrear-instalador.exe** para instalar la aplicación en tu cuenta de Windows. También puedes descomprimir **Recrear-portable.zip** en una carpeta con permisos de escritura y abrir **Recrear.exe**. Mantén juntos los archivos del paquete. La versión 0.6.0-rc.2 es una candidata sin firma digital.
+**Editor de imágenes y documentos por capas para Windows x64.** Abre una imagen, recupera texto y formas editables, y compara cada cambio con el original sin salir del lienzo.
 
-## Trabajar con imágenes y documentos
+[Descargas](https://github.com/XaviDishScann/recrear-windows/releases) · [Guía de uso](docs/uso.md) · [Compilación](COMPILAR.md) · [Validación](docs/validacion.md)
 
-1. Abre una imagen, un SVG o una página de un PDF. En el menú **PDF y SVG** puedes ajustar la resolución de lectura.
-2. Pulsa **Recrear** para vectorizar. En **Estudio** puedes seleccionar, alinear y distribuir piezas, editar texto y comparar el resultado con el original. Pulsa **L** para abrir la lupa y **F** para fijar el punto de comparación.
-3. Exporta a PNG, SVG o SVG con texto editable. Guarda el resultado en un archivo separado para conservar el original.
+![Comparación del original con una edición de cuatro capas en Recrear](docs/img/editor.png)
 
-## Identificar una fuente
+## Primeros pasos
 
-Selecciona una línea en **Identificar fuente**, revisa la transcripción y elige **Medir ajuste local**. Si varias familias coinciden, contrasta otra línea del mismo estilo o añade una carpeta con tus fuentes TTF, OTF o TTC. El error de ajuste mide diferencias entre los glifos. Una coincidencia visual por sí sola no demuestra la identidad de la fuente.
+1. Descarga el instalador o extrae el ZIP completo y abre **Recrear.exe**. Conserva las carpetas de recursos junto al ejecutable.
+2. Abre una imagen, un SVG o una página de PDF. Pulsa **Ctrl + K** para buscar una herramienta.
+3. Pulsa **C** para comparar. Arrastra el divisor y amplía la zona que quieras revisar con la rueda.
+4. Guarda en **`.recrear`** para seguir editando. Usa **Ctrl + E** para exportar una copia.
 
-La consulta opcional a WhatFontIs envía el recorte y la clave al confirmar la búsqueda. Puedes introducir la clave en el panel o usar la variable de entorno `RECREAR_WHATFONTIS_KEY`. Para desactivar las consultas y enlaces externos del identificador, inicia la aplicación con `RECREAR_SIN_RED=1`.
+La rama `main` contiene la versión **0.8.0-dev.2** en desarrollo. Las [versiones publicadas](https://github.com/XaviDishScann/recrear-windows/releases) tienen su propia numeración. Para probar el editor de esta captura utiliza la [compilación desde el código fuente](COMPILAR.md).
 
-## Taller opcional
+## Herramientas
 
-La aplicación principal incluye fuentes y lectores de texto para español e inglés. Los módulos adicionales requieren Python 3.12 x64 con Tcl/Tk, conexión durante la preparación y varios GB libres.
+| Área | Qué puedes hacer |
+| --- | --- |
+| Capas | Separar regiones, revisar sus límites, reorganizar elementos y ajustar su apariencia. |
+| Tipografía | Leer texto, comparar fuentes locales y cambiar el peso, el tamaño y el espaciado. |
+| Dibujo | Trazar curvas Bézier y crear ornamentos paramétricos con controles de giro, radio y grosor. |
+| Inspección | Revisar los colores, ampliar detalles y distinguir el parecido de las letras de la coincidencia exacta de píxeles. |
+| Exportación | Crear PNG, SVG, PDF o PSD según el tipo de edición. [Qué conserva cada formato](docs/uso.md#formatos-de-salida). |
 
-En Inicio, abre **Recrear - Preparar Taller**. En la edición portable, ejecuta `.\herramientas\instalar_taller.ps1` en PowerShell desde la carpeta descomprimida. Añade `-CatalogoAmpliado` para descargar más fuentes.
+## Prueba una curva editable
 
-Los accesos **Taller local**, **Lectura de PDF**, **Páginas históricas** y **Palabras impresas** quedan junto a Recrear.exe. El entorno y los modelos adicionales se guardan en `salida`. El desinstalador conserva esa carpeta.
+Abre [Rosa.png](docs/ejemplos/Rosa.png), selecciona la imagen y pulsa **Mayús + G**. Si el motivo admite el ajuste, Recrear conserva la referencia y añade la curva en otra capa. En **Centro y ecuación** puedes copiar las fórmulas. [Cómo se mide el resultado](docs/validacion.md#curvas-ornamentales).
 
-[Compilar y empaquetar desde el código fuente](COMPILAR.md)
+## Desarrollo
+
+La aplicación está escrita en Rust. Usa egui para la interfaz y Skia y resvg para el dibujo. Hay herramientas opcionales en Python. La [guía de compilación](COMPILAR.md) detalla los requisitos y la preparación de cada módulo.
+
+| Directorio | Contenido |
+| --- | --- |
+| [codigo/app](codigo/app) | Aplicación, lienzo, lectura de proyectos y exportación |
+| [codigo/nucleo](codigo/nucleo) · [codigo/estudio](codigo/estudio) | Vectorización y edición de escenas |
+| [codigo/texto](codigo/texto) · [codigo/lotes](codigo/lotes) · [codigo/gpu](codigo/gpu) | Tipografía, procesamiento por lotes y aceleración |
+| [codigo/solapes](codigo/solapes) · [herramientas/fases](herramientas/fases) | Motores opcionales de separación y análisis óptico |
+| [herramientas](herramientas) · [codigo/instalador](codigo/instalador) | Preparación de recursos, comprobaciones y empaquetado |
+
+## Privacidad y recursos
+
+La búsqueda de fuentes en WhatFontIs es opcional. Al confirmar la consulta se envían el recorte y la clave al servicio. Para trabajar sin consultas externas, inicia la aplicación con `RECREAR_SIN_RED=1`. Consulta la [guía de privacidad y créditos](docs/uso.md#privacidad-y-créditos) antes de compartir un proyecto.

@@ -5,6 +5,8 @@ edition = "2024"
 description = "Recrear: el Estudio nativo (fase 7): escena editable, lienzo por zonas, medida por zonas y deshacer, sin interfaz"
 
 [dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 recrear-nucleo = { path = "../nucleo" }
 recrear-texto = { path = "../texto" }
 skia-safe = "0.159.0"

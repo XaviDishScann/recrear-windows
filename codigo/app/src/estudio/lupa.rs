@@ -7,11 +7,14 @@ type Rgba = [u8; 4];
 const IGUAL: Color32 = Color32::from_rgb(24, 33, 46);
 const CAMBIO: Color32 = Color32::from_rgb(255, 132, 46);
 
+#[derive(serde::Serialize,serde::Deserialize)]
+#[serde(default)]
 pub(super) struct Lupa {
     pub(super) activa: bool,
     fijada: bool,
     punto: Option<[usize; 2]>,
     escala: usize,
+    #[serde(skip)]
     textura: Option<(TextureHandle, ColorImage)>,
 }
 
@@ -178,5 +181,14 @@ impl Vista {
         self.lupa
             .punto
             .filter(|_| self.lupa.activa && self.lupa.fijada)
+    }
+}
+
+impl Vista {
+    pub(super) fn validar_lupa(&self,w:usize,h:usize)->Result<(),String>{
+        if self.lupa.punto.is_some_and(|[x,y]|x>=w||y>=h) || !(1..=128).contains(&self.lupa.escala) {
+            return Err("La posición de la lupa es inválida.".into());
+        }
+        Ok(())
     }
 }

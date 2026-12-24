@@ -146,7 +146,7 @@ fn escala_dibujo(w0: f64, h0: f64, minimo: f64) -> f64 {
 
 /// SVG (o SVGZ) dibujado con resvg y las fuentes del sistema; devuelve RGBA premultiplicado.
 fn svg(b: &[u8], nivel: u8) -> Result<(usize, usize, Vec<u8>, u8), String> {
-    use resvg::{tiny_skia, usvg};
+    use resvg::tiny_skia;
     // El mapa de selección utiliza las dimensiones exactas de la partición.
     // Ampliarla al mínimo de previsualización desalinearía los grupos pequeños.
     if let Some(b) = crate::bloques::leer(b) {
@@ -157,9 +157,7 @@ fn svg(b: &[u8], nivel: u8) -> Result<(usize, usize, Vec<u8>, u8), String> {
         return Ok((w,h,muestreo::reducir(pm,w,h,factor)?,factor))
     }
     let datos: Vec<u8> = fnuc::svgz(b).map(String::into_bytes).unwrap_or_else(|| b.to_vec());
-    let fr = usvg::FontdbResolver::system();
-    let res = usvg::Resolvers { font: &fr, ..usvg::Resolvers::default() };
-    let t = usvg::Tree::from_data(&datos, &usvg::Options::default(), &res).map_err(|e| format!("el SVG no es válido ({e})"))?;
+    let t = crate::tipografia_svg::analizar(&datos)?;
     let s = t.size(); let (w0, h0) = (s.width() as f64, s.height() as f64);
     if !(w0.is_finite() && h0.is_finite()) || w0 <= 0.0 || h0 <= 0.0 { return Err("el SVG no tiene tamaño".into()); }
     let k = escala_dibujo(w0, h0, 1024.0);

@@ -1,3 +1,6 @@
+mod catalogo;
+mod proyecto;
+use catalogo::Catalogo;
 use super::textura;
 use crate::{
     nativa::{self, Cambio, Cambios, Objeto},
@@ -11,7 +14,7 @@ use std::{
 
 /// Intervalos semiabiertos en la cuadrícula original, incluso si el adaptador
 /// tuvo que reducir la textura mostrada.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Zona(usize, usize, usize, usize);
 
 impl Zona {
@@ -56,6 +59,7 @@ impl Zona {
 }
 
 struct Vista {
+    pixeles:Vec<u8>,
     datos: Vec<u8>,
     dibujo: egui::TextureHandle,
     mapa: egui::TextureHandle,
@@ -65,11 +69,20 @@ struct Vista {
 }
 enum Preparado {
     Objetos(Vec<Objeto>),
+    Lote(String),
+    Tabla(trabajo::TablaLotes),
     Vista(Vec<u8>, Vec<u8>, Vec<u8>, usize, Option<Zona>),
 }
-#[derive(Default)]
+type Paso = Vec<(usize, Option<Cambio>)>;
+
 pub(super) struct Editor {
-    particion: Option<(Arc<Documento>,Arc<[u32]>)>,
+    doc: Arc<Documento>,
+    particion: Option<Arc<[u32]>>,
+    catalogo: Catalogo,
+    historial: Vec<Paso>,
+    futuro: Vec<Paso>,
+    peticion: Option<bool>,
+    restaurar_vista: Option<usize>,
     indices: Vec<usize>,
     objetos: Vec<Objeto>,
     seleccion: usize,
@@ -87,14 +100,42 @@ pub(super) struct Editor {
 }
 impl Editor {
     pub(super) fn zonas(doc:Arc<Documento>,mapa:Arc<[u32]>) -> Self {
-        let mut e=Self::abrir(doc.clone());
-        e.particion=Some((doc,mapa));
+        let mut e=Self::abrir(doc);
+        e.particion=Some(mapa);
         e
+    }
+    pub(super) fn resultado_actual(&self)->Option<&[u8]>{
+        self.vista.as_ref().filter(|v|self.rx.is_none()&&v.cambios==self.cambios).map(|v|v.pixeles.as_slice())
     }
     pub(super) fn es_zonas(&self) -> bool { self.particion.is_some() }
 
+    fn base(doc: Arc<Documento>) -> Self {
+        Self {
+            doc,
+            particion: None,
+            catalogo: Catalogo::default(),
+            historial: Vec::new(),
+            futuro: Vec::new(),
+            peticion: None,
+            restaurar_vista: None,
+            indices: Vec::new(),
+            objetos: Vec::new(),
+            seleccion: 0,
+            cambios: Cambios::new(),
+            vista: None,
+            rx: None,
+            aviso: String::new(),
+            mostrar: 0,
+            zoom: 0,
+            filtro: String::new(),
+            confirmar: false,
+            guardado: false,
+            limitar: false,
+            zona: None,
+        }
+    }
     pub(super) fn abrir(doc: Arc<Documento>) -> Self {
-        let mut e = Self::default();
+        let mut e = Self::base(doc.clone());
         e.lanzar(move || {
             doc.nativa
                 .as_ref()
@@ -115,18 +156,10 @@ impl Editor {
         });
     }
     fn previsualizar(&mut self, doc: Arc<Documento>) {
-        let cambios = self.cambios.clone();
+        let cambios = self.catalogo.aplicar(&self.cambios, self.catalogo.fila);
         self.aviso.clear();
         self.lanzar(move || {
-            let datos = doc.nativa.as_ref().unwrap().aplicar(&cambios)?;
-            let re = trabajo::abrir_bytes_nivel(&doc.nombre, &datos, doc.pagina, doc.muestreo)?;
-            if (re.im.w, re.im.h, re.paginas, re.muestreo)
-                != (doc.im.w, doc.im.h, doc.paginas, doc.muestreo)
-            {
-                return Err(
-                    "La copia cambió el tamaño, número de páginas o muestreo. No se guardó.".into(),
-                );
-            }
+            let (datos, re) = catalogo::comprobar(&doc, &cambios)?;
             let (mapa, n) = trabajo::diferencias(&doc.im.rgba, &re.im.rgba);
             let caja = Zona::abarcar(&doc.im.rgba, &re.im.rgba, doc.im.w);
             Ok(Preparado::Vista(datos, re.im.rgba, mapa, n, caja))
@@ -144,6 +177,11 @@ impl Editor {
         };
         self.rx = None;
         match resultado {
+            Ok(Preparado::Lote(aviso)) => self.aviso = aviso,
+            Ok(Preparado::Tabla(t)) => {
+                self.aviso = self.catalogo.cargar(t);
+                self.invalidar_catalogo();
+            }
             Ok(Preparado::Objetos(lista)) => {
                 self.objetos = lista;
                 if self.es_zonas() {
@@ -156,14 +194,14 @@ impl Editor {
             }
             Ok(Preparado::Vista(datos, rgba, dif, distintos, caja)) => {
                 self.vista = Some(Vista {
-                    datos,
+                      pixeles:rgba.clone(), datos,
                     dibujo: textura(ctx, "edición", doc.im.w, doc.im.h, &rgba),
                     mapa: textura(ctx, "cambio", doc.im.w, doc.im.h, &dif),
                     distintos,
                     caja,
                     cambios: self.cambios.clone(),
                 });
-                self.mostrar = 1;
+                self.mostrar = self.restaurar_vista.take().unwrap_or(1);
                 if distintos == 0 {
                     self.aviso="Sin diferencias visibles a esta resolución. Revisa las referencias y los recortes.".into()
                 }
@@ -172,10 +210,39 @@ impl Editor {
         }
     }
     fn cambiar(&mut self, i: usize, c: Cambio) {
-        if c == Cambio::default() {
-            self.cambios.remove(&i);
-        } else {
-            self.cambios.insert(i, c);
+        self.cambiar_grupo(&[i], c);
+    }
+    fn cambiar_grupo(&mut self, grupo: &[usize], c: Cambio) {
+        let nuevo = (c != Cambio::default()).then_some(c);
+        let mut paso = Vec::new();
+        for &i in grupo {
+            if self.cambios.get(&i) != nuevo.as_ref() {
+                paso.push((i, nuevo.clone()));
+            }
+        }
+        if paso.is_empty() {
+            return;
+        }
+        self.intercambiar(&mut paso);
+        self.futuro.clear();
+        self.historial.push(paso);
+        if self.historial.len() > 100 {
+            self.historial.remove(0);
+        }
+    }
+    fn navegar(&mut self, rehacer: bool) {
+        let paso = if rehacer { self.futuro.pop() } else { self.historial.pop() };
+        if let Some(mut paso) = paso {
+            self.intercambiar(&mut paso);
+            if rehacer { self.historial.push(paso); } else { self.futuro.push(paso); }
+        }
+    }
+    fn intercambiar(&mut self, paso: &mut Paso) {
+        for (i, c) in paso {
+            *c = match c.take() {
+                Some(c) => self.cambios.insert(*i, c),
+                None => self.cambios.remove(i),
+            };
         }
         self.guardado = false;
         self.mostrar = 0;
@@ -185,6 +252,22 @@ impl Editor {
     fn inspector(&mut self, ui: &mut egui::Ui, doc: &Arc<Documento>) {
         let src = doc.nativa.as_ref().unwrap();
         ui.heading("Edición directa");
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Guardar proyecto").clicked() {
+                self.peticion = Some(true);
+            }
+            if ui.button("Abrir proyecto").clicked() {
+                self.peticion = Some(false);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(!self.historial.is_empty(), egui::Button::new("Deshacer")).clicked() {
+                self.navegar(false);
+            }
+            if ui.add_enabled(!self.futuro.is_empty(), egui::Button::new("Rehacer")).clicked() {
+                self.navegar(true);
+            }
+        });
         ui.label(format!(
             "{} · Página {} de {}",
             src.extension().to_uppercase(),
@@ -285,7 +368,7 @@ impl Editor {
             if ui.button(format!("Aplicar desplazamiento a {} instancias",grupo.len()))
                 .on_hover_text("Usa los mismos valores X e Y en cada grupo local. Puedes restaurar una instancia por separado.").clicked() {
                 let delta=self.cambios[&i].clone();
-                for k in grupo{self.cambiar(k,delta.clone());}
+                self.cambiar_grupo(&grupo, delta);
             }
         }
         if ui
@@ -298,10 +381,15 @@ impl Editor {
             self.cambiar(i, Cambio::default())
         }
         ui.separator();
+        self.panel_catalogo(ui);
+        if self.rx.is_some() {
+            return;
+        }
+        let vinculado = self.catalogo.vinculado();
         if ui
             .add_enabled(
-                !self.cambios.is_empty(),
-                egui::Button::new("Comprobar cambios"),
+                !self.cambios.is_empty() || vinculado,
+                egui::Button::new(if vinculado { "Previsualizar fila" } else { "Comprobar cambios" }),
             )
             .clicked()
         {
@@ -346,7 +434,7 @@ impl Editor {
                     match nativa::guardar_copia(&path, &v.datos) {
                         Ok(()) => {
                             self.aviso = format!("Copia guardada en {}", path.display());
-                            self.guardado = true
+                            self.guardado = self.catalogo.tabla.is_none()
                         }
                         Err(e) => self.aviso = e,
                     }
@@ -362,7 +450,7 @@ impl Editor {
         doc: Arc<Documento>,
         original: &egui::TextureHandle,
     ) -> bool {
-        let doc=self.particion.as_ref().map(|(d,_)|d.clone()).unwrap_or(doc);
+        let doc = if self.es_zonas() { self.doc.clone() } else { doc };
         self.recibir(ui.ctx(), &doc);
         let mut volver = false;
         egui::Panel::right("directa")
@@ -379,15 +467,15 @@ impl Editor {
                         ui.label(&self.aviso);
                     }
                     ui.separator();
-                    if ui.button("Volver al original").clicked() {
-                        if self.cambios.is_empty() || self.guardado {
+                    if ui.add_enabled(self.rx.is_none(), egui::Button::new("Volver al original")).clicked() {
+                        if (self.cambios.is_empty() && self.catalogo.tabla.is_none()) || self.guardado {
                             volver = true
                         } else {
                             self.confirmar = true
                         }
                     }
                     if self.confirmar {
-                        if ui.button("Descartar cambios y volver").clicked() {
+                        if ui.add_enabled(self.rx.is_none(), egui::Button::new("Descartar cambios y volver")).clicked() {
                             volver = true
                         }
                         if ui.button("Seguir editando").clicked() {
@@ -430,7 +518,7 @@ impl Editor {
             egui::ScrollArea::both().show(ui, |ui| {
                 let img=egui::Image::new((t.id(),tam*k));
                 if !self.limitar {
-                    if let Some((_,mapa))=self.particion.as_ref().filter(|_|self.mostrar==0) {
+                    if let Some(mapa)=self.particion.as_ref().filter(|_|self.mostrar==0) {
                         let r=ui.add(img.sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
                         if r.clicked() && let Some(p)=r.interact_pointer_pos(){
                             let q=(p-r.rect.min)/r.rect.size()*tam;

@@ -6,7 +6,9 @@
 //!   - el texto: fuentes, idiomas y segundo lector cargados; la muestra se lee bien, la capa editable sin cambios es
 //!     idéntica al Original y un cambio de texto funciona.
 //! El informe queda también en %LOCALAPPDATA%\Recrear\comprobacion.txt.
+mod error_rgb;
 use crate::trabajo::{self, Modo, Motor};
+use recrear_nucleo::precision;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,8 +55,51 @@ const TEXTO_ESPERADO: [&str; 2] = ["Comprobación de Recrear", "Factura nº 2026
 /// Cuántos pasos tiene la comprobación (para la barra de progreso).
 pub fn pasos() -> usize { MUESTRAS.len() + 5 }
 
-fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
 fn norm(t: &str) -> String { t.split_whitespace().collect::<Vec<_>>().join(" ") }
+
+/// La base se mide en la misma escena del motor fiel. Solo las salidas con
+/// corrección tienen que ser exactas para que pase la comprobación 1:1.
+fn medir_recreacion(d: &trabajo::Documento, r: trabajo::Recreacion) -> Result<String, String> {
+    if r.motor != Motor::Fiel {
+        return Err(format!("Se solicitó el motor fiel y se usó {:?}.", r.motor));
+    }
+    let mut escena = r.exacta.ok_or("Falta la escena del motor fiel para medir las formas.")?;
+    let (w, h) = (escena.w, escena.h);
+    let original = (d.im.w, d.im.h, d.im.rgba.as_slice());
+    let medir = |rgba: &[u8]| error_rgb::medir(original, (w, h, rgba));
+    let app = medir(&r.pintado)?;
+    // Skia pinta la geometría redondeada del SVG. resvg abre los bytes exportados.
+    let geometria = medir(&precision::pintar(&escena, true))?;
+    let quedan_svg = r.quedan_svg.ok_or("No se pudo medir el SVG exportado al recrear.")?;
+    let svg = medir(&trabajo::pintar_con_resvg(
+        &r.svg,
+        w.try_into().map_err(|_| "Ancho excesivo para resvg.")?,
+        h.try_into().map_err(|_| "Alto excesivo para resvg.")?,
+    )?)?;
+
+    // La escena es local al diagnóstico. Pintar otra vez sin los tramos de
+    // corrección permite medir la base sin deducirla de la nota del motor.
+    std::sync::Arc::make_mut(&mut escena).exacta.clear();
+    let base = medir(&precision::pintar(&escena, false))?;
+    let cabecera = format!(
+        "{w} × {h} px · formas sin corrección {} · {} píxeles de corrección",
+        base.resumen(), r.corregidos
+    );
+    if r.quedan != app.distintos || quedan_svg != svg.distintos {
+        return Err(format!(
+            "{cabecera} · El recuento de píxeles distintos cambió al verificar. App {} → {}, SVG {} → {}.",
+            r.quedan, app.distintos, quedan_svg, svg.distintos
+        ));
+    }
+    if app.distintos != 0 || geometria.distintos != 0 || svg.distintos != 0 {
+        return Err(format!(
+            "{cabecera} · app {} · geometría SVG {} · SVG reabierto con resvg {}",
+            app.resumen(), geometria.resumen(), svg.resumen()
+        ));
+    }
+    // Las tres mediciones son exactas y comparten todos los valores.
+    Ok(format!("{cabecera} · 0 píxeles distintos (app, SVG y resvg) · resultado final {}", app.resumen()))
+}
 
 /// Hace toda la comprobación. `hechos` avanza paso a paso (lo lee la barra de progreso).
 pub fn comprobar(hechos: &AtomicUsize) -> Informe {
@@ -81,11 +126,8 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
         let r = recrear_nucleo::entrada::atrapar(|| -> Result<String, String> {
             let d = trabajo::abrir_bytes(nombre, bytes, 0)?;
             let r = trabajo::recrear(&d, Motor::Fiel, Modo::Exacta)?;
-            let otro = trabajo::pintar_con_resvg(&r.svg, d.im.w as u32, d.im.h as u32)?;
-            let (a, b, c) = (r.quedan, r.quedan_svg, distintos(&otro, &d.im.rgba));
-            if r.motor != Motor::Fiel { return Err(format!("Se solicitó el motor fiel y se usó {:?}.", r.motor)); }
-            if a + b + c > 0 { return Err(format!("{} × {} px: quedan {a} píxeles distintos en la app, {b} en el SVG y {c} en otro programa", d.im.w, d.im.h)); }
-            Ok(format!("{} × {} px · 0 píxeles distintos (app, SVG y resvg) · formas sin corrección {} · {} píxeles de corrección · {:.1} s", d.im.w, d.im.h, recrear_nucleo::pintor::nota_txt(r.nota_formas, r.nota_formas < 100.0), r.corregidos, t.elapsed().as_secs_f64()))
+            let detalle = medir_recreacion(&d, r)?;
+            Ok(format!("{detalle} · {:.1} s", t.elapsed().as_secs_f64()))
         });
         match r {
             Ok(Ok(d)) => poner(&format!("Recrear {nombre}"), Estado::Bien, d),
@@ -144,14 +186,16 @@ pub fn comprobar(hechos: &AtomicUsize) -> Informe {
             let lineas = ses.lineas(&rs);
             let leido: Vec<String> = lineas.iter().map(|l| norm(&l.texto)).collect();
             for e in TEXTO_ESPERADO { if !leido.iter().any(|l| l == e) { return Err(format!("se leyó {leido:?}; se esperaba «{e}»")); } }
-            let (_, _, px) = ses.pintar(&rs);
-            let n0 = distintos(&px, &d.im.rgba);
-            if n0 > 0 { return Err(format!("la capa de texto sin cambios tiene {n0} píxeles distintos del Original")); }
+            let (w, h, px) = ses.pintar(&rs);
+            let inicial = error_rgb::medir((d.im.w, d.im.h, &d.im.rgba), (w, h, &px))?;
+            if inicial.distintos > 0 {
+                return Err(format!("La capa de texto sin cambios difiere del Original. {}", inicial.resumen()));
+            }
             let l = lineas.iter().find(|l| l.texto.contains("31/12/2026")).ok_or("no encontré la línea de la fecha")?;
             ses.cambiar(&l.uid, &l.texto.replace("2026", "2027"), &rs)?;
             if !ses.lineas(&rs).iter().any(|x| x.texto.contains("31/12/2027")) { return Err("el cambio de texto no se aplicó".into()); }
-            let (_, _, editada) = ses.pintar(&rs);
-            let cambios = distintos(&editada, &px);
+            let (ancho, alto, editada) = ses.pintar(&rs);
+            let cambios = error_rgb::medir((w, h, &px), (ancho, alto, &editada))?.distintos;
             if cambios == 0 { return Err("El texto cambió pero la imagen sigue igual.".into()); }
             Ok(format!("Lectura exacta de {} líneas, capa inicial idéntica y cambio de 2026 a 2027 visible en {cambios} píxeles.", lineas.len()))
         });

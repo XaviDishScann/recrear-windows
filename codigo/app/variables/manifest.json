@@ -1,0 +1,616 @@
+{
+  "origen": "https://github.com/google/fonts",
+  "licencia": "OFL-1.1",
+  "familias": [
+    {
+      "familia": "Inter",
+      "id": "inter",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+        "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
+        "bytes": 4377,
+        "git_blob": "21f6aff961064c2e429f570995e446bcdd555422",
+        "nombre": "Inter-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+          "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+          "bytes": 876576,
+          "git_blob": "047c92f6e2212473dc436020afed689527076d44",
+          "nombre": "Inter.ttf",
+          "cursiva": false,
+          "ejes": {
+            "opsz": {
+              "min": 14.0,
+              "default": 14.0,
+              "max": 32.0
+            },
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 4.001;git-66647c0bb"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+          "sha256": "acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6",
+          "bytes": 906596,
+          "git_blob": "c177578428248f08eedcc60e292acc6f414c2167",
+          "nombre": "Inter-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "opsz": {
+              "min": 14.0,
+              "default": 14.0,
+              "max": 32.0
+            },
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 4.001;git-66647c0bb"
+        }
+      ]
+    },
+    {
+      "familia": "Roboto",
+      "id": "roboto",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/OFL.txt",
+        "sha256": "061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41",
+        "bytes": 4394,
+        "git_blob": "9c48e05a24fa2267e207ecf17560291b5621c197",
+        "nombre": "Roboto-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/Roboto%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134",
+          "bytes": 488584,
+          "git_blob": "5522a368d9072fd88c299916e61fcff369949061",
+          "nombre": "Roboto.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 75.0,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 3.015; 2026"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/Roboto-Italic%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "9725a847af6b460ffca162ae66d20dad48b01876137947180b42d7dcd7887182",
+          "bytes": 530944,
+          "git_blob": "a122c13964daac37f1186a22603a5180d2dba5d6",
+          "nombre": "Roboto-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 75.0,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 3.015; 2026"
+        }
+      ]
+    },
+    {
+      "familia": "Arimo",
+      "id": "arimo",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/arimo/OFL.txt",
+        "sha256": "11cce536cd2f3864d767003af5dcd739e2e15818cf2279b6175edeadd3960992",
+        "bytes": 4384,
+        "git_blob": "d610cd5937b2dad697afc36c3853626b034dc62d",
+        "nombre": "Arimo-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/arimo/Arimo%5Bwght%5D.ttf",
+          "sha256": "e43898b143ec826ac8cb4034816458a7047fbe0836558de2a1f8c6223ae3e0ca",
+          "bytes": 496268,
+          "git_blob": "428b8cb4539e4910832f64384b53ae73de91e423",
+          "nombre": "Arimo.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 400.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 1.341"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/arimo/Arimo-Italic%5Bwght%5D.ttf",
+          "sha256": "a80fc54fd0233c1dfe298577c4d00f5ae81d5bb83510975e473c47e699b7f4ed",
+          "bytes": 543196,
+          "git_blob": "2d2519e651227ab7c6bb6c9d1722529291a1f626",
+          "nombre": "Arimo-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 400.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 1.341"
+        }
+      ]
+    },
+    {
+      "familia": "Open Sans",
+      "id": "open-sans",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OFL.txt",
+        "sha256": "fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602",
+        "bytes": 4389,
+        "git_blob": "d762c3c4629d0950bfcb101ea82dd52b4ebf3707",
+        "nombre": "Open Sans-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+          "bytes": 532636,
+          "git_blob": "9db85693b027f3b05f6d77471d215f20707127c1",
+          "nombre": "Open Sans.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 300.0,
+              "default": 400.0,
+              "max": 800.0
+            },
+            "wdth": {
+              "min": 75.0,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 3.003"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/opensans/OpenSans-Italic%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+          "bytes": 583992,
+          "git_blob": "6c2997999ce43d4ab5b377b712f2b10aca5e4bc1",
+          "nombre": "Open Sans-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 300.0,
+              "default": 400.0,
+              "max": 800.0
+            },
+            "wdth": {
+              "min": 75.0,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 3.003"
+        }
+      ]
+    },
+    {
+      "familia": "Montserrat",
+      "id": "montserrat",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt",
+        "sha256": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e",
+        "bytes": 4400,
+        "git_blob": "fe576a2ee1f96353b05d030c0b7620d525cc53a8",
+        "nombre": "Montserrat-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+          "sha256": "0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7",
+          "bytes": 744936,
+          "git_blob": "c97aca18592834d8706549c279cb8d5ac5d85f69",
+          "nombre": "Montserrat.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 100.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 9.000"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat-Italic%5Bwght%5D.ttf",
+          "sha256": "51607f316bc020e59f03cbf51543eecffbea501c0b31d73e5b82927c5cca442c",
+          "bytes": 762376,
+          "git_blob": "c8b8441744f2092ea8cbeb7b6f881e53bfe9c623",
+          "nombre": "Montserrat-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 100.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 9.000"
+        }
+      ]
+    },
+    {
+      "familia": "Noto Sans",
+      "id": "noto-sans",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt",
+        "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+        "bytes": 4396,
+        "git_blob": "6843f31878c9945e1e71e1baa275546b4eefead8",
+        "nombre": "Noto Sans-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+          "bytes": 2049096,
+          "git_blob": "75575046c015ff623a848096a15779867ba71453",
+          "nombre": "Noto Sans.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 62.5,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 2.015"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans-Italic%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "58e6e0ebd1931b29a365aa2d3e2ee9a9e831a3af7cf3ad1462d4e72154f0b291",
+          "bytes": 2322640,
+          "git_blob": "429692da4c3f2751f50bdfab7d0fdb3639717524",
+          "nombre": "Noto Sans-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 62.5,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 2.015"
+        }
+      ]
+    },
+    {
+      "familia": "Noto Serif",
+      "id": "noto-serif",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/OFL.txt",
+        "sha256": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+        "bytes": 4396,
+        "git_blob": "6843f31878c9945e1e71e1baa275546b4eefead8",
+        "nombre": "Noto Serif-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/NotoSerif%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713",
+          "bytes": 1887192,
+          "git_blob": "7664d59c95d6c589f7b15017a218f7a42b93f86d",
+          "nombre": "Noto Serif.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 62.5,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 2.015"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/NotoSerif-Italic%5Bwdth%2Cwght%5D.ttf",
+          "sha256": "e87acbc6c0efd0d9a20d6a8cbbda2b266c14be3a3a6f5af8ec9d7b2460570ad1",
+          "bytes": 2448496,
+          "git_blob": "0e60f3e9248b524e6c9a28d38fbfc147463b1f5a",
+          "nombre": "Noto Serif-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 62.5,
+              "default": 100.0,
+              "max": 100.0
+            }
+          },
+          "version": "Version 2.013"
+        }
+      ]
+    },
+    {
+      "familia": "Lora",
+      "id": "lora",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/lora/OFL.txt",
+        "sha256": "1d9a970809ac804b582a6ce7f0ebc4e7fefcbfd7ff6299cad35ee656a21be716",
+        "bytes": 4423,
+        "git_blob": "d0ce7fe062e60eaa92c4af3ee1bebe81c5141b4e",
+        "nombre": "Lora-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/lora/Lora%5Bwght%5D.ttf",
+          "sha256": "822a6621ccbe8d97d20ac88c1c41f5615c9c2c202eaa75f272cd452aac6475a7",
+          "bytes": 212196,
+          "git_blob": "ee1914c3746140523de2940d267ec2215bd85d5b",
+          "nombre": "Lora.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 400.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 3.008"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/lora/Lora-Italic%5Bwght%5D.ttf",
+          "sha256": "22d8d8854b53807aa664ca34f2031a9ed57a1d0dea296b8b96cdd3aad937a2b3",
+          "bytes": 221232,
+          "git_blob": "e973ccf7e5c69a831090c729a0dc2c592f42f4cc",
+          "nombre": "Lora-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 400.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 3.008"
+        }
+      ]
+    },
+    {
+      "familia": "Roboto Mono",
+      "id": "roboto-mono",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/OFL.txt",
+        "sha256": "50ab8dd54680d3473f649c9db86fece88434d097c7834475c1c72d2f8c429215",
+        "bytes": 4395,
+        "git_blob": "8e7df338d36eb52c49548ecc58afcb7eb3f73898",
+        "nombre": "Roboto Mono-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf",
+          "sha256": "66a80e79d17e4c7cabd162e2916578a4cc08fd19eef6e2a643305eae9c567b2b",
+          "bytes": 183700,
+          "git_blob": "f21d1d716bce3cc756bc618d32be71ce6f733f81",
+          "nombre": "Roboto Mono.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 3.001"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono-Italic%5Bwght%5D.ttf",
+          "sha256": "49ac343bb7b070071e53f0a8a501d68d140ed98ebd0a43b6b8fb96cf22f09ff7",
+          "bytes": 196792,
+          "git_blob": "414a5121f4ca743f0c64e82e22d91e426aa7d432",
+          "nombre": "Roboto Mono-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 700.0
+            }
+          },
+          "version": "Version 3.001"
+        }
+      ]
+    },
+    {
+      "familia": "Source Sans 3",
+      "id": "source-sans-3",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/OFL.txt",
+        "sha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392",
+        "bytes": 4579,
+        "git_blob": "50ee76cf00fbfe42fb7c74a9b95c9508dec5bb8f",
+        "nombre": "Source Sans 3-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+          "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+          "bytes": 646340,
+          "git_blob": "d259aa494fe7117141a2752a998a52c172bbd42b",
+          "nombre": "Source Sans 3.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 200.0,
+              "default": 200.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 3.052;hotconv 1.1.0;makeotfexe 2.6.0"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcesans3/SourceSans3-Italic%5Bwght%5D.ttf",
+          "sha256": "39e3ab05ccd7cb94907c31005bb5bec1d5432f0b096a2b782976e217a540eb6c",
+          "bytes": 395372,
+          "git_blob": "ee54b36fd07749f63466845ae14d533be06f3c22",
+          "nombre": "Source Sans 3-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 200.0,
+              "default": 200.0,
+              "max": 900.0
+            }
+          },
+          "version": "Version 3.052;hotconv 1.1.0;makeotfexe 2.6.0"
+        }
+      ]
+    },
+    {
+      "familia": "Merriweather",
+      "id": "merriweather",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/merriweather/OFL.txt",
+        "sha256": "715bd349bfa6116f99e351e1548321dcfa25b91df65502d22ca8d624557697d2",
+        "bytes": 4438,
+        "git_blob": "17d2c5151b6a31ca53721fc253708caf5cf0329a",
+        "nombre": "Merriweather-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/merriweather/Merriweather%5Bopsz%2Cwdth%2Cwght%5D.ttf",
+          "sha256": "d0ed0e359e396af7ad05e73dffd11a3a4c326ea0d0283c56bd9361cb2cc86a96",
+          "bytes": 4628080,
+          "git_blob": "cb775b80fa0a6f3b2aea114869a7171695b50a62",
+          "nombre": "Merriweather.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 300.0,
+              "default": 300.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 87.0,
+              "default": 100.0,
+              "max": 112.0
+            },
+            "opsz": {
+              "min": 18.0,
+              "default": 18.0,
+              "max": 144.0
+            }
+          },
+          "version": "Version 2.100"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/merriweather/Merriweather-Italic%5Bopsz%2Cwdth%2Cwght%5D.ttf",
+          "sha256": "f68a8f4989258679e4fbaf50aa42400132b5373c2d9d2514ba82ef6e85947a0b",
+          "bytes": 4591168,
+          "git_blob": "f16120757a8a92cfa12a5fc9a7dcbaa2f8297ab6",
+          "nombre": "Merriweather-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 300.0,
+              "default": 300.0,
+              "max": 900.0
+            },
+            "wdth": {
+              "min": 87.0,
+              "default": 100.0,
+              "max": 112.0
+            },
+            "opsz": {
+              "min": 18.0,
+              "default": 18.0,
+              "max": 144.0
+            }
+          },
+          "version": "Version 2.101"
+        }
+      ]
+    },
+    {
+      "familia": "JetBrains Mono",
+      "id": "jetbrains-mono",
+      "licencia": {
+        "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/OFL.txt",
+        "sha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+        "bytes": 4399,
+        "git_blob": "821a3dac22aff15a1f1c9689a1d79c45bb58ca39",
+        "nombre": "JetBrains Mono-OFL.txt"
+      },
+      "archivos": [
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+          "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda",
+          "bytes": 187208,
+          "git_blob": "aa310be8b717fe3774f9444dd89d5f4101cc6d10",
+          "nombre": "JetBrains Mono.ttf",
+          "cursiva": false,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 800.0
+            }
+          },
+          "version": "Version 2.211"
+        },
+        {
+          "origen": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono-Italic%5Bwght%5D.ttf",
+          "sha256": "85ae2a5cd3f56baf1ce1c21a851322c58e3d8fbe8e8ad4a4d090a820dd7fe558",
+          "bytes": 191556,
+          "git_blob": "5210f7350c95eef62d53de85b5953f4d5ff022ec",
+          "nombre": "JetBrains Mono-Italic.ttf",
+          "cursiva": true,
+          "ejes": {
+            "wght": {
+              "min": 100.0,
+              "default": 400.0,
+              "max": 800.0
+            }
+          },
+          "version": "Version 2.211"
+        }
+      ]
+    }
+  ]
+}

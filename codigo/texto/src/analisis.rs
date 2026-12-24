@@ -42,8 +42,10 @@ pub struct Inst { pub line: usize, pub a: usize, pub b: usize, pub case: &'stati
 #[derive(Clone, Debug)]
 pub struct Variable { pub name: String, pub role: &'static str, pub value: String, pub inst: Vec<Inst>, pub conf: f64, pub shared: bool }
 #[derive(Clone, Debug)]
-pub struct Relacion { pub kind: &'static str, pub of: Vec<String>, pub result: String, pub pct: Option<f64>, pub round: Option<&'static str> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Relacion { #[serde(deserialize_with="crate::editable::estado::etiqueta")] pub kind: crate::editable::estado::Etiqueta, pub of: Vec<String>, pub result: String, pub pct: Option<f64>, #[serde(deserialize_with="crate::editable::estado::opcional")] pub round: Option<crate::editable::estado::Etiqueta> }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Tipo { pub r#type: String, pub confidence: f64, pub evidence: Vec<String>, pub scores: Vec<(String, f64)> }
 #[derive(Clone, Debug)]
 pub struct Analisis { pub l: Vec<Linea>, pub th: f64, pub b: Vec<Bloque>, pub o: Vec<usize>, pub t: Vec<Tabla>, pub v: Vec<Variable>, pub r: Vec<Relacion>, pub tipo: Tipo }

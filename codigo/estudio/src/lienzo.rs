@@ -72,10 +72,7 @@ pub fn pintar_caja(cv: &Canvas, e: &Caja, cat: &Catalogo) {
     let Some(cara) = ed::cara_caja(cat, e) else { return; };
     let l = ed::maquetar(e, cat);
     cv.save();
-    if let Some(t) = e.t.as_ref().filter(|t| t.dx != 0.0 || t.dy != 0.0 || t.rot != 0.0) {
-        let (px, py) = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
-        cv.translate(((px + t.dx) as f32, (py + t.dy) as f32)); cv.rotate(t.rot as f32, None); cv.translate((-px as f32, -py as f32));
-    }
+    cv.concat(&ed::matriz_caja(e));
     let mut pa = Paint::default(); pa.set_anti_alias(true); pa.set_color(color(&e.fill));
     for ln in &l.lines { for r in &ln.runs { if r.t.trim().is_empty() { continue; } ed::pintar_tramo(cv, e, &cara, r, ln.y - r.shift, &pa); } }
     cv.restore();
@@ -109,6 +106,7 @@ impl Lienzo {
         let s = surfaces::raster_n32_premul((w as i32, h as i32)).expect("lienzo");
         Lienzo { w, h, s, px: vec![0; w * h * 4], orig, malo: vec![0; w * h], n_malo: 0, cambios: vec![], px_repintados: 0 }
     }
+    pub(crate) fn copiar_original(&self) -> std::sync::Arc<Vec<u8>> { self.orig.clone() }
     pub fn original(&self) -> &[u8] { &self.orig }
 
     /// Pinta una zona (x0, y0, x1, y1 en píxeles, x1 e y1 excluidos) con `pinta` y vuelve a medirla. Sin zona: todo.

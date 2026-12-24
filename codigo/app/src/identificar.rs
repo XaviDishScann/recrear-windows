@@ -6,6 +6,9 @@ use reqwest::{Url, blocking::Client, redirect::Policy};
 use serde_json::Value;
 use std::{io::Read, time::Duration};
 
+mod muestras;
+pub use muestras::descargar_muestras;
+
 const API: &str = "https://www.whatfontis.com/api2/";
 const MAX_PNG: usize = 5_000_000;
 const MAX_JSON: u64 = 256 * 1024;
@@ -17,6 +20,8 @@ pub struct Candidata {
     pub url: String,
     pub licencia: String,
     pub sitio: String,
+    /// Muestras públicas de mayúsculas, minúsculas y cifras, en el orden de API 2.2.
+    pub muestras: [Option<String>; 3],
 }
 
 /// Píxeles en coordenadas de la página, extremos derechos e inferiores excluidos.
@@ -69,9 +74,13 @@ fn texto(v: &Value, campo: &str) -> Option<String> {
     Some(s.to_owned())
 }
 
-/// No descargamos imágenes ni abrimos automáticamente enlaces de la respuesta.
+/// Analizar la ficha no descarga imágenes ni abre enlaces.
 fn candidata(v: &Value) -> Option<Candidata> {
-    let url = Url::parse(v.get("url")?.as_str()?).ok()?;
+    let original = v.get("url")?.as_str()?;
+    // Url normaliza el puerto :443 y las credenciales vacías. Comprobar la autoridad antes.
+    let (host, _) = original.strip_prefix("https://")?.split_once('/')?;
+    if !matches!(host, "www.whatfontis.com" | "whatfontis.com") { return None; }
+    let url = Url::parse(original).ok()?;
     if url.scheme() != "https" || !matches!(url.host_str(), Some("www.whatfontis.com" | "whatfontis.com"))
         || url.port().is_some() || !url.username().is_empty() || url.password().is_some()
         || url.query().is_some() || url.fragment().is_some() || !url.path().ends_with(".font")
@@ -82,6 +91,9 @@ fn candidata(v: &Value) -> Option<Candidata> {
     Some(Candidata {
         nombre: texto(v, "title")?, url: url.to_string(), licencia: licencia.to_owned(),
         sitio: texto(v, "site").unwrap_or_else(|| "WhatFontIs".into()),
+        muestras: ["image", "image1", "image2"].map(|k| {
+            muestras::validar_url(v.get(k)?.as_str()?).map(|u| u.to_string())
+        }),
     })
 }
 

@@ -17,10 +17,12 @@ use skia_safe::{surfaces, AlphaType, ClipOp, Color, ColorType, IRect, Image, Ima
 use std::collections::HashMap;
 
 #[derive(Clone)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Pieza { pub id: usize, pub fill: [u8; 3], pub paths: Vec<Vec<Node>>, pub bb: [f64; 4] }
 
 /// La escena que pinta la vista: el fondo, las piezas (de abajo arriba) y, tras la corrección, sus tramos exactos.
 #[derive(Clone)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Escena { pub w: usize, pub h: usize, pub bg: [u8; 3], pub bg_hex: String, pub piezas: Vec<Pieza>, pub exacta: Vec<([u8; 3], Vec<u32>)> }
 
 fn hex3(s: &str) -> Option<[u8; 3]> {

@@ -2,6 +2,12 @@
 //! y se dibujan con sus contornos exactos, sin pasar por el sistema (ni DirectWrite ni fontconfig), así que el
 //! mismo texto sale igual en cualquier PC.
 mod direccion;
+mod pesos;
+#[cfg(windows)]
+mod instaladas;
+mod catalogo_local;
+mod proyecto;
+pub use proyecto::FichaLocal;
 pub mod desempate;
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use harfrust::font::Font;
@@ -26,7 +32,7 @@ pub fn rangos(s: &str) -> Vec<(u32, u32)> {
 }
 
 /// Un trozo de una fuente (por ejemplo el latino de Inter 700) con su rango.
-pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>> }
+pub struct Trozo { pub rango: Vec<(u32, u32)>, pub font: Font, upem: f32, preciso: bool, contornos: Mutex<HashMap<u32, Arc<Vec<Orden>>>> }
 
 /// Una orden de un contorno en unidades de la fuente (y hacia abajo); se guarda así para poder compartirla entre hilos.
 #[derive(Clone, Copy)]
@@ -39,7 +45,7 @@ impl Trozo {
         let datos = if bytes.starts_with(b"wOF2") { wuff::decompress_woff2(bytes).ok()? } else if bytes.starts_with(b"wOFF") { wuff::decompress_woff1(bytes).ok()? } else { bytes.to_vec() };
         let font = Font::new(datos, n)?;
         let upem = font.units_per_em() as f32;
-        Some(Trozo { rango, font, upem, contornos: Mutex::new(HashMap::new()) })
+        Some(Trozo { rango, font, upem, preciso: false, contornos: Mutex::new(HashMap::new()) })
     }
     pub fn cubre(&self, c: u32) -> bool { self.rango.is_empty() || self.rango.iter().any(|&(a, b)| c >= a && c <= b) }
     pub fn tiene(&self, c: u32) -> bool { self.font.charmap().map_unicode(c).is_some() }
@@ -48,7 +54,12 @@ impl Trozo {
     pub fn contorno(&self, g: u32) -> Arc<Vec<Orden>> {
         if let Some(p) = self.contornos.lock().unwrap().get(&g) { return p.clone(); }
         let mut s = Sumidero { v: Vec::new() };
-        if let Some(o) = self.font.outline_glyphs().get(GlyphId::new(g)) { let _ = o.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut s); }
+        if let Some(o) = self.font.outline_glyphs().get(GlyphId::new(g)) {
+            // A escala 1:1 el motor conserva los deltas gvar en 26.6. Sin ppem los
+            // redondea a unidades enteras y se pierden cambios pequeños de grosor.
+            let op = DrawOptions::new().with_ppem(self.preciso.then_some(self.upem));
+            let _ = o.draw(&op, DrawMemory::Scratch, &mut s);
+        }
         let p = Arc::new(s.v);
         self.contornos.lock().unwrap().insert(g, p.clone());
         p
@@ -70,7 +81,7 @@ impl PathSink for Sumidero {
 /// Photoshop. La cara escalada comparte los trozos y escala los avances y los contornos a lo ancho; el espaciado entre
 /// letras y palabras va aparte, en píxeles de la imagen.
 pub struct Cara { pub fam: String, pub wt: u16, pub trozos: Arc<Vec<Trozo>>, formas: Mutex<HashMap<(String, bool), Arc<Corrida>>>, pub esc: f64,
-    escaladas: Mutex<Vec<(i64, Arc<Cara>)>> }
+    escaladas: Mutex<Vec<(i64, Arc<Cara>)>>, ajuste: Option<Arc<pesos::Ajuste>> }
 
 /// Glifo a 1 px. `ch` es el índice lógico del grupo y `visual` su posición de izquierda a derecha.
 /// `origen` es la posición antes de aplicar el desplazamiento del glifo, por ejemplo en una marca.
@@ -82,7 +93,7 @@ pub struct Glifo { pub trozo: u16, pub gid: u32, pub x: f32, pub y: f32, pub ch:
 pub struct Corrida { pub glifos: Vec<Glifo>, pub avance: f32, pub nch: u32 }
 
 impl Cara {
-    pub fn nueva(fam: &str, wt: u16, trozos: Vec<Trozo>) -> Cara { Cara { fam: fam.to_string(), wt, trozos: Arc::new(trozos), formas: Mutex::new(HashMap::new()), esc: 1.0, escaladas: Mutex::new(vec![]) } }
+    pub fn nueva(fam: &str, wt: u16, trozos: Vec<Trozo>) -> Cara { Cara { fam: fam.to_string(), wt, trozos: Arc::new(trozos), formas: Mutex::new(HashMap::new()), esc: 1.0, escaladas: Mutex::new(vec![]), ajuste: None } }
     /// La misma cara con escala horizontal `k` (sobre la fuente tal cual: 1 = sin escala). Se guarda: dibujar o medir
     /// varias veces con la misma escala no vuelve a componer el texto.
     pub fn escalada(self: &Arc<Cara>, k: f64) -> Arc<Cara> {
@@ -90,7 +101,7 @@ impl Cara {
         let clave = (k * 1e4).round() as i64;
         let mut v = self.escaladas.lock().unwrap();
         if let Some((_, c)) = v.iter().find(|(q, _)| *q == clave) { return c.clone(); }
-        let c = Arc::new(Cara { fam: self.fam.clone(), wt: self.wt, trozos: self.trozos.clone(), formas: Mutex::new(HashMap::new()), esc: clave as f64 / 1e4, escaladas: Mutex::new(vec![]) });
+        let c = Arc::new(Cara { fam: self.fam.clone(), wt: self.wt, trozos: self.trozos.clone(), formas: Mutex::new(HashMap::new()), esc: clave as f64 / 1e4, escaladas: Mutex::new(vec![]), ajuste: self.ajuste.clone() });
         if v.len() > 64 { v.remove(0); }
         v.push((clave, c.clone())); c
     }
@@ -166,9 +177,15 @@ impl Cara {
     /// El contorno de un glifo, con su origen en (gx, gy), añadido al trazo.
     fn poner(&self, pb: &mut PathBuilder, g: &Glifo, size: f64, gx: f32, gy: f32) {
         let tz = &self.trozos[g.trozo as usize];
-        let p = tz.contorno(g.gid);
         let s = size as f32 / tz.upem; let sx = s * self.esc as f32;
-        let t = |x: f32, y: f32| (gx + x * sx, gy + y * s);
+        if let Some(ajuste) = &self.ajuste {
+            let path = ajuste.glifo(tz, g);
+            pb.add_path_with_transform(&path, &skia_safe::Matrix::scale_translate((sx, s), (gx, gy)), None);
+        } else {
+            Self::dibujar_ordenes(pb, &tz.contorno(g.gid), |x, y| (gx + x * sx, gy + y * s));
+        }
+    }
+    fn dibujar_ordenes(pb: &mut PathBuilder, p: &[Orden], t: impl Fn(f32, f32) -> (f32, f32)) {
         for o in p.iter() { match *o {
             Orden::M(a, b) => { pb.move_to(t(a, b)); }
             Orden::L(a, b) => { pb.line_to(t(a, b)); }
@@ -227,11 +244,15 @@ impl Cara {
 }
 
 /// Una familia del catálogo: sus grosores y dónde están sus archivos.
-pub struct Familia { pub nombre: String, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
+pub struct Familia { pub nombre: String,
+    // Una clave local distinta permite elegir homónimas en el inspector y conservar el nombre OpenType en el SVG.
+    nombre_original: Option<String>,
+    pub nombres_estilo: Vec<(String, u16, bool)>, pub pesos: Vec<u16>, pub src: char, pub cat: String, pub licencia: String, archivos: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
     /// las cursivas (los -italic.woff2 del paquete), por grosor
     pub pesos_it: Vec<u16>, archivos_it: HashMap<u16, Vec<(PathBuf, &'static str)>>, caras_it: HashMap<u16, OnceLock<Option<Arc<Cara>>>>,
     /// los bytes de una familia de una sola cara (la incrustada de un PDF o una fuente del usuario), para incrustarla al exportar
     crudos: Option<Vec<u8>>,
+    pesos_finos: pesos::Pesos,
     /// fuentes del sistema: la cara de cada (grosor, cursiva) dentro de su archivo (.ttc), y si su licencia deja
     /// incrustarla al exportar (OS/2 fsType sin «licencia restringida»); si no, el SVG la nombra sin incrustarla
     indice: HashMap<(u16, bool), u32>, pub incrustable: bool }
@@ -244,8 +265,8 @@ impl Familia {
         let cell = OnceLock::new(); let _ = cell.set(Some(Arc::new(Cara::nueva(nombre, wt, vec![tz]))));
         let (mut caras, mut caras_it) = (HashMap::new(), HashMap::new());
         if it { caras_it.insert(wt, cell); } else { caras.insert(wt, cell); }
-        Some(Familia { nombre: nombre.to_string(), pesos: if it { vec![] } else { vec![wt] }, src: 'u', cat: String::new(), licencia: String::new(), archivos: HashMap::new(), caras,
-            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it, crudos: Some(bytes.to_vec()), indice: HashMap::new(), incrustable: true })
+        Some(Familia { nombre: nombre.to_string(), nombre_original: None, nombres_estilo: vec![], pesos: if it { vec![] } else { vec![wt] }, src: 'u', cat: String::new(), licencia: String::new(), archivos: HashMap::new(), caras,
+            pesos_it: if it { vec![wt] } else { vec![] }, archivos_it: HashMap::new(), caras_it, crudos: Some(bytes.to_vec()), pesos_finos: Default::default(), indice: HashMap::new(), incrustable: true })
     }
     /// La cara más cercana a ese grosor y estilo: la cursiva si se pide y la hay; si no, la normal; y una familia solo cursiva, la suya.
     pub fn cara_cerca(&self, wt: u16, it: bool) -> Option<Arc<Cara>> {
@@ -258,12 +279,14 @@ impl Familia {
     /// cubre cada uno (vacío: todo): para incrustarlos en un SVG con @font-face. Devuelve también el grosor y el estilo usados.
     pub fn archivos_cara(&self, wt: u16, it: bool) -> Option<(u16, bool, Vec<(Vec<u8>, &'static str)>)> {
         if let Some(b) = &self.crudos { let (w, i) = if !self.pesos.is_empty() { (self.pesos[0], false) } else { (self.pesos_it[0], true) }; return Some((w, i, vec![(b.clone(), "")])); }
-        if self.src == 's' && (!self.incrustable || !self.indice.is_empty()) { return None; }
-        let usar_it = it && !self.archivos_it.is_empty();
+        if self.src == 's' && !self.incrustable { return None; }
+        let usar_it = (it && !self.archivos_it.is_empty()) || self.archivos.is_empty();
         let arch = if usar_it { &self.archivos_it } else { &self.archivos };
         let mut ws: Vec<u16> = arch.keys().copied().collect(); ws.sort_by_key(|w| ((*w as i32 - wt as i32).abs(), *w));
         let w = *ws.first()?;
         let v: Vec<(Vec<u8>, &'static str)> = arch.get(&w)?.iter().filter_map(|(f, s)| std::fs::read(f).ok().map(|b| (b, if s.is_empty() { "" } else if *s == "latin" { LATIN } else { LATIN_EXT }))).collect();
+        // Una colección puede contener caras con permisos distintos.
+        if v.iter().any(|(b, _)| b.starts_with(b"ttcf")) { return None; }
         Some((w, usar_it, v))
     }
     /// Los bytes (TrueType u OpenType, ya sin comprimir) del trozo latino de la cara más cercana: para dibujar con ella un
@@ -320,56 +343,9 @@ impl Catalogo {
             let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect();
             let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
             let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
-            familias.push(Arc::new(Familia { nombre: nombre.to_string(), pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, indice: HashMap::new(), incrustable: true }));
+            familias.push(Arc::new(Familia { nombre: nombre.to_string(), nombre_original: None, nombres_estilo: vec![], pesos, src: 'g', cat: m["category"].as_str().unwrap_or("").to_string(), licencia: m["license"]["type"].as_str().unwrap_or("").to_string(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, pesos_finos: pesos::Pesos::del_catalogo(dir, nombre), indice: HashMap::new(), incrustable: true }));
         }
         Catalogo { familias }
-    }
-    /// Las fuentes instaladas en el sistema (src 's'), de pago o no: en Windows las de %WINDIR%\\Fonts y las del usuario
-    /// (%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts); en Linux, /usr/share/fonts y ~/.local/share/fonts. Se leen sus tablas
-    /// (nombre de la familia, grosor, estilo, permisos), no se copian: la app solo las usa si están instaladas.
-    pub fn sistema() -> Vec<Arc<Familia>> { Catalogo::de_carpetas(&carpetas_sistema()) }
-    /// Las fuentes (.ttf, .otf, .ttc) de unas carpetas (y sus subcarpetas), agrupadas por familia.
-    pub fn de_carpetas(dirs: &[PathBuf]) -> Vec<Arc<Familia>> {
-        use read_fonts::TableProvider;
-        use read_fonts::types::NameId;
-        let mut archivos: Vec<PathBuf> = Vec::new();
-        let mut pila: Vec<PathBuf> = dirs.to_vec();
-        let mut vistos = std::collections::HashSet::new();
-        while let Some(d) = pila.pop() {
-            let Ok(real) = d.canonicalize() else { continue };
-            if !vistos.insert(real) {continue;}
-            let Ok(r) = std::fs::read_dir(&d) else { continue }; for e in r.filter_map(|e| e.ok()) { let p = e.path();
-            let Ok(tipo)=e.file_type() else {continue};
-            if tipo.is_dir() { pila.push(p); continue; }
-            if !tipo.is_file() {continue;}
-            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default(); if matches!(ext.as_str(), "ttf" | "otf" | "ttc") { archivos.push(p); } } }
-        archivos.sort();
-        // familia → (grosor, cursiva) → (archivo, cara, incrustable)
-        let mut g: std::collections::BTreeMap<String, std::collections::BTreeMap<(u16, bool), (PathBuf, u32, bool)>> = Default::default();
-        for f in archivos {
-            let Ok(b) = std::fs::read(&f) else { continue };
-            let n = if b.starts_with(b"ttcf") && b.len() >= 12 { u32::from_be_bytes([b[8], b[9], b[10], b[11]]).min(64) } else { 1 };
-            let datos = std::sync::Arc::new(b);
-            for i in 0..n {
-                let Some(font) = Font::new(datos.as_ref().clone(), i) else { continue };
-                let nombre = |id: NameId| font.names().get(id).and_then(|x| x.english_or_first()).map(|l| l.name().chars().collect::<String>()).filter(|s| !s.trim().is_empty());
-                let Some(fam) = nombre(NameId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| nombre(NameId::FAMILY_NAME)) else { continue };
-                let at = font.default_attributes();
-                // Incluye pesos intermedios como 350 y 450, sin redondear a centenas.
-                let wt = at.weight.value().round().clamp(1., 1000.) as u16;
-                let it = !matches!(at.style, read_fonts::model::attribute::Style::Normal);
-                let incr = font.tables().os2().map(|o| o.fs_type() & 0x000F != 0x0002).unwrap_or(true);
-                g.entry(fam.trim().to_string()).or_default().entry((wt, it)).or_insert((f.clone(), i, incr));
-            }
-        }
-        g.into_iter().map(|(nombre, caras_v)| {
-            let (mut archivos, mut archivos_it): (HashMap<u16, Vec<(PathBuf, &'static str)>>, HashMap<u16, Vec<(PathBuf, &'static str)>>) = (HashMap::new(), HashMap::new());
-            let mut indice = HashMap::new(); let mut incrustable = true;
-            for ((wt, it), (f, i, incr)) in caras_v { if it { archivos_it.insert(wt, vec![(f, "")]); } else { archivos.insert(wt, vec![(f, "")]); } if i > 0 { indice.insert((wt, it), i); } incrustable &= incr; }
-            let mut pesos: Vec<u16> = archivos.keys().copied().collect(); pesos.sort(); let mut pesos_it: Vec<u16> = archivos_it.keys().copied().collect(); pesos_it.sort();
-            let caras = pesos.iter().map(|&w| (w, OnceLock::new())).collect(); let caras_it = pesos_it.iter().map(|&w| (w, OnceLock::new())).collect();
-            Arc::new(Familia { nombre, pesos, src: 's', cat: String::new(), licencia: "sistema".into(), archivos, caras, pesos_it, archivos_it, caras_it, crudos: None, indice, incrustable })
-        }).filter(|f| !f.pesos.is_empty() || !f.pesos_it.is_empty()).collect()
     }
     /// Muestras de una carpeta elegida para este documento. El SVG puede
     /// nombrarlas, pero nunca se adjunta el archivo de una carpeta privada.
@@ -382,9 +358,6 @@ impl Catalogo {
         }
         familias
     }
-    /// El catálogo con las fuentes del sistema añadidas (las que no tienen ya una familia con su nombre).
-    pub fn con_sistema(mut self) -> Catalogo { let ya: std::collections::HashSet<String> = self.familias.iter().map(|f| f.nombre.clone()).collect();
-        self.familias.extend(Catalogo::sistema().into_iter().filter(|f| !ya.contains(&f.nombre))); self }
     pub fn familia(&self, nombre: &str) -> Option<&Arc<Familia>> { self.familias.iter().find(|f| f.nombre == nombre) }
     pub fn cara(&self, nombre: &str, wt: u16) -> Option<Arc<Cara>> { self.familia(nombre)?.cara(wt) }
 }

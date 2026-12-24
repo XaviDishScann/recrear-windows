@@ -11,28 +11,41 @@ use skia_safe::{Color, PaintCap, PaintJoin};
 const PI: f64 = std::f64::consts::PI;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Tipo { Path, Circle, Ring, Ellipse, Rect, Arc, Stroke }
 impl Tipo { pub fn nombre(&self) -> &'static str { match self { Tipo::Path => "path", Tipo::Circle => "circle", Tipo::Ring => "ring", Tipo::Ellipse => "ellipse", Tipo::Rect => "rect", Tipo::Arc => "arc", Tipo::Stroke => "stroke" } } }
 
 #[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Fit { pub mean: f64, pub max: f64, pub p95: Option<f64> }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Meas { pub hex: String, pub de: f64, pub px: usize, pub inside: bool }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Elem {
     pub id: String, pub li: usize, pub z: f64, pub tipo: Tipo, pub fill: String,
+    #[serde(deserialize_with="leer_parametros")]
     pub params: Option<Vec<(&'static str, f64)>>,
     pub loops: Option<Vec<Lazo>>, pub loops0: Option<Vec<Lazo>>,
     pub line: Option<Vec<[f64; 2]>>, pub fit: Fit, pub bb: [f64; 4], pub group: Option<String>, pub meas: Option<Meas>,
+}
+fn leer_parametros<'de,D:serde::Deserializer<'de>>(de:D)->Result<Option<Vec<(&'static str,f64)>>,D::Error>{
+    const CLAVES:&[&str]=&["cx","cy","r","rx","ry","rot","w","h","r_in","r_out","a0","a1"];
+    let pares=<Option<Vec<(String,f64)>> as serde::Deserialize>::deserialize(de)?;
+    pares.map(|v|v.into_iter().map(|(k,x)|CLAVES.iter().copied().find(|&n|n==k).map(|n|(n,x))
+        .ok_or_else(||serde::de::Error::custom("Parámetro de forma desconocido."))).collect()).transpose()
 }
 impl Elem {
     pub fn p(&self, k: &str) -> f64 { self.params.as_ref().and_then(|v| v.iter().find(|q| q.0 == k)).map(|q| q.1).unwrap_or(f64::NAN) }
     fn set(&mut self, k: &'static str, v: f64) { if let Some(ps) = self.params.as_mut() { if let Some(q) = ps.iter_mut().find(|q| q.0 == k) { q.1 = v; } else { ps.push((k, v)); } } }
 }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Restr { pub id: String, pub center: [f64; 2], pub members: Vec<String> }
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Escena {
     pub canvas: (f64, f64), pub window: Ventana, pub background: String, pub palette: Vec<String>,
     pub elements: Vec<Elem>, pub constraints: Vec<Restr>, pub problems: Vec<(String, String)>,

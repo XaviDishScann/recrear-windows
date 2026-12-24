@@ -4,6 +4,10 @@ mod alinear;
 mod continuidad;
 mod gama;
 mod cursor;
+mod extremos;
+mod peso_optico;
+mod zonas;
+mod estado;
 pub use alinear::Alinear;
 
 use crate::lienzo::{self, Lienzo};
@@ -20,12 +24,14 @@ impl Fuentes for recrear_texto::sesion::Recursos { fn cat(&self) -> &Catalogo { 
 
 /// La transformación de una pieza (e.t de la web).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct T { pub dx: f64, pub dy: f64, pub sx: f64, pub sy: f64, pub rot: f64 }
 impl Default for T { fn default() -> T { T { dx: 0.0, dy: 0.0, sx: 1.0, sy: 1.0, rot: 0.0 } } }
 impl T { pub fn es_id(&self) -> bool { self.dx == 0.0 && self.dy == 0.0 && self.sx == 1.0 && self.sy == 1.0 && self.rot == 0.0 } }
 
 /// Un elemento de la escena: una pieza (índice en `sc.piezas`) o una caja de texto (índice en `sc.cajas`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub enum Ref { P(usize), C(usize) }
 
 /// Una copia de la escena para deshacer (edSnap): cada pieza y caja en un Arc que se reutiliza mientras no cambie.
@@ -34,6 +40,7 @@ pub struct Copia { piezas: Vec<Arc<Pieza>>, cajas: Vec<Arc<Caja>>, tr: HashMap<S
 
 /// Escribiendo en una caja (ED.tx): su texto letra a letra, el cursor, si es nueva y cómo era al empezar.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Escribiendo { pub i: usize, pub texto: Vec<char>, pub cursor: usize, pub nueva: bool, antes: String, pub fondo_pendiente: bool }
 
 struct Rejilla { x0: f64, y0: f64, cs: f64, nx: usize, ny: usize, c: Vec<Vec<Ref>> }
@@ -50,7 +57,7 @@ fn tf(v: f64, d: usize) -> f64 { recrear_nucleo::jsm::to_fixed(v, d).parse().unw
 
 /// Un cambio de estilo de los textos elegidos (inspector): lo que es None no cambia.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub ws: Option<f64>, pub esc: Option<f64> }
+pub struct Estilo { pub font: Option<String>, pub wt: Option<u16>, pub peso: Option<f64>, pub it: Option<bool>, pub size: Option<f64>, pub tracking: Option<f64>, pub ws: Option<f64>, pub esc: Option<f64> }
 
 pub struct Estudio {
     pub sc: EscenaDoc,
@@ -87,15 +94,34 @@ const NADA: usize = usize::MAX;
 impl Estudio {
     /// Abre el Estudio sobre una escena (la de la recreación, con o sin el texto del documento) y su Original (RGBA del mismo tamaño).
     pub fn nuevo(sc: EscenaDoc, orig: Arc<Vec<u8>>, cat: Option<Arc<dyn Fuentes>>) -> Estudio {
+        let mut e = Self::sin_pintar(sc, orig, cat);
+        e.inicio = Some(e.foto());
+        e.repintar_todo();
+        e
+    }
+
+    fn sin_pintar(sc: EscenaDoc, orig: Arc<Vec<u8>>, cat: Option<Arc<dyn Fuentes>>) -> Estudio {
         let (w, h) = (sc.w.round() as usize, sc.h.round() as usize);
         let lienzo = Lienzo::nuevo(w, h, orig);
         let mut e = Estudio { sc, tr: HashMap::new(), sel: vec![], hist: vec![], fut: vec![], tx: None, lienzo, cat,
             copia_p: vec![], tocada_p: vec![], copia_c: vec![], tocada_c: vec![], orden: vec![], rango_p: vec![], rango_c: vec![], sucio_orden: true,
             rej: None, bb_p: vec![], bb_c: vec![], caminos: vec![], sucio: vec![], nuevos: vec![], inicio: None, confirmada: None, arrastre: None, gesto: None, copiado: vec![] };
         e.ajustar_largos();
-        e.inicio = Some(e.foto());
-        e.repintar_todo();
         e
+    }
+
+    /// Una fila del catálogo nunca comparte historial mutable con la plantilla.
+    pub fn variante(&self) -> Estudio {
+        let mut e=Self::sin_pintar(self.sc.clone(), self.lienzo.copiar_original(), self.cat.clone());
+        e.tr=self.tr.clone();
+        e.inicio=Some(e.foto());
+        e
+    }
+
+    pub fn estilo_inicial(&self, i: usize) -> Option<&Caja> {
+        let c=self.sc.cajas.get(i)?;
+        let b=self.inicio.as_ref()?.cajas.get(i)?;
+        (b.id==c.id).then_some(b.as_ref())
     }
 
     fn ajustar_largos(&mut self) {
@@ -616,14 +642,15 @@ impl Estudio {
         let Some(fu) = self.cat.clone() else { return }; let cat = fu.cat();
         let cajas: Vec<usize> = self.sel.iter().filter_map(|r| if let Ref::C(i) = r { Some(*i) } else { None }).filter(|&i| !self.sc.cajas[i].del).collect();
         if cajas.is_empty() { return; }
-        let que = format!("estilo {:?}", (c.font.is_some(), c.wt.is_some(), c.it.is_some(), c.size.is_some(), c.tracking.is_some(), c.ws.is_some(), c.esc.is_some()));
+        let que = format!("estilo {:?}", (c.font.as_deref(), c.wt, c.peso.is_some(), c.it, c.size.is_some(), c.tracking.is_some(), c.ws.is_some(), c.esc.is_some()));
         self.guardar_gesto(&que);
         for i in cajas {
             {
                 let e = &mut self.sc.cajas[i];
                 if let Some(f) = &c.font { if cat.familia(f).is_some() { e.font = f.clone(); } }
-                if let Some(w) = c.wt { e.wt = w; }
+                if let Some(w) = c.wt { e.wt = w; e.peso_fino = None; }
                 if let Some(v) = c.it { e.it = v; }
+                if let Some(peso) = c.peso { e.fijar_peso(peso); }
                 if let Some(s) = c.size { e.size = tf(s.clamp(1.0, 2000.0), 3); }
                 if let Some(t) = c.tracking { e.tracking = tf(t, 3); }
                 if let Some(t) = c.ws { e.ws = tf(t, 3); e.justo = 0.; }
@@ -663,7 +690,17 @@ impl Estudio {
     /// La caja de un elemento movido o girado, sin márgenes (x0, y0, x1, y1): la de su dibujo o la de su texto maquetado.
     fn caja_justa(&self, r: Ref) -> [f64; 4] {
         match r {
-            Ref::P(i) => { let e = &self.sc.piezas[i]; esquinas(e.bb, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &self.t_de(i).copied().unwrap_or_default(), 0.0) }
+            Ref::P(i) => {
+                let e = &self.sc.piezas[i];
+                let piv = (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0);
+                let t = self.t_de(i).copied().unwrap_or_default();
+                // La caja local ya tiene extremos analíticos. Solo un giro oblicuo
+                // cambia los parámetros de los extremos en los ejes de la escena.
+                if e.runs.is_none() && t.rot % 90.0 != 0.0 {
+                    if let Some(b) = extremos::rotada(&e.paths, piv, &t) { return b; }
+                }
+                esquinas(e.bb, piv, &t, 0.0)
+            }
             Ref::C(i) => { let e = &self.sc.cajas[i]; let bx = self.cat.as_ref().map_or(e.bb, |c| ed::maquetar(e, c.cat()).caja);
                 let t = e.t.as_ref().map(|g| T { dx: g.dx, dy: g.dy, sx: 1.0, sy: 1.0, rot: g.rot }).unwrap_or_default(); esquinas(bx, (e.bb[0] + e.bb[2] / 2.0, e.bb[1] + e.bb[3] / 2.0), &t, 0.0) }
         }
@@ -777,7 +814,7 @@ impl Estudio {
         if let (Some(e), Some(fu)) = (estilo, self.cat.clone()) {
             let cat = fu.cat(); let d = &mut self.sc.cajas[i];
             let asc0 = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
-            d.font = e.font; d.wt = e.wt; d.it = e.it; d.size = e.size; d.fill = e.fill; d.tracking = e.tracking; d.ws = e.ws; d.esc = e.esc;
+            d.font = e.font; d.wt = e.wt; d.peso_fino = e.peso_fino; d.it = e.it; d.size = e.size; d.fill = e.fill; d.tracking = e.tracking; d.ws = e.ws; d.esc = e.esc;
             let asc = ed::cara_caja(cat, d).map(|c| c.lineas().0).unwrap_or(0.8) * d.size;
             d.y = tf(d.y - asc0 + asc, 2);
         }

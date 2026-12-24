@@ -92,9 +92,17 @@ pub(super) fn seguir<T: Copy + Eq>(
     Ok(puntos)
 }
 
-fn segmentar(im: &[u8], w: usize, h: usize) -> Result<Bosque, String> {
+fn segmentar(im: &[u8], w: usize, h: usize, alfa: bool) -> Result<Bosque, String> {
+    segmentar_con_pesos(im,w,h,alfa,None)
+}
+
+pub(super) fn etiquetas_bordes(im: &[u8], w: usize, h: usize, pesos: &[[u8;2]]) -> Result<Vec<u32>,String> {
+    Ok(segmentar_con_pesos(im,w,h,true,Some(pesos))?.padre)
+}
+
+fn segmentar_con_pesos(im: &[u8], w: usize, h: usize, alfa: bool, pesos: Option<&[[u8;2]]>) -> Result<Bosque, String> {
     let n = w.checked_mul(h).ok_or("Tamaño inválido")?;
-    if n == 0 || n > 4_000_000 || im.len() != n * 4 {
+    if n == 0 || n > 4_000_000 || im.len() != n * 4 || pesos.is_some_and(|p|p.len()!=n) {
         return Err(
             "Para la segmentación por regiones abre un recorte de hasta 4 millones de píxeles."
                 .into(),
@@ -113,8 +121,13 @@ fn segmentar(im: &[u8], w: usize, h: usize) -> Result<Bosque, String> {
             if j >= n || (k == 0 && j % w == 0) {
                 continue;
             }
-            let b = color(j);
-            let d = (0..3).map(|s| c[s].abs_diff(b[s])).max().unwrap();
+            let d = if let Some(p) = pesos {
+                p[i][k]
+            } else {
+                let b = color(j);
+                let d = (0..3).map(|s| c[s].abs_diff(b[s])).max().unwrap();
+                if alfa { d.max(im[4*i+3].abs_diff(im[4*j+3])) } else { d }
+            };
             aristas[d as usize].push((i * 2 + k) as u32);
         }
     }
@@ -139,11 +152,15 @@ fn segmentar(im: &[u8], w: usize, h: usize) -> Result<Bosque, String> {
 }
 
 pub(super) fn etiquetas(im: &[u8], w: usize, h: usize) -> Result<Vec<u32>, String> {
-    Ok(segmentar(im,w,h)?.padre)
+    Ok(segmentar(im,w,h,false)?.padre)
+}
+
+pub(super) fn etiquetas_rgba(im: &[u8], w: usize, h: usize) -> Result<Vec<u32>, String> {
+    Ok(segmentar(im,w,h,true)?.padre)
 }
 
 pub fn analizar(im: &[u8], w: usize, h: usize) -> Result<Result_, String> {
-    let g=segmentar(im,w,h)?;
+    let g=segmentar(im,w,h,false)?;
     let n=w*h;
     let color = |i: usize| [im[4 * i], im[4 * i + 1], im[4 * i + 2]];
     let mayor = (0..n)

@@ -57,20 +57,24 @@ pub fn ajustes(cat: &Catalogo) -> InterpreterSettings {
 /// Una fuente del PDF: su nombre PostScript tal cual (con el prefijo de subconjunto) y, si viene incrustada en un
 /// formato que se puede componer (TrueType u OpenType), sus bytes.
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct FuentePdf { pub nombre: String, pub subtipo: String, pub datos: Option<Vec<u8>>, pub incrustada: bool, pub type3: bool, pub vertical: bool,
     /// cada carácter con su letra de la fuente incrustada (para rehacer su mapa de caracteres, como pdf.js)
     pub mapa: Vec<(u32, u32)> }
 
 /// Un trozo de texto dentro de un tramo: su origen a lo largo de la línea (u, px), su texto y su ancho (px).
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Item { pub u: f64, pub s: String, pub w: f64 }
 
 /// Un tramo: texto seguido con la misma fuente, cuerpo y giro (pdftRuns), en píxeles del Original.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Tramo { pub x: f64, pub y: f64, pub size: f64, pub ang: f64, pub hs: f64, pub font: String, pub text: String, pub w: f64, pub items: Vec<Item> }
 
 /// La capa de texto de una página: los tramos, las fuentes por clave y cuántas letras se dibujan (vis) o no (inv).
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct TextoPag { pub tramos: Vec<Tramo>, pub fuentes: HashMap<String, FuentePdf>, pub vis: usize, pub inv: usize }
 
 /// Abre un PDF (con contraseña vacía, como pdf.js).

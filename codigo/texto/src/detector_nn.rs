@@ -33,6 +33,7 @@ static GLOBAL: OnceLock<Option<DetectorNn>> = OnceLock::new();
 
 /// El mapa de probabilidad de texto de una imagen (a la escala del modelo): dónde hay letras, píxel a píxel. Sirve
 /// también al borrar: el hueco que se reconstruye cubre el texto aunque el ajuste de la fuente haya fallado.
+#[derive(serde::Serialize,serde::Deserialize)]
 pub struct Mapa { pub w: usize, pub h: usize, pub iw: usize, pub ih: usize, pub p: Vec<f32> }
 impl Mapa {
     /// La probabilidad en el punto (x, y) de la imagen (el píxel del mapa más cercano).

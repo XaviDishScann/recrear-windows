@@ -1,4 +1,4 @@
-use super::{Caja, Estudio, Ref, egui, trabajo};
+use super::{Caja, Estudio, Ref, coincidencia, egui, trabajo};
 use recrear_texto::{
     contraste::{self, Ajuste},
     fuentes::Catalogo,
@@ -12,32 +12,117 @@ pub(super) struct Local {
     primera: Option<(Caja, Vec<Ajuste>, bool)>,
     carpeta: Option<Receiver<Vec<std::sync::Arc<recrear_texto::fuentes::Familia>>>>,
     aplicar_medida: bool,
+    origen: Option<(Caja, String)>,
     actual: Option<Vec<Ajuste>>,
     sugerencia: String,
     pendiente: Option<Receiver<Result<(Vec<Ajuste>, String), String>>>,
     aviso: String,
 }
 
+fn normalizar(nombre: &str) -> String {
+    nombre
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// Solo se acepta un sufijo de estilo explícito. Mantener acentos, signos,
+// anchura de la familia y diferencias entre oblicua y cursiva.
+fn estilo(sufijo: &str) -> Option<(u16, bool)> {
+    if sufijo == "italic" {
+        return Some((400, true));
+    }
+    let (peso, cursiva) = match sufijo.strip_suffix(" italic") {
+        Some(peso) => (peso, true),
+        None => (sufijo, false),
+    };
+    let peso = match peso {
+        "thin" => 100,
+        "extralight" | "extra light" => 200,
+        "light" => 300,
+        "regular" => 400,
+        "medium" => 500,
+        "semibold" | "semi bold" => 600,
+        "bold" => 700,
+        "extrabold" | "extra bold" => 800,
+        "black" => 900,
+        n => {
+            let valor = n.parse::<u16>().ok()?;
+            if !(1..=1000).contains(&valor) || n != valor.to_string() {
+                return None;
+            }
+            valor
+        }
+    };
+    Some((peso, cursiva))
+}
+
 impl Local {
-    pub fn limpiar(&mut self) {
+    /// La consulta externa corresponde solo al recorte visible. La primera
+    /// muestra, si existe, se utiliza únicamente en la comparación combinada.
+    pub(super) fn coincidencia_local(&self, nombre: &str) -> Option<&Ajuste> {
+        let (_, texto) = self.origen.as_ref()?;
+        if texto != &self.texto || self.pendiente.is_some() || self.carpeta.is_some() {
+            return None;
+        }
+        let nombre = normalizar(nombre);
+        let mut encontrado = None;
+        for a in self.actual.as_ref()? {
+            let familia = normalizar(&a.familia);
+            if familia == nombre {
+                // Por ejemplo, «Arial Black» también puede nombrar una familia.
+                return None;
+            }
+            let Some(resto) = nombre.strip_prefix(&familia) else {
+                continue;
+            };
+            let Some(sufijo) = resto.strip_prefix([' ', '-']) else {
+                continue;
+            };
+            if !familia.is_empty() && estilo(sufijo) == Some((a.peso, a.cursiva)) {
+                if encontrado.is_some() {
+                    return None;
+                }
+                encontrado = Some(a);
+            }
+        }
+        encontrado
+    }
+
+    fn invalidar_medida(&mut self) {
+        self.origen = None;
         self.actual = None;
         self.aplicar_medida = false;
         self.pendiente = None;
-        self.texto.clear();
         self.aviso.clear();
         self.sugerencia.clear();
     }
-    fn buscar(&mut self, ui: &egui::Ui, est: &Estudio, png: &[u8]) {
+
+    pub fn limpiar(&mut self) {
+        self.invalidar_medida();
+        self.texto.clear();
+    }
+
+    fn comprobar_origen(&mut self, caja: Caja) {
+        if self
+            .origen
+            .as_ref()
+            .is_some_and(|(c, t)| *c != caja || t != &self.texto)
+        {
+            self.invalidar_medida();
+        }
+    }
+
+    fn buscar(&mut self, ui: &egui::Ui, est: &Estudio, caja: Caja, png: &[u8]) {
         let png = png.to_vec();
         let texto = self.texto.clone();
         let cat = est.cat.clone();
         let ctx = ui.ctx().clone();
         let (tx, rx) = mpsc::channel();
-        self.aplicar_medida = false;
+        self.invalidar_medida();
+        self.origen = Some((caja, texto.clone()));
         self.pendiente = Some(rx);
-        self.actual = None;
-        self.aviso.clear();
-        self.sugerencia.clear();
         std::thread::spawn(move || {
             let analizar = || -> Result<(Vec<Ajuste>, String), String> {
                 let p = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
@@ -84,28 +169,21 @@ impl Local {
         puede_cambiar: bool,
     ) -> bool {
         let mut otra = false;
+        self.comprobar_origen(caja);
         if let Some(rx) = &self.carpeta {
             match rx.try_recv() {
                 Ok(nuevas) => {
-                    let mut familias = est
+                    let familias = est
                         .cat
                         .as_ref()
                         .map(|c| c.cat().familias.clone())
                         .unwrap_or_default();
-                    let previas = familias.len();
-                    let mut nombres: std::collections::HashSet<_> =
-                        familias.iter().map(|f| f.nombre.to_lowercase()).collect();
-                    familias.extend(
-                        nuevas
-                            .into_iter()
-                            .filter(|f| nombres.insert(f.nombre.to_lowercase())),
-                    );
-                    let n = familias.len() - previas;
+                    let mut catalogo = Catalogo { familias };
+                    let n = catalogo.agregar_locales(nuevas);
                     if n > 0 {
-                        est.cat = Some(std::sync::Arc::new(Catalogo { familias }));
-                        self.actual = None;
+                        est.cat = Some(std::sync::Arc::new(catalogo));
+                        self.invalidar_medida();
                         self.primera = None;
-                        self.sugerencia.clear();
                     }
                     self.aviso = if n > 0 {
                         format!("{n} familias nuevas en este documento. Repite la medición.")
@@ -166,11 +244,11 @@ impl Local {
             let r=ui.add_enabled(self.pendiente.is_none(),egui::TextEdit::singleline(&mut self.texto)
                 .hint_text("Texto exacto del recorte").desired_width(f32::INFINITY))
                 .accessible_name("Texto exacto del recorte");
-            if r.changed(){self.actual=None; self.aviso.clear();}
+            if r.changed(){self.invalidar_medida();}
             ui.horizontal_wrapped(|ui|{
                 let repetida=self.primera.as_ref().is_some_and(|p|p.0==caja);
                 if ui.add_enabled(!repetida && self.carpeta.is_none() && self.pendiente.is_none()&&!self.texto.trim().is_empty(),egui::Button::new("Medir ajuste local")).clicked(){
-                    self.buscar(ui,est,png);
+                    self.buscar(ui,est,caja,png);
                 }
                 if self.pendiente.is_some(){ui.spinner();}
                 if repetida{ui.label("Selecciona otra línea.");}
@@ -204,7 +282,11 @@ impl Local {
                     if ui.small_button("Copiar caracteres").clicked(){ui.ctx().copy_text(self.sugerencia.clone());}
                 });
             }
-            ui.weak("Error relativo de tinta. Cero indica el mismo dibujo en el área medida.");
+            ui.weak(if segunda {
+                "Ajuste de tinta medio de ambas líneas. El parecido no confirma la identidad de la fuente."
+            } else {
+                "El ajuste mide cuánto se parece la tinta dibujada a la del recorte. No confirma la identidad de la fuente."
+            }).on_hover_text("Dice suave de la tinta estimada y el dibujo antes de afinar el espaciado. El porcentaje equivale a 100 × (1 − error relativo).");
             if comparadas[0].error > 0.05 {
                 ui.colored_label(ui.visuals().warn_fg_color, "La fuente original podría faltar. Comprueba otra línea o añade su carpeta.")
                     .on_hover_text("Aviso orientativo con error mayor de 0,05. Un error menor tampoco confirma la identidad.");
@@ -218,10 +300,11 @@ impl Local {
                 ui.push_id(i,|ui|{
                 ui.horizontal_wrapped(|ui|{
                     ui.label(format!("{} {}{}",a.familia,a.peso,if a.cursiva{" cursiva"}else{""}));
-                    ui.monospace(format!("{:.5}",a.error).replace('.',","));
+                    ui.monospace(format!("Ajuste {}", coincidencia::ajuste(a.error)))
+                        .on_hover_text(format!("Error relativo de tinta {}", a.error).replace('.',","));
                     if matches!(est.sel.as_slice(),[Ref::C(_)]) && est.cat.is_some() && ui.small_button("Aplicar").on_hover_text("Aplicar familia, peso y cursiva al texto seleccionado. Se puede deshacer.").clicked(){
                         let m = a.medida.filter(|_| self.aplicar_medida);
-                        est.estilo(&recrear_estudio::Estilo{font:Some(a.familia.clone()),wt:Some(a.peso),it:Some(a.cursiva),
+                        est.estilo(&recrear_estudio::Estilo{font:Some(a.familia.clone()),wt:Some(a.peso),peso:None,it:Some(a.cursiva),
                             size:m.map(|v|v.cuerpo), tracking:m.map(|v|v.tracking), esc:m.map(|_|1.0),ws:m.filter(|_|con_espacios).map(|v|v.espacios)});
                         ui.close_kind(egui::UiKind::Modal);
                     }
@@ -237,5 +320,96 @@ impl Local {
             }
         });
         otra
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    const CAJA: Caja = [10, 20, 120, 40];
+
+    fn fila(familia: &str, peso: u16, cursiva: bool) -> Ajuste {
+        Ajuste {
+            familia: familia.into(),
+            peso,
+            cursiva,
+            error: 0.05,
+            medida: None,
+        }
+    }
+
+    fn medido(filas: Vec<Ajuste>) -> Local {
+        Local {
+            texto: "Prueba".into(),
+            origen: Some((CAJA, "Prueba".into())),
+            actual: Some(filas),
+            ..Local::default()
+        }
+    }
+
+    #[test]
+    fn solo_la_cara_medida_con_estilo_explicito() {
+        let l = medido(vec![
+            fila("Noto Sans", 400, false),
+            fila("Noto Sans", 700, true),
+            fila("Noto Sans", 405, false),
+        ]);
+        for (nombre, peso) in [
+            ("Noto Sans Regular", 400),
+            ("NOTO  Sans-Bold Italic", 700),
+            ("Noto Sans 405", 405),
+        ] {
+            assert_eq!(l.coincidencia_local(nombre).unwrap().peso, peso);
+        }
+        for nombre in [
+            "Noto Sans",
+            "Noto Sans Bold",
+            "Noto Sans Italic",
+            "Noto Sans 700",
+            "Noto Sans Bold Oblique",
+            "Noto Sans Condensed Regular",
+            "Noto Sans Pro Regular",
+            "NotoSans Regular",
+            "Noto Sans Regular Font",
+        ] {
+            assert!(l.coincidencia_local(nombre).is_none(), "{nombre}");
+        }
+    }
+
+    #[test]
+    fn descarta_nombres_ambiguos_y_resultados_de_la_primera_linea() {
+        let mut l = medido(vec![
+            fila("Arial", 900, false),
+            fila("Arial Black", 400, false),
+            fila("A", 700, false),
+            fila("a", 700, false),
+        ]);
+        l.primera = Some(([0, 0, 80, 20], vec![fila("B", 400, false)], false));
+        for nombre in ["Arial Black", "A Bold", "B Regular"] {
+            assert!(l.coincidencia_local(nombre).is_none());
+        }
+        assert!(l.coincidencia_local("Arial Black Regular").is_some());
+    }
+
+    #[test]
+    fn invalida_texto_recorte_y_respuesta_tardia() {
+        let mut l = medido(vec![fila("A", 400, false)]);
+        l.texto.push('s');
+        assert!(l.coincidencia_local("A Regular").is_none());
+        l.comprobar_origen(CAJA);
+        assert!(l.actual.is_none());
+        let mut l = medido(vec![fila("A", 400, false)]);
+        let (tx, rx) = mpsc::channel();
+        l.pendiente = Some(rx);
+        l.comprobar_origen([11, 20, 120, 40]);
+        assert!(l.actual.is_none());
+        assert!(
+            tx.send(Ok((vec![fila("A", 400, false)], String::new())))
+                .is_err()
+        );
+        let mut l = medido(vec![fila("A", 400, false)]);
+        l.limpiar();
+        assert!(l.coincidencia_local("A Regular").is_none());
     }
 }

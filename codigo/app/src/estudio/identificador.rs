@@ -1,6 +1,9 @@
 //! El recorte se hace sobre la imagen original. El PNG que se muestra es el mismo
 //! que se guarda o se envía, únicamente tras pulsar el botón de consulta.
+mod coincidencia;
+mod glifos;
 mod local;
+mod sugerencias;
 use super::{Estudio, Ref, Vista};
 use crate::{
     identificar::{self, Candidata},
@@ -23,6 +26,8 @@ struct Recorte {
 
 pub(super) struct Identificador {
     local: local::Local,
+    similitudes: sugerencias::Similitudes,
+    medir_muestras: bool,
     original: Option<TextureHandle>,
     inicio: Option<Pos2>,
     caja: Option<Caja>,
@@ -122,6 +127,10 @@ impl Vista {
             .on_hover_text("Recortar letras del original y buscar familias comerciales o gratuitas")
             .clicked()
         {
+            self.identificar_seleccion(ui.ctx(), est);
+        }
+    }
+    pub(crate) fn identificar_seleccion(&mut self,ctx:&egui::Context,est:&mut Estudio) {
             est.terminar_texto();
             self.buscar = None;
             self.espacio = false;
@@ -150,6 +159,8 @@ impl Vista {
             }
             let mut f = Identificador {
                 local,
+                similitudes: Default::default(),
+                medir_muestras: true,
                 original: None,
                 inicio: None,
                 caja,
@@ -164,10 +175,9 @@ impl Vista {
                 aviso: String::new(),
             };
             if f.caja.is_some() {
-                f.preparar(ui.ctx(), est);
+                f.preparar(ctx, est);
             }
             self.identificador = Some(f);
-        }
     }
 
     pub(super) fn ventana_fuente(&mut self, ctx: &egui::Context, est: &mut Estudio) {
@@ -377,6 +387,7 @@ impl Identificador {
         }
         if ajustar {
             self.local.limpiar();
+            self.similitudes = Default::default();
             self.recorte = None;
             self.respuesta = None;
             self.aviso.clear();
@@ -396,12 +407,14 @@ impl Identificador {
             && self.pendiente.is_none()
         {
             self.local.limpiar();
+            self.similitudes = Default::default();
             self.recorte = None;
             self.respuesta = None;
             self.aviso.clear();
             return;
         }
-        if self.sin_red {
+        if self.sin_red || identificar::sin_red() {
+            self.similitudes = Default::default();
             ui.separator();
             ui.strong("Modo local");
             ui.label("RECREAR_SIN_RED está activo. Puedes copiar o guardar el recorte. Los enlaces y las consultas externas están desactivados.");
@@ -417,6 +430,9 @@ impl Identificador {
         ui.separator();
         ui.strong("Consulta opcional a WhatFontIs");
         ui.label("Al enviar, WhatFontIs recibirá el PNG que ves y tu clave de API. Puede consumir cuota. Revisa que el recorte no contenga datos personales.");
+        ui.add_enabled(self.pendiente.is_none(),
+            egui::Checkbox::new(&mut self.medir_muestras, "Calcular similitud con las muestras públicas"));
+        ui.weak("Recrear descarga ejemplos de letras del catálogo y los compara aquí. Las descargas no envían tu clave, el texto ni el recorte.");
         let entorno = std::env::var(VARIABLE)
             .ok()
             .filter(|s| !s.trim().is_empty());
@@ -499,6 +515,7 @@ impl Identificador {
             let (tx, rx) = mpsc::channel();
             let ctx = ui.ctx().clone();
             self.aviso.clear();
+            self.similitudes = Default::default();
             self.respuesta = None;
             self.pendiente = Some(rx);
             let consultar = self.consultar;
@@ -512,20 +529,7 @@ impl Identificador {
                 ui.label("Sin sugerencias. Prueba con otra línea más nítida.");
             }
             Some(Ok(lista)) => {
-                ui.separator();
-                ui.strong("Sugerencias de WhatFontIs");
-                ui.label("Compara las formas y comprueba la licencia en cada sitio antes de usar una fuente.");
-                for c in lista {
-                    ui.horizontal_wrapped(|ui| {
-                        if c.url.is_empty() {
-                            ui.strong(&c.nombre);
-                        } else {
-                            ui.hyperlink_to(&c.nombre, &c.url);
-                        }
-                        ui.weak(format!("{} · {}", c.sitio, c.licencia));
-                        if ui.small_button("Copiar nombre").clicked() {ui.ctx().copy_text(c.nombre.clone());}
-                    });
-                }
+                self.similitudes.mostrar(ui, lista, &recorte.png, &self.local, self.medir_muestras);
             }
             Some(Err(e)) => {
                 ui.colored_label(ui.visuals().error_fg_color, e);

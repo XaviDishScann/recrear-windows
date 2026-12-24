@@ -15,20 +15,23 @@ pub const FORMATOS: &str = "PNG, JPG, PDF, SVG, WebP, GIF, BMP, TIFF o PSD";
 
 /// `dpi`: la resolución que guarda el archivo (0 si no la trae), como dpiOf de la app; en un PDF, la del dibujo.
 /// `pagina` y `paginas`: la página abierta (desde 0) y cuántas tiene el archivo (1 salvo en un PDF).
-pub struct Documento { pub nativa: Option<crate::nativa::Fuente>, pub muestreo: u8, pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
+pub struct Documento { pub capas_psd: Option<crate::capas::Plano>, pub nativa: Option<crate::nativa::Fuente>, pub muestreo: u8, pub nombre: String, pub ruta: std::path::PathBuf, pub im: entrada::Imagen, pub dpi: u32, pub pagina: usize, pub paginas: usize, pub texto_pdf: Option<recrear_texto::pdf::TextoPag>, pub fuentes_pdf: Vec<String> }
 
 /// La escena editable de la recreación, para el paquete .zip y para editar.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Escena { Fiel(Arc<nucleo::Result_>), Anterior(Arc<escena_ant::Escena>),
     Contornos { grupos:usize, aislados:usize, mapa:Arc<[u32]> } }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 /// `Ninguno`: ningún motor pudo (p. ej. una imagen de 1 × 1 px): la recreación es el fondo y la capa de corrección.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Motor { Fiel, Planas, Regiones, Contornos, Compacto, Paleta, Anterior, Ninguno }
 impl Motor {
     pub fn es_particion(self)->bool { matches!(self, Self::Contornos|Self::Compacto|Self::Paleta) }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Modo {
     /// solo las formas, como la app web (sin corrección)
     Formas,
@@ -38,10 +41,13 @@ pub enum Modo {
     Afinada,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Recreacion {
     /// SVG de la recreación (con la capa «Corrección exacta» si el modo la lleva)
+    #[serde(skip)]
     pub svg: Vec<u8>,
     /// la recreación pintada a tamaño real, RGBA
+    #[serde(skip)]
     pub pintado: Vec<u8>,
     /// % de píxeles iguales al Original con todo, y solo con las formas editables
     pub nota: f64,
@@ -53,12 +59,10 @@ pub struct Recreacion {
     pub ms: u128,
     pub modo: Modo,
     pub motor: Motor,
-    /// píxeles distintos del Original al volver a pintar la recreación entera (lienzo y SVG): 0 en una recreación 1:1.
-    /// Motor fiel: el SVG se vuelve a pintar de verdad (2 decimales, tramos rectos). Motor anterior y «solo corrección»:
-    /// es la cuenta del lienzo; la capa de corrección cubre cada píxel por el que pasa un borde con un rectángulo entero,
-    /// así que cualquier programa pinta esos píxeles igual. Lo comprueba con resvg `prueba_1a1` (fase3.py, los dos motores).
+    /// Píxeles RGB distintos en el lienzo a resolución nativa.
     pub quedan: usize,
-    pub quedan_svg: usize,
+    /// Comparación independiente del SVG serializado. None si no se pudo leer.
+    pub quedan_svg: Option<usize>,
     /// si el motor fiel no pudo y se usó el anterior, por qué
     pub aviso: Option<String>,
     pub escena: Option<Escena>,
@@ -80,7 +84,7 @@ pub fn abrir_rgb(ruta:&std::path::Path)->Result<Documento,String>{
     let b=std::fs::read(ruta).map_err(|e|e.to_string())?;
     let im=crate::formatos::png_rgb(&b)?;
     let nombre=format!("[RGB sin conversión] {}",ruta.file_name().unwrap_or_default().to_string_lossy());
-    Ok(Documento{nativa:None,muestreo:1,nombre,ruta:ruta.to_path_buf(),im,
+    Ok(Documento{capas_psd:None,nativa:None,muestreo:1,nombre,ruta:ruta.to_path_buf(),im,
         dpi:exportar::dpi_de(&b[..b.len().min(262144)]),pagina:0,paginas:1,texto_pdf:None,fuentes_pdf:vec![]})
 }
 
@@ -104,20 +108,21 @@ pub fn abrir_bytes_nivel(nombre: &str, bytes: &[u8], pagina: usize, nivel: u8) -
     if let Some(r) = crate::formatos::abrir_con_muestreo(nombre, bytes, pagina, &carpetas_texto().0, nivel) {
         let a = r?;
         let pagina = pagina.min(a.paginas.saturating_sub(1));
-        return Ok(Documento { nativa:crate::nativa::Fuente::de(nombre,bytes,pagina), nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, muestreo:a.muestreo, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
+        return Ok(Documento { capas_psd:None, nativa:crate::nativa::Fuente::de(nombre,bytes,pagina), nombre: nombre.into(), ruta, im: a.im, dpi: a.ppp, pagina, muestreo:a.muestreo, paginas: a.paginas.max(1), texto_pdf: a.texto_pdf, fuentes_pdf: a.fuentes_pdf });
     }
-    let im = entrada::abrir_con_nombre(nombre, bytes)?;
+    let mut im = entrada::abrir_con_nombre(nombre, bytes)?;
+    let capas_psd = if bytes.starts_with(b"8BPS") { crate::capas::Plano::de_psd(bytes, &mut im)? } else { None };
     let dpi = exportar::dpi_de(&bytes[..bytes.len().min(262144)]);
-    Ok(Documento { nativa:None, nombre: nombre.into(), ruta, im, dpi, muestreo:1, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
+    Ok(Documento { capas_psd, nativa:None, nombre: nombre.into(), ruta, im, dpi, muestreo:1, pagina: 0, paginas: 1, texto_pdf: None, fuentes_pdf: Vec::new() })
 }
 
-/// Un SVG dibujado por resvg (otro programa, que no comparte código con la app) al tamaño `w` × `h`, sobre blanco, en
-/// RGBA: así se comprueba que el SVG exportado se ve igual fuera de Recrear.
+/// Lectura de Recrear con resvg al tamaño solicitado, con las fuentes y el
+/// tratamiento de trazos del visor. La exportación incluye otro control con SVG estándar.
 pub fn pintar_con_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     if let Some(b) = crate::bloques::detectar(svg) {
         return b.pintar(w,h,true);
     }
-    let t = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).map_err(|e| e.to_string())?;
+    let t = crate::tipografia_svg::analizar(svg)?;
     let mut pm = resvg::tiny_skia::Pixmap::new(w, h).ok_or("sin memoria para dibujar el SVG")?;
     pm.fill(resvg::tiny_skia::Color::WHITE);
     let s = t.size(); let (kx, ky) = (w as f32 / s.width(), h as f32 / s.height());
@@ -125,13 +130,25 @@ pub fn pintar_con_resvg(svg: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(pm.data().to_vec()) // opaco: premultiplicado = sin premultiplicar
 }
 
-fn distintos(a: &[u8], b: &[u8]) -> usize { a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count() }
+fn distintos(a: &[u8], b: &[u8]) -> usize {
+    if a.len() != b.len() || a.len() % 4 != 0 { return a.len().max(b.len()).div_ceil(4); }
+    a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p[..3] != q[..3]).count()
+}
+
+fn medir_svg(svg: &[u8], d: &Documento) -> Option<usize> {
+    let (w, h) = (d.im.w, d.im.h);
+    let rgba = pintar_con_resvg(svg, w.try_into().ok()?, h.try_into().ok()?).ok()?;
+    (rgba.len() == d.im.rgba.len()).then(|| distintos(&rgba, &d.im.rgba))
+}
 
 pub fn recrear(d: &Documento, motor: Motor, modo: Modo) -> Result<Recreacion, String> { recrear_con(d, motor, modo, &precision::Control::default()) }
 
 /// recrear con el control del afinado («Afinar contornos»): por dónde va, parar cuando se pida y el tope que se ponga.
 pub fn recrear_con(d: &Documento, motor: Motor, modo: Modo, ctl: &precision::Control) -> Result<Recreacion, String> {
     let t0 = std::time::Instant::now();
+    if d.im.w == 0 || d.im.h == 0 || d.im.w.checked_mul(d.im.h).and_then(|n| n.checked_mul(4)) != Some(d.im.rgba.len()) {
+        return Err("Las dimensiones del original no coinciden con sus canales RGBA.".into());
+    }
     if motor.es_particion() {
         let (w,h)=(d.im.w,d.im.h);
         let c=if motor==Motor::Paleta {crate::contornos::por_tinta(&d.im.rgba,w,h)?}
@@ -145,7 +162,7 @@ pub fn recrear_con(d: &Documento, motor: Motor, modo: Modo, ctl: &precision::Con
         let aviso=format!("{} {unidad} · {:.2} % del área en piezas de 1 px. Sin capa de corrección.{extra}",c.grupos,100.*c.aislados as f64/(w*h) as f64);
         return Ok(Recreacion{svg:c.svg,pintado,nota,nota_formas:nota,tintas:c.tintas,piezas:c.trazados,
             corregidos:0,ms:t0.elapsed().as_millis(),modo:Modo::Formas,motor,exacta:None,
-            quedan,quedan_svg:quedan,aviso:Some(aviso),
+            quedan,quedan_svg:Some(quedan),aviso:Some(aviso),
             escena:Some(Escena::Contornos{grupos:c.grupos,aislados:c.aislados,mapa:c.mapa.into()})});
     }
     if motor == Motor::Regiones {
@@ -182,8 +199,10 @@ fn solo_correccion(d: &Documento, t0: std::time::Instant, por_que: String) -> Re
     let corregidos = ex.iter().map(|e| e.1.chunks(3).map(|r| r[2] as usize).sum::<usize>()).sum();
     precision::aplicar_exacta(&mut pintado, w, &ex);
     let q = distintos(&pintado, orig);
-    Recreacion { svg: precision::svg_con_exacta(&base, &ex).into_bytes(), nota: pintor::nota(&pintado, orig, 0.0, true), pintado, nota_formas, tintas: 1, piezas: 0, corregidos,
-        ms: t0.elapsed().as_millis(), modo: Modo::Exacta, motor: Motor::Ninguno, quedan: q, quedan_svg: q,
+    let svg = precision::svg_con_exacta(&base, &ex).into_bytes();
+    let quedan_svg = medir_svg(&svg, d);
+    Recreacion { svg, nota: pintor::nota(&pintado, orig, 0.0, true), pintado, nota_formas, tintas: 1, piezas: 0, corregidos,
+        ms: t0.elapsed().as_millis(), modo: Modo::Exacta, motor: Motor::Ninguno, quedan: q, quedan_svg,
         exacta: None, aviso: Some(if cuenta.len() <= 1 || w * h <= 4 {
             "La imagen es tan pequeña o de un solo color que no tiene formas que separar: la recreé como un fondo de color más la capa de corrección exacta.".to_string()
         } else {
@@ -198,7 +217,8 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
         let mut s = Vec::new(); let _ = svg::scene_svg_en(&r, &mut s);
         let pintado = pintor::pintar(&r); let nota = pintor::nota(&pintado, orig, 0.0, true);
         let q = distintos(&pintado, orig);
-        return Recreacion { svg: s, pintado, nota, nota_formas: nota, tintas, piezas: n, corregidos: 0, ms: t0.elapsed().as_millis(), modo, motor, exacta: None, quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) };
+        let quedan_svg = medir_svg(&s, d);
+        return Recreacion { svg: s, pintado, nota, nota_formas: nota, tintas, piezas: n, corregidos: 0, ms: t0.elapsed().as_millis(), modo, motor, exacta: None, quedan: q, quedan_svg, aviso: None, escena: Some(Escena::Fiel(Arc::new(r))) };
     }
     let mut sc = precision::Escena::de(&r);
     // «Afinar contornos»: el afinado de «Precisión máxima» antes de corregir (la corrección exacta, una vez, aquí abajo).
@@ -217,10 +237,12 @@ fn fiel(d: &Documento, r: nucleo::Result_, motor: Motor, modo: Modo, t0: std::ti
     let nota_formas = pintor::nota(&base, orig, 0.0, true);
     sc.exacta = precision::exacta_robusta(&base, orig, sc.w, sc.h);
     let corregidos = sc.exacta.iter().map(|e| e.1.chunks(3).map(|r| r[2] as usize).sum::<usize>()).sum();
-    let (pintado, como_svg) = precision::pintar_ambos(&sc);
+    drop(base);
+    let svg = sc.svg().into_bytes();
+    let (pintado, quedan_svg) = rayon::join(|| precision::pintar(&sc, false), || medir_svg(&svg, d));
     let nota = pintor::nota(&pintado, orig, 0.0, true);
-    let (quedan, quedan_svg) = (distintos(&pintado, orig), distintos(&como_svg, orig));
-    Recreacion { svg: sc.svg().into_bytes(), pintado, nota, nota_formas, tintas, piezas: sc.piezas.len(), corregidos, ms: t0.elapsed().as_millis(), modo, motor,
+    let quedan = distintos(&pintado, orig);
+    Recreacion { svg, pintado, nota, nota_formas, tintas, piezas: sc.piezas.len(), corregidos, ms: t0.elapsed().as_millis(), modo, motor,
         quedan, quedan_svg, aviso, escena: Some(Escena::Fiel(Arc::new(r))), exacta: Some(Arc::new(sc)) }
 }
 
@@ -241,14 +263,17 @@ fn anterior(d: &Documento, modo: Modo, t0: std::time::Instant) -> Result<Recreac
     let nota = pintor::nota(&pintado, orig, 0.0, true);
     let q = distintos(&pintado, orig);
     let piezas = escena_ant::live_els(&ra.sc).len(); let tintas = ra.sc.palette.len();
+    let quedan_svg = medir_svg(s.as_bytes(), d);
     Ok(Recreacion { svg: s.into_bytes(), pintado, nota, nota_formas, tintas, piezas, corregidos, ms: t0.elapsed().as_millis(), modo, motor: Motor::Anterior,
-        quedan: q, quedan_svg: q, aviso: None, escena: Some(Escena::Anterior(Arc::new(ra.sc))), exacta: None })
+        quedan: q, quedan_svg, aviso: None, escena: Some(Escena::Anterior(Arc::new(ra.sc))), exacta: None })
 }
 
 /// Vista «Diferencias» (regla de edMeasure de la app, tolerancia 0): un píxel cuenta si algún canal difiere. Se pinta
 /// opaco en rojo (229,36,59) si el Original es más oscuro (falta tinta en la recreación) o en azul (0,150,205) si es más
 /// claro (sobra); lo que coincide se aclara al 30 % para que lo distinto salte a la vista. Devuelve la imagen y cuántos
 /// difieren. En paralelo por filas: el resultado no depende del número de hilos.
+pub(crate) const AYUDA_DIFERENCIAS: &str = "Se marca cualquier cambio RGB, incluso de 1 nivel. Rojo si la recreación es más clara. Azul si es más oscura o cambia de color a igual brillo. La intensidad de la marca no mide el tamaño del cambio.\nUsa Inspección y Mayús + clic para consultar los valores del píxel.";
+
 pub fn diferencias(original: &[u8], rec: &[u8]) -> (Vec<u8>, usize) {
     use rayon::prelude::*;
     let mut o = rec.to_vec();
@@ -378,6 +403,7 @@ pub fn abrir_sesion(d: &Documento, e: &nucleo::Result_, exacta: Option<&precisio
 
 /// Los datos de un lote: columnas y filas (el texto de cada columna, en el orden de `cols`).
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct TablaLotes { pub archivo: String, pub cols: Vec<String>, pub filas: Vec<Vec<String>> }
 
 /// Lee un archivo de datos: CSV (separador detectado), JSON (lista de objetos) o Excel .xlsx (la hoja con más filas), con

@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 /// El Original, como lo dibuja el lienzo sobre blanco (RGBA, alfa 255).
-pub struct Orig { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Orig { pub w: usize, pub h: usize, #[serde(with="crate::editable::estado::bytes")] pub rgba: Vec<u8> }
 impl Orig {
     pub fn de_rgba(w: usize, h: usize, src: &[u8]) -> Orig {
         let mut rgba = vec![255u8; w * h * 4];
@@ -257,7 +258,8 @@ pub fn paleta(t: &[f32], hueco: &[u8], w: usize, h: usize, maxcol: usize) -> Opt
 
 // ------------------------------------------------------------------------------------------------ qué es letra, en el Original
 /// La huella de las letras de una línea, medida en el Original (fondoMascaraCalc).
-pub struct Mascara { pub x0: i64, pub y0: i64, pub w: usize, pub h: usize, pub letra: Vec<u8>, pub huella: Vec<u8>, pub grueso: Vec<u8>, pub tc: [f64; 3], pub tintas: Vec<[f64; 3]>, pub contraste: f64, pub hw: f64, pub lector: bool, cerca: std::sync::OnceLock<Vec<u8>> }
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct Mascara { pub x0: i64, pub y0: i64, pub w: usize, pub h: usize, #[serde(with="crate::editable::estado::bytes")] pub letra: Vec<u8>, #[serde(with="crate::editable::estado::bytes")] pub huella: Vec<u8>, #[serde(with="crate::editable::estado::bytes")] pub grueso: Vec<u8>, pub tc: [f64; 3], pub tintas: Vec<[f64; 3]>, pub contraste: f64, pub hw: f64, pub lector: bool, #[serde(skip)] cerca: std::sync::OnceLock<Vec<u8>> }
 /// fondoTam: el tamaño de letra de una línea, sin creérselo si no cabe en su caja
 pub fn tam(p: &[f64; 5], size: f64) -> f64 { let ph = if p[3] != 0.0 { p[3] } else if size != 0.0 { size } else { 10.0 }; 4f64.max((if size != 0.0 { size } else if p[3] != 0.0 { p[3] } else { 10.0 }).min(1.3 * ph)) }
 fn clave(p: &[f64; 5], size: f64) -> String { [p[0], p[1], p[2], p[3], p[4], size].iter().map(|v| (jsm::round(v * 100.0) as i64).to_string()).collect::<Vec<_>>().join(":") }
@@ -419,9 +421,7 @@ pub fn hueco_letra(sc: &EscenaDoc, g: &Geo) -> Option<Box<dyn Fn(&[[f64; 2]]) ->
 
 // ------------------------------------------------------------------------------------------------ una línea
 /// Lo que prepara fondoLineaPrepPasos para reconstruir una línea.
-pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8>, size: f64,
-    /// lo que se ve sin las letras viejas y sin la corrección exacta (Vv de la web): lo que queda al quitar la corrección del hueco
-    vsin: Vec<u8> }
+pub struct Prep { uid: String, n: usize, x0: i64, y0: i64, x1: i64, y1: i64, w: usize, h: usize, hueco: Vec<u8>, pub nh: usize, m: Option<Vec<u8>>, k: Vec<u8>, vv: Vec<u8>, b: Vec<u8>, vuelve: Vec<u8>, modelo: Vec<u8>, aparte: Vec<u8>, size: f64 }
 fn bb_de(sc: &EscenaDoc, k: usize) -> [f64; 4] { sc.piezas[k].bb }
 pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nlin: usize) -> Option<Prep> {
     let p = g.p; let size = tam(&p, g.size); let pad = 1.5f64.max(0.15 * size);
@@ -521,8 +521,6 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     let de_caja = |k: usize| { let e = &sc.piezas[k]; e.doc_cover.as_deref() == Some(uid) || e.fondo.as_deref() == Some(uid) };
     let fuera = |k: usize| gone.contains(&k) || de_caja(k);
     let vw = pintar_zona(sc, x0, y0, w, h, &fuera, None);
-    let hay_exacta = sc.piezas.iter().any(|e| e.exacta && !e.del);
-    let vsin = if hay_exacta { let f2 = |k: usize| fuera(k) || sc.piezas[k].exacta; pintar_zona(sc, x0, y0, w, h, &f2, None) } else { vw.clone() };
     let bw = pintar_zona(sc, x0, y0, w, h, &de_caja, Some(gone));
     // las demás líneas no sirven de modelo ni se restauran; tampoco el fondo grueso del color del texto de esta
     let (mut vetado, mut modelo) = (vec![0u8; n], vec![0u8; n]);
@@ -566,7 +564,7 @@ pub fn linea_prep(sc: &EscenaDoc, g: &Geo, gone: &HashSet<usize>, uid: &str, nli
     let mut kk = vw.clone(); let mut vuelve = vec![0u8; n];
     for i in 0..n { if hueco[i] != 0 || propia[i] != 0 { continue; } let k = 4 * i; if bw[k] == vw[k] && bw[k + 1] == vw[k + 1] && bw[k + 2] == vw[k + 2] { continue; } vuelve[i] = 1; kk[k..k + 3].copy_from_slice(&bw[k..k + 3]); }
     let aparte = modelo.clone(); for i in 0..n { if vetado[i] != 0 { modelo[i] = 1; } }
-    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte, size, vsin })
+    Some(Prep { uid: uid.to_string(), n: nlin, x0, y0, x1, y1, w, h, hueco, nh, m, k: kk, vv: vw, b: bw, vuelve, modelo, aparte, size })
 }
 /// fondoLisoGrano: el hueco continuado desde el borde y, si alrededor hay grano, con su misma fuerza
 fn liso_grano(c: &Prep, k: &[u8], hueco: &[u8]) -> Vec<f32> {
@@ -708,7 +706,8 @@ pub fn linea_fin(c: &Prep, t: &[f32]) -> Vec<(u32, Vec<i32>)> {
         if l > 0 && a[l - 2] == y && a[l - 3] + a[l - 1] == x { a[l - 1] += 1; } else { a.extend([x, y, 1]); } };
     for y in 0..c.h { for x in 0..c.w {
         let i = y * c.w + x; let k = 4 * i; let (xx, yy) = ((c.x0 + x as i64) as i32, (c.y0 + y as i64) as i32);
-        if c.hueco[i] != 0 { let [r, g, b] = pal[out[i] as usize]; if c.vsin[k] != r || c.vsin[k + 1] != g || c.vsin[k + 2] != b { pon(xx, yy, r, g, b); } }
+        // Cubrir todo el hueco. Un borde que ya coincide en Skia puede reaparecer al abrir el SVG.
+        if c.hueco[i] != 0 { let [r, g, b] = pal[out[i] as usize]; pon(xx, yy, r, g, b); }
         else if c.vuelve[i] != 0 { pon(xx, yy, c.b[k], c.b[k + 1], c.b[k + 2]); }
     } }
     let _ = (c.x1, c.y1);

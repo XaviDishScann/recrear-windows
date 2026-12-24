@@ -5,6 +5,7 @@ edition = "2024"
 description = "Recrear: el texto editable (lector de textos, tipografía, documento y fondo), nativo"
 
 [dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
 recrear-nucleo = { path = "../nucleo" }
 skia-safe = "0.159.0"
 rayon = "1"
