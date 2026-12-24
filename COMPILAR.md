@@ -58,6 +58,6 @@ Si una caché anterior de libjpeg-turbo usa el runtime estático y aparece un co
 
 ## Integración continua
 
-El [flujo de Windows](.github/workflows/windows.yml) compila en los cambios de `main` y en las solicitudes de integración. La ejecución manual genera los paquetes básicos y sus sumas SHA-256 para revisión.
+El [flujo de Windows](.github/workflows/windows.yml) compila en los cambios de `main` y en las solicitudes de integración. La ejecución manual genera el ZIP y el instalador con Solapes y Óptico. El equipo de pruebas extrae el ZIP, instala Recrear en una carpeta temporal y comprueba la edición, la reapertura del proyecto y la ejecución de ambos motores en cada copia.
 
-La publicación de una candidata requiere una versión `X.Y.Z-rc.N` idéntica en `codigo/app/Cargo.toml`, su archivo de bloqueo y `codigo/instalador/recrear.nsi`. El mensaje de la confirmación en `main` debe incluir la marca `[publicar vX.Y.Z-rc.N]` con esa versión. El flujo comprueba la referencia y conserva las versiones ya publicadas.
+Para publicar una versión preliminar, utiliza la misma versión `X.Y.Z-dev.N` o `X.Y.Z-rc.N` en `codigo/app/Cargo.toml`, su archivo de bloqueo y `codigo/instalador/recrear.nsi`. El mensaje de la confirmación en `main` debe incluir la marca correspondiente, por ejemplo `[publicar v0.8.0-dev.2]`. Tras las pruebas, el flujo verifica las sumas SHA-256, comprueba que la rama sigue en ese commit y conserva las versiones ya publicadas.

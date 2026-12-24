@@ -34,7 +34,7 @@ jobs:
           $tag = "v$version"
           $publicar = $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main' -and $env:MENSAJE.Contains("[publicar $tag]")
           if ($publicar) {
-            if ($version -cnotmatch '^\d+\.\d+\.\d+-rc\.\d+$') { throw 'Se esperaba una versión candidata.' }
+            if ($version -cnotmatch '^\d+\.\d+\.\d+-(?:rc|dev)\.\d+$') { throw 'Se esperaba una versión preliminar dev o rc.' }
             $nsis = Get-Content -LiteralPath codigo/instalador/recrear.nsi
             if ($nsis -cnotcontains ('  !define VERSION "' + $version + '"')) {
               throw 'Cargo y el instalador indican versiones distintas.'
@@ -58,13 +58,48 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && steps.version.outputs.publicar != 'true'
         shell: pwsh
         run: ./compilar.ps1 -SoloCompilar -SinAvx2
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Preparar los motores Solapes y Óptico
+        if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          python -m venv salida/venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = './salida/venv/Scripts/python.exe'
+          & $python -m pip install -r codigo/solapes/requirements.txt scipy==1.18.1 Pillow==13.0.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked --bins --manifest-path codigo/solapes/Cargo.toml --target-dir codigo/solapes/target
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -B codigo/solapes/compilar.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./herramientas/fases/empaquetar.ps1
       - name: Preparar el ZIP y el instalador
         if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
         shell: pwsh
         run: |
           choco install nsis -y --no-progress
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./compilar.ps1
+          ./compilar.ps1 -MotorSolapes codigo/solapes/target/dist/motor -MotorOptico salida/optico-desarrollo/optico
+      - name: Probar la versión portable y una instalación limpia
+        if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\portable"
+          $instalado = "$env:RUNNER_TEMP\instalado"
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path entrega/Recrear-portable.zip).Path, $zip)
+          ./herramientas/verificar_paquete.ps1 -Carpeta $zip -Salida "$env:RUNNER_TEMP\prueba-zip"
+          $p = Start-Process -FilePath .\entrega\Recrear-instalador.exe -WindowStyle Hidden -ArgumentList @('/S', "/D=$instalado") -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "NSIS terminó con código $($p.ExitCode)." }
+          ./herramientas/verificar_paquete.ps1 -Carpeta $instalado -Salida "$env:RUNNER_TEMP\prueba-instalado"
+          foreach ($exe in 'Recrear.exe', 'Recrear-avx2.exe', 'LeerPagina.exe', 'motor\motor.exe', 'optico\optico.exe') {
+            if ((Get-FileHash "$zip\$exe").Hash -ne (Get-FileHash "$instalado\$exe").Hash) {
+              throw "El programa difiere entre el ZIP y el instalador ($exe)."
+            }
+          }
           $sumas = foreach ($nombre in 'Recrear-instalador.exe', 'Recrear-portable.zip') {
             if ((Get-Item -LiteralPath "entrega/$nombre").Length -eq 0) {
               throw "Archivo vacío en la entrega de Windows ($nombre)."
@@ -78,6 +113,7 @@ jobs:
         with:
           name: recrear-windows
           if-no-files-found: error
+          compression-level: 0
           path: |
             entrega/Recrear-portable.zip
             entrega/Recrear-instalador.exe
@@ -96,7 +132,7 @@ jobs:
         with:
           name: recrear-windows
           path: entrega
-      - name: Publicar la candidata de este commit
+      - name: Publicar la versión preliminar verificada
         shell: bash
         working-directory: entrega
         env:
@@ -114,10 +150,22 @@ jobs:
           tags=$(gh api --paginate "repos/$repo/tags?per_page=100" --jq '.[].name')
           releases=$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq "$TAG" <<< "$tags" || grep -Fxq "$TAG" <<< "$releases"; then
-            echo "Ya existe $TAG. Se conserva sin cambios."
-            exit 0
+            echo "::error::Ya existe $TAG. Se conserva sin cambios."
+            exit 1
           fi
+          cat > notas.md <<EOF
+          **Recrear para Windows x64 · versión preliminar**
+
+          Esta versión incluye el editor por capas, las herramientas de tipografía, las curvas ornamentales y los motores Solapes y Óptico. El lector admite español e inglés.
+
+          - **Recrear-instalador.exe** instala la aplicación para el usuario actual. El instalador carece de firma digital.
+          - **Recrear-portable.zip** se utiliza extrayendo todo el contenido y abriendo Recrear.exe.
+          - **SHA256SUMS.txt** permite comprobar la integridad de ambas descargas.
+
+          El Taller opcional requiere Python 3.12 x64 y conexión para descargar sus modelos.
+
+          [Guía de uso](https://github.com/$repo/blob/$GITHUB_SHA/docs/uso.md) · [Compilación y pruebas](https://github.com/$repo/actions/runs/$GITHUB_RUN_ID)
+          EOF
           gh release create "$TAG" Recrear-instalador.exe Recrear-portable.zip SHA256SUMS.txt \
             --repo "$repo" --target "$GITHUB_SHA" --prerelease \
-            --title "Recrear $TAG · Windows x64" \
-            --notes "Recrear para Windows x64 incluye 215 familias de fuentes, lectura de páginas en español e inglés y selección automática de AVX2. El Taller es opcional y requiere Python 3.12 x64 y conexión para descargar sus modelos. El instalador no tiene firma digital. SHA256SUMS.txt contiene las huellas del instalador y del ZIP. Compilado desde $GITHUB_SHA."
+            --title "Recrear ${TAG#v} · Windows x64" --notes-file notas.md

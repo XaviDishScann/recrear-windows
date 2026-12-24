@@ -11,7 +11,7 @@ if (Test-Path -LiteralPath "$Salida\optico") {
 $anterior = $env:PYTHONPATH
 try {
     $env:PYTHONPATH = $PSScriptRoot
-    & $Python -B -m PyInstaller --log-level WARN --workpath "$base\optico-build" --specpath "$base\optico-spec" --distpath $Salida --onedir --noupx --console --name optico --paths $PSScriptRoot "$PSScriptRoot\optico.py"
+    & $Python -B -m PyInstaller --log-level WARN --workpath "$base\optico-build" --specpath "$base\optico-spec" --distpath $Salida --onedir --noupx --console --copy-metadata pillow --copy-metadata scipy --name optico --paths $PSScriptRoot "$PSScriptRoot\optico.py"
     if ($LASTEXITCODE -ne 0) { throw "Fallo de PyInstaller" }
 } finally {
     $env:PYTHONPATH = $anterior
