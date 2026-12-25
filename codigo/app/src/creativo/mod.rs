@@ -12,6 +12,7 @@ mod salida;
 mod texto;
 pub(crate) use panel::{Entorno, Orden, marca};
 pub(crate) use puente::Division;
+pub(crate) mod edicion_local;
 mod efectos;
 mod escena;
 mod geometria;

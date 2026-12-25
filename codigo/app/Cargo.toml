@@ -43,7 +43,7 @@ regex = "1"
 # la GPU (fase 5): comparaciones de píxeles idénticas a la CPU, comprobadas al arrancar
 recrear-gpu = { path = "../gpu" }
 # WebP, GIF, BMP e ICO (Rust puro); PNG para los ICO que lo llevan dentro
-image = { version = "0.25", default-features = false, features = ["webp", "gif", "bmp", "ico", "png"] }
+image = { version = "0.25", default-features = false, features = ["webp", "gif", "bmp", "ico", "png", "jpeg"] }
 
 [build-dependencies]
 # el manifiesto de Windows del .exe (página de códigos UTF-8, PPP por monitor, rutas largas), sin rc.exe
