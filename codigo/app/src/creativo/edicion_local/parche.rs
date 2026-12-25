@@ -1,6 +1,9 @@
 //! Composición con acceso de escritura limitado y cotejo sin tolerancia.
 //! La máscara permitida se decide antes de generar el texto y no se expande.
-use super::estricto_codec::FuenteRaster;
+use super::{
+    estricto_codec::FuenteRaster,
+    fondo::{Fondo, ajustar},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Zona {
@@ -64,34 +67,21 @@ pub(super) fn verificar(
     Ok(dentro)
 }
 
-/// Muestra un anillo fuente sin tocarlo. Por ahora no sintetiza texturas:
-/// si el borde no es un fondo opaco y casi uniforme, exige otra técnica.
-pub(super) fn fondo(f: &FuenteRaster, z: Zona) -> Result<[u16; 4], String> {
+/// Lee el anillo fuente. No escribe en él ni reduce la profundidad original.
+pub(super) fn fondo(f: &FuenteRaster, z: Zona) -> Result<Fondo, String> {
     let (w, h) = (f.ancho as usize, f.alto as usize);
     z.revisar(w, h)?;
     if z.x0 == 0 || z.y0 == 0 || z.x1 == w || z.y1 == h {
-        return Err(
-            "Deja un píxel original alrededor de la selección para estimar el fondo.".into(),
-        );
+        return Err("Deja al menos un píxel de fondo alrededor del texto.".into());
     }
-    let max: u16 = if f.profundidad == 16 { 65535 } else { 255 };
-    let umbral = if f.profundidad == 16 { 1536 } else { 6 };
-    let mut min = [max; 3];
-    let mut pico = [0; 3];
-    let mut sumas = [0u64; 3];
-    let mut n = 0u64;
-    let mut leer = |x, y| -> Result<(), String> {
-        let k: usize = (y * w + x) * 4;
-        let p = &f.muestras[k..k + 4];
+    let max = if f.profundidad == 16 { 65535 } else { 255 };
+    let mut muestras = Vec::with_capacity((z.ancho() + z.alto()) * 2 + 4);
+    let mut leer = |x: usize, y: usize| -> Result<(), String> {
+        let p = &f.muestras[(y * w + x) * 4..][..4];
         if p[3] != max {
-            return Err("El fondo alrededor del texto no es opaco. No se rellenó.".into());
+            return Err("El fondo alrededor del texto no es opaco.".into());
         }
-        n += 1;
-        for i in 0..3 {
-            min[i] = min[i].min(p[i]);
-            pico[i] = pico[i].max(p[i]);
-            sumas[i] += u64::from(p[i]);
-        }
+        muestras.push((x, y, [p[0], p[1], p[2]]));
         Ok(())
     };
     for x in z.x0 - 1..=z.x1 {
@@ -102,20 +92,17 @@ pub(super) fn fondo(f: &FuenteRaster, z: Zona) -> Result<[u16; 4], String> {
         leer(z.x0 - 1, y)?;
         leer(z.x1, y)?;
     }
-    if (0..3).any(|i| pico[i] - min[i] > umbral) {
-        return Err("Hay textura, un borde o tinta fuera de la selección. Este modo solo rellena fondos casi uniformes. No se exportó.".into());
-    }
-    // Protección adicional: no cubrir transparencia real dentro del parche.
+    let origen = [(z.x0 + z.x1 - 1) as f64 / 2., (z.y0 + z.y1 - 1) as f64 / 2.];
+    let escala = [(z.ancho() + 1) as f64 / 2., (z.alto() + 1) as f64 / 2.];
+    let m=ajustar(&muestras,origen,escala,max)
+        .ok_or("El borde no coincide con un fondo uniforme ni con un degradado lineal. Si hay otra figura, selecciona solo el texto; para una textura hace falta una referencia limpia.")?;
     for y in z.y0..z.y1 {
-        if f.muestras[(y * w + z.x0) * 4..(y * w + z.x1) * 4]
-            .chunks_exact(4)
-            .any(|p| p[3] != max)
-        {
-            return Err("El área seleccionada tiene transparencia. No se reemplazó.".into());
+        let fila = &f.muestras[(y * w + z.x0) * 4..(y * w + z.x1) * 4];
+        if fila.chunks_exact(4).any(|p| p[3] != max) {
+            return Err("Hay transparencia dentro de la selección. No se reemplazó.".into());
         }
     }
-    let [r, g, b] = [0, 1, 2].map(|i| ((sumas[i] + n / 2) / n) as u16);
-    Ok([r, g, b, max])
+    Ok(m)
 }
 
 /// El texto es RGBA recto de 8 bits, renderizado solo a tamaño del parche.
@@ -123,7 +110,7 @@ pub(super) fn componer(
     f: &FuenteRaster,
     z: Zona,
     texto: &[u8],
-    base: [u16; 4],
+    modelo: Fondo,
 ) -> Result<Vec<u16>, String> {
     let (w, h) = (f.ancho as usize, f.alto as usize);
     z.revisar(w, h)?;
@@ -139,10 +126,12 @@ pub(super) fn componer(
     let mut out = f.muestras.clone();
     for (fila, tinta) in texto.chunks_exact(z.ancho() * 4).enumerate() {
         let i = ((z.y0 + fila) * w + z.x0) * 4;
-        for (p, t) in out[i..i + tinta.len()]
+        for (columna, (p, t)) in out[i..i + tinta.len()]
             .chunks_exact_mut(4)
             .zip(tinta.chunks_exact(4))
+            .enumerate()
         {
+            let base = modelo.color(z.x0 + columna, z.y0 + fila);
             if (0..3).any(|k| p[k].abs_diff(base[k]) > umbral) {
                 p.copy_from_slice(&base);
             }
@@ -206,5 +195,47 @@ mod pruebas {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn reconstruye_degradado_16_bits_sin_mover_una_muestra_exterior() {
+        let (w, h) = (18, 16);
+        let z = Zona {
+            x0: 3,
+            y0: 3,
+            x1: 14,
+            y1: 13,
+        };
+        let limpio: Vec<u16> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = ((i % w) as u16, (i / w) as u16);
+                [
+                    30000 + 380 * x + 392 * y,
+                    40000 + 688 * y,
+                    44000 + 500 * x,
+                    65535,
+                ]
+            })
+            .collect();
+        let mut cubierto = limpio.clone();
+        cubierto[(7 * w + 8) * 4..(7 * w + 8) * 4 + 3].fill(100);
+        let mut b = Vec::new();
+        let mut e = png::Encoder::new(&mut b, w as u32, h as u32);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Sixteen);
+        let mut wr = e.write_header().unwrap();
+        wr.write_image_data(
+            &cubierto
+                .iter()
+                .flat_map(|s| s.to_be_bytes())
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        wr.finish().unwrap();
+        let f = FuenteRaster::abrir(&b).unwrap();
+        let modelo = fondo(&f, z).unwrap();
+        assert_eq!(modelo.nombre(), "degradado lineal");
+        let out = componer(&f, z, &vec![0; z.ancho() * z.alto() * 4], modelo).unwrap();
+        assert_eq!(out, limpio);
+        assert_eq!(verificar(&cubierto, &out, w, h, z).unwrap(), 1);
     }
 }

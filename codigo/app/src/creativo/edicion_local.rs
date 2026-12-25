@@ -1,5 +1,6 @@
 //! Editor de texto en una copia del raster fuente, sin pasar por Recrear.
 mod estricto_codec;
+mod fondo;
 mod parche;
 
 use super::{Capa, Contenido, Escena, texto::Texto};
@@ -75,7 +76,8 @@ impl Editor {
             self.nota = "Selecciona entre 4 × 4 px y 4 megapíxeles.".into();
             return;
         }
-        match parche::fondo(&self.fuente, z).and_then(|fondo| {
+        match parche::fondo(&self.fuente, z).and_then(|modelo| {
+            let fondo = modelo.color((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2);
             let medio =
                 (u32::from(fondo[0]) * 21 + u32::from(fondo[1]) * 72 + u32::from(fondo[2]) * 7)
                     / 100;
@@ -95,7 +97,7 @@ impl Editor {
         }
     }
 
-    fn preparar(&self) -> Result<(Zona, Vec<u16>, usize), String> {
+    fn preparar(&self) -> Result<(Zona, Vec<u16>, usize, &'static str), String> {
         let z = self.zona.ok_or("Selecciona el área del texto.")?;
         let t = self
             .texto
@@ -133,7 +135,7 @@ impl Editor {
             self.fuente.alto as usize,
             z,
         )?;
-        Ok((z, muestras, cambios))
+        Ok((z, muestras, cambios, base.nombre()))
     }
 
     fn exportar(&self, ruta: &Path) -> Result<usize, String> {
@@ -143,7 +145,7 @@ impl Editor {
         {
             return Err("Esta garantía solo está disponible en una copia .png.".into());
         }
-        let (_, muestras, cuenta) = self.preparar()?;
+        let (_, muestras, cuenta, _) = self.preparar()?;
         if cuenta == 0 {
             return Err("La edición no cambió ningún píxel.".into());
         }
@@ -219,7 +221,7 @@ impl Editor {
             let ancho=(ctx.content_rect().width()-42.).clamp(300.,950.);
             ui.set_width(ancho);
             ui.heading("Editar texto sin redibujar");
-            ui.small("Arrastra un recuadro sobre el texto viejo con un pequeño margen. Solo se admite fondo opaco casi uniforme.");
+            ui.small("Arrastra un recuadro sobre el texto viejo con un pequeño margen. Admite fondos opacos uniformes o con degradado lineal.");
             ui.small("La vista previa es orientativa. Revisa el cambio antes de guardar la copia verificada.");
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-130.).max(160.)).show(ui,|ui|{
                 self.imagen(ui);
@@ -233,11 +235,11 @@ impl Editor {
                     ui.horizontal(|ui|{
                         if ui.button("Revisar cambio").clicked() {
                             match self.preparar() {
-                                Ok((z,muestras,n))=>{
+                                Ok((z,muestras,n,metodo))=>{
                                     let w=self.fuente.ancho as usize;
                                     let parche:Vec<u16>=(z.y0..z.y1).flat_map(|y|muestras[(y*w+z.x0)*4..(y*w+z.x1)*4].iter().copied()).collect();
                                     self.vista_parche=Some((ctx.load_texture("parche-local",miniatura(&parche,z.ancho(),z.alto(),self.fuente.profundidad),TextureOptions::LINEAR),z));
-                                    self.nota=format!("{n} píxeles cambian dentro; 0 fuera. El fondo se estimó a partir del borde.");
+                                    self.nota=format!("{n} píxeles cambian dentro; 0 fuera. Método: {metodo}, estimado desde el borde.");
                                 }
                                 Err(e)=>{self.vista_parche=None;self.nota=e;}
                             }
