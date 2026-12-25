@@ -1,6 +1,6 @@
 //! Exportaciones derivadas de la escena actual. El proyecto y el historial
 //! permanecen intactos aunque se cancele el diálogo o falle la verificación.
-use super::{Escena, Foto, Taller, efectos::Modo, escena};
+use super::{Escena, Foto, Taller, efectos::Modo, escena, pdf_vectorial};
 use crate::psd_capas::{self, CapaPsd};
 use lopdf::{Document, Object, Stream, dictionary};
 
@@ -9,7 +9,12 @@ const AVISO_SVG: &str = "El SVG contiene las curvas, el texto convertido a traza
 
 impl Taller {
     pub(super) fn exportar(&mut self, ext: &str) {
+        let formato = if ext == "pdf-imagen" { "pdf" } else { ext };
+        let aviso_vectorial = (ext == "pdf")
+            .then(|| pdf_vectorial::aviso(&self.obra))
+            .flatten();
         let aviso = match ext {
+            "pdf" => aviso_vectorial.as_deref(),
             "svg" => Some(AVISO_SVG),
             "psd" if fusion(&self.obra) => Some(AVISO_FUSION),
             "psd" => Some(
@@ -19,7 +24,7 @@ impl Taller {
         };
         if let Some(texto) = aviso {
             let resultado = rfd::MessageDialog::new()
-                .set_title(format!("Exportar {}", ext.to_uppercase()))
+                .set_title(format!("Exportar {}", formato.to_uppercase()))
                 .set_description(texto)
                 .set_buttons(rfd::MessageButtons::OkCancel)
                 .show();
@@ -28,20 +33,20 @@ impl Taller {
             }
         }
         let Some(mut ruta) = rfd::FileDialog::new()
-            .add_filter(ext.to_uppercase(), &[ext])
-            .set_file_name(format!("Composición.{ext}"))
+            .add_filter(formato.to_uppercase(), &[formato])
+            .set_file_name(format!("Composición.{formato}"))
             .save_file()
         else {
             return;
         };
         if ruta.extension().is_none() {
-            ruta.set_extension(ext);
+            ruta.set_extension(formato);
         }
         if !ruta
             .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+            .is_some_and(|s| s.eq_ignore_ascii_case(formato))
         {
-            self.nota = format!("Selecciona un nombre que termine en .{ext}.");
+            self.nota = format!("Selecciona un nombre que termine en .{formato}.");
             return;
         }
         self.nota = match self.producir(ext).and_then(|b| escena::escribir(&ruta, &b)) {
@@ -55,7 +60,8 @@ impl Taller {
         match ext {
             "png" => self.obra.png(self.exportacion),
             "svg" => self.obra.svg().map(String::into_bytes),
-            "pdf" => pdf(self.obra.render(1.)?),
+            "pdf" => pdf_vectorial::producir(&self.obra),
+            "pdf-imagen" => pdf(self.obra.render(1.)?),
             "psd" => psd(&self.obra),
             _ => Err("Selecciona PNG, SVG, PDF o PSD.".into()),
         }
@@ -111,18 +117,18 @@ fn pdf(foto: Foto) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
-struct Plano<'a> {
+pub(super) struct Plano<'a> {
     nombre: &'a str,
-    x: i32,
-    y: i32,
-    w: usize,
-    h: usize,
-    rgba: Vec<u8>,
+    pub(super) x: i32,
+    pub(super) y: i32,
+    pub(super) w: usize,
+    pub(super) h: usize,
+    pub(super) rgba: Vec<u8>,
     visible: bool,
     opacidad: u8,
 }
 impl<'a> Plano<'a> {
-    fn recortar(nombre: &'a str, f: Foto, visible: bool, opacidad: u8) -> Self {
+    pub(super) fn recortar(nombre: &'a str, f: Foto, visible: bool, opacidad: u8) -> Self {
         let (mut iz, mut ar, mut de, mut ab) = (f.w, f.h, 0, 0);
         for (y, fila) in f.rgba.chunks_exact(f.w * 4).enumerate() {
             let mut pix = fila.chunks_exact(4);
@@ -326,7 +332,7 @@ mod pruebas {
         let svg = String::from_utf8(t.producir("svg").unwrap()).unwrap();
         assert!(svg.contains("id=\"capa-1\""));
         assert!(!svg.contains("<image"));
-        let b = t.producir("pdf").unwrap();
+        let b = t.producir("pdf-imagen").unwrap();
         let doc = Document::load_mem(&b).unwrap();
         assert_eq!(doc.get_pages().len(), 1);
         let rgb = doc
@@ -358,6 +364,38 @@ mod pruebas {
         );
         assert!(t.producir("desconocido").is_err());
     }
+    #[test]
+    fn pdf_hibrido_conserva_curvas_foto_y_medidas() {
+        let mut t = ejemplo();
+        // Curva con geometría no trivial y opacidad distinta de 100%.
+        let (w, h) = (t.obra.w, t.obra.h);
+        t.obra.capas.push(super::super::Capa::nueva(
+            "Foto",
+            super::super::Contenido::Foto(std::sync::Arc::new(Foto {
+                w: 2,
+                h: 2,
+                rgba: vec![
+                    20, 80, 120, 255, 90, 0, 30, 160, 20, 30, 50, 100, 0, 30, 20, 0,
+                ],
+            })),
+            20.,
+            16.,
+            w,
+            h,
+        ));
+        let b = t.producir("pdf").unwrap();
+        let doc = Document::load_mem(&b).unwrap();
+        assert!(pdf_vectorial::comprobar_mixto(&doc).unwrap());
+        let pagina = doc.get_dictionary(doc.get_pages()[&1]).unwrap();
+        let caja = pagina.get(b"MediaBox").unwrap().as_array().unwrap();
+        assert!((caja[2].as_float().unwrap() - 34.56).abs() < 0.001);
+        assert!((caja[3].as_float().unwrap() - 23.04).abs() < 0.001);
+        let fusion = &mut t.obra.capas[0];
+        fusion.fx.modo = Modo::Suma;
+        assert!(t.producir("pdf").is_err());
+        assert!(t.producir("pdf-imagen").is_ok());
+    }
+
     #[test]
     fn psd_mantiene_posiciones_y_capas_ocultas() {
         let mut t = ejemplo();

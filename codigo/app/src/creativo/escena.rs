@@ -184,7 +184,7 @@ impl Capa {
             Self::foto(&trabajo::abrir(ruta)?)
         }
     }
-    fn cuerpo(&self, prefijo: Option<String>) -> String {
+    pub(super) fn cuerpo(&self, prefijo: Option<String>) -> String {
         match &self.arte {
             Contenido::Texto(t) => t.svg(),
             Contenido::Curva(p) => p.svg(self.geo.ancho, self.geo.alto),

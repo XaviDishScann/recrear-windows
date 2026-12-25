@@ -38,6 +38,8 @@ Pulsa **G** y elige un motivo. Ajusta los giros, la dirección, la proporción d
 
 ![Curva de seis pétalos, parámetros y referencia original oculta en Recrear](img/curva.png)
 
+En **Banda ornamental** activa de 2 a 32 trazos vinculados a la curva base. Cambia la extensión radial y el desfase sin editar nodos. El proyecto conserva esos parámetros; PDF vectorial y SVG conservan las curvas resultantes.
+
 El ajuste trabaja sobre una curva aislada de dos armónicos con simetría de rotación. Usa una referencia completa y un fondo liso o transparente. El panel muestra el F1 inicial de la tinta y del borde antes de editar. Las fórmulas se expresan en coordenadas locales de la capa.
 
 ## Capas y revisión
@@ -53,10 +55,11 @@ Guarda como `.recrear` para conservar los elementos editables, la imagen origina
 | `.recrear` | Proyecto editable con sus capas y parámetros |
 | PNG | Apariencia de la composición y transparencia |
 | SVG | Trazados vectoriales y letras convertidas a curvas. Omite las fotos y los efectos de imagen |
-| PDF | Una página con la composición rasterizada a 300 ppp |
+| PDF · Conservar curvas | Una página: curvas nativas, fotos como imágenes y texto del lienzo como contornos. Los efectos, el retoque y la perspectiva se rasterizan solo en sus capas. |
+| PDF · Composición en píxeles | Una página rasterizada a 300 ppp, incluidos los modos de fusión. |
 | PSD | Capas de píxeles. Con ciertas fusiones se incluye una composición visible y se ocultan las capas individuales |
 
-En el editor especializado hay opciones adicionales para PDF y SVG nativos. Reabre la copia exportada para comprobar su aspecto en el visor de destino.
+El PDF de curvas no convierte una página importada como foto en vectores. Para cambiar texto compatible dentro de un PDF nativo sin aplanarlo, usa el editor Directo. Reabre la copia exportada para comprobar su aspecto en el visor de destino.
 
 ## Catálogos y zonas de edición
 

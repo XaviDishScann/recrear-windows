@@ -110,22 +110,7 @@ impl Taller {
                 }
                 "pdf" => {
                     let doc = lopdf::Document::load_mem(&lectura).map_err(|e| e.to_string())?;
-                    let im = doc
-                        .objects
-                        .values()
-                        .filter_map(|o| o.as_stream().ok())
-                        .find(|s| {
-                            s.dict.get(b"ColorSpace").and_then(|v| v.as_name()).ok()
-                                == Some(b"DeviceRGB".as_slice())
-                        })
-                        .ok_or("Falta la imagen RGB del PDF")?;
-                    let rgb = im.get_plain_content().map_err(|e| e.to_string())?;
-                    doc.get_pages().len() == 1
-                        && rgb.len() == w * h * 3
-                        && rgb
-                            .chunks_exact(3)
-                            .zip(rgba.chunks_exact(4))
-                            .all(|(a, b)| a == &b[..3])
+                    super::pdf_vectorial::comprobar_mixto(&doc)?
                 }
                 "psd" => {
                     let capas = crate::psd_capas::leer_propio(&lectura, w, h)?

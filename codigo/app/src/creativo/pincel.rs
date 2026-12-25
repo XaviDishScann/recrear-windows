@@ -89,6 +89,10 @@ fn punto_valido(p: Punto) -> bool {
 }
 
 impl Pincel {
+    pub(super) fn tiene_pasadas(&self) -> bool {
+        !self.pasadas.is_empty()
+    }
+
     pub fn radio(&self) -> f32 {
         self.brocha.radio
     }

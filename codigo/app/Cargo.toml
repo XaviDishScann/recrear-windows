@@ -37,6 +37,7 @@ rfd = "0.18"
 rayon = "1"
 png = "0.18"
 resvg = { version = "0.51", default-features = false }
+svg2pdf = { version = "=0.13.0", default-features = false, features = ["image"] }
 # lotes (fase 8): leer CSV, JSON y Excel para hacer un documento por registro
 recrear-lotes = { path = "../lotes" }
 regex = "1"

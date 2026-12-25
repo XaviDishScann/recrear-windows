@@ -9,6 +9,7 @@ mod prueba_curva;
 mod puente;
 mod recorrido;
 mod salida;
+mod pdf_vectorial;
 mod texto;
 pub(crate) use panel::{Entorno, Orden, marca};
 pub(crate) use puente::Division;
