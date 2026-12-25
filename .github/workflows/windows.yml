@@ -58,6 +58,15 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && steps.version.outputs.publicar != 'true'
         shell: pwsh
         run: ./compilar.ps1 -SoloCompilar -SinAvx2
+      - name: Probar edición localizada y PNG verificado
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $env:CC_x86_64_pc_windows_msvc = 'clang-cl'
+          $env:CMAKE_TOOLCHAIN_FILE = (Join-Path $PWD 'herramientas/recrear-msvc.cmake').Replace('\', '/')
+          $env:TURBOJPEG_SOURCE = 'vendor'
+          cargo test --release --locked --manifest-path codigo/app/Cargo.toml --lib creativo::edicion_local
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/setup-python@v5
         if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
         with:

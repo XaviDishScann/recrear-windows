@@ -119,6 +119,30 @@ impl Texto {
         &self.cadena
     }
 
+    pub(super) fn puede_exportar_sin_recorte(&self) -> bool {
+        !self.excede
+            && !self.faltan
+            && self.validar()
+            && (self.cadena.trim().is_empty() || !self.d.is_empty())
+    }
+
+    #[cfg(test)]
+    pub(super) fn poner_local(&mut self, contenido: &str) -> Result<(), String> {
+        self.cadena = contenido.into();
+        self.tamano = 17.;
+        self.componer()
+    }
+
+    pub(super) fn local(ancho: usize, alto: usize, color: [u8; 3]) -> Result<Self, String> {
+        let mut t = Self::nueva(ancho, alto);
+        t.cadena.clear();
+        t.alto = alto as f32;
+        t.tamano = (alto as f64 * 0.65).max(0.1);
+        t.color = color;
+        t.componer()?;
+        Ok(t)
+    }
+
     pub fn cambiar_grosor(&mut self, valor: f64) -> Result<(), String> {
         let mut intento = self.clone();
         intento.grosor = valor;

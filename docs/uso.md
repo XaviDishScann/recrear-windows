@@ -32,6 +32,14 @@ Con una imagen seleccionada, pulsa **Leer texto**. Revisa la transcripción ante
 
 El porcentaje de similitud tipográfica y el contador de píxeles distintos miden cosas diferentes. En Estudio, el contador incluye cada posición del lienzo donde cambie al menos un canal RGB, incluso en un solo nivel. [Más sobre las métricas](validacion.md).
 
+## Editar texto sin redibujar
+
+Abre el PNG, JPG o JPEG original. Pulsa **Ctrl + K** y elige **Editar texto sin redibujar**. Arrastra un rectángulo ajustado alrededor del texto viejo dejando un borde de fondo, escribe la sustitución y revisa el cambio. La copia se guarda en un nombre nuevo con **Exportar PNG verificado**. El archivo fuente no se toca.
+
+El modo reemplaza texto sobre fondos opacos casi uniformes. Es una selección manual: todavía no detecta ni ajusta automáticamente el texto, no reconstruye fondos complejos y no guarda la sesión de esta herramienta dentro del proyecto. Cierra el modo y ábrelo con la copia si quieres editar otra zona.
+
+El guardado comprueba todas las muestras de color y alfa fuera del rectángulo; además reabre el PNG antes de publicarlo. Conserva 8/16 bits de PNG y los bloques compatibles de color y resolución del PNG; expandir paletas de menor profundidad no cambia colores representados, pero cambia su codificación. En JPEG la referencia es el píxel decodificado sin conversión de perfil, no el flujo comprimido. No se trasladan EXIF, miniaturas ni descripciones; se rechazan animaciones, orientaciones no triviales y algunos bloques de color incompatibles. La vista previa no es una prueba de color gestionada. Límite: 12 megapíxeles y sistema de archivos local compatible con enlaces físicos (por ejemplo, NTFS); no se sobrescribe una copia existente.
+
 ## Curvas ornamentales
 
 Pulsa **G** y elige un motivo. Ajusta los giros, la dirección, la proporción de los radios, el ángulo, el grosor y el color. Para recuperar una curva desde una imagen usa **Mayús + G** con la capa de imagen seleccionada.

@@ -15,6 +15,7 @@ pub(super) struct Unidad {
     avanzado: bool,
     pub(super) pendiente: Option<Orden>,
     ajustes: bool,
+    texto_local: Option<crate::creativo::edicion_local::Editor>,
     lectura: bool,
     lienzo: Option<[usize; 2]>,
     aviso_grande: bool,
@@ -151,6 +152,14 @@ impl App {
                 self.unidad.anterior_texto = self.cambios
             }
             Orden::Revision => self.revisar_resultado()?,
+            Orden::TextoLocal => {
+                let d = self
+                    .doc
+                    .as_ref()
+                    .ok_or("Abre un archivo PNG, JPG o JPEG del disco.")?;
+                self.unidad.texto_local =
+                    Some(crate::creativo::edicion_local::Editor::abrir(ctx, &d.ruta)?);
+            }
             Orden::Directo => {
                 let d = self
                     .doc
@@ -219,6 +228,11 @@ impl App {
         Ok(())
     }
     fn ventanas_comunes(&mut self, ctx: &egui::Context) {
+        if let Some(editor) = &mut self.unidad.texto_local
+            && editor.interfaz(ctx)
+        {
+            self.unidad.texto_local = None;
+        }
         if let Some(mut tam) = self.unidad.lienzo {
             let mut crear = false;
             let mut cerrar = false;
