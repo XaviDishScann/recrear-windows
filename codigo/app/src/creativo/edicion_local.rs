@@ -22,6 +22,8 @@ pub(crate) struct Editor {
     vista_parche: Option<(TextureHandle, Zona)>,
     origen: Option<Pos2>,
     zona: Option<Zona>,
+    viejo: Option<Zona>,
+    marcando_viejo: bool,
     texto: Option<Texto>,
     nota: String,
 }
@@ -62,6 +64,8 @@ impl Editor {
             vista_parche: None,
             origen: None,
             zona: None,
+            viejo: None,
+            marcando_viejo: false,
             texto: None,
             nota: String::new(),
         })
@@ -69,6 +73,7 @@ impl Editor {
 
     fn seleccionar(&mut self, z: Zona) {
         self.zona = None;
+        self.viejo = None;
         self.texto = None;
         self.vista_parche = None;
         self.nota = String::new();
@@ -97,8 +102,20 @@ impl Editor {
         }
     }
 
+    fn marcar_viejo(&mut self, viejo: Zona) {
+        self.vista_parche = None;
+        if self.zona.is_some_and(|z| z.contiene_zona(viejo)) {
+            self.viejo = Some(viejo);
+            self.nota.clear();
+        } else {
+            self.viejo = None;
+            self.nota = "El segundo recuadro debe quedar dentro del área inicial.".into();
+        }
+    }
+
     fn preparar(&self) -> Result<(Zona, Vec<u16>, usize, &'static str), String> {
         let z = self.zona.ok_or("Selecciona el área del texto.")?;
+        let viejo = self.viejo.ok_or("Marca el texto original con Mayús + arrastrar.")?;
         let t = self
             .texto
             .as_ref()
@@ -127,7 +144,7 @@ impl Editor {
             return Err("La tinta nueva toca el borde. Reduce el tamaño del texto o vuelve a seleccionar con más margen.".into());
         }
         let base = parche::fondo(&self.fuente, z)?;
-        let muestras = parche::componer(&self.fuente, z, &capa.rgba, base)?;
+        let muestras = parche::componer(&self.fuente, z, viejo, &capa.rgba, base)?;
         let cambios = parche::verificar(
             &self.fuente.muestras,
             &muestras,
@@ -180,18 +197,24 @@ impl Editor {
         if let Some((t, z)) = &self.vista_parche {
             p.image(t.id(), caja(*z), uv, egui::Color32::WHITE);
         }
-        let borde = |rect: Rect| {
+        let borde = |rect: Rect, color| {
             p.rect_stroke(
                 rect,
                 0.,
-                egui::Stroke::new(2., egui::Color32::from_rgb(94, 72, 220)),
+                egui::Stroke::new(2., color),
                 egui::StrokeKind::Inside,
             )
         };
+        let principal = egui::Color32::from_rgb(94, 72, 220);
+        let antigua = egui::Color32::from_rgb(196, 94, 36);
         if let Some(z) = self.zona {
-            borde(caja(z));
+            borde(caja(z), principal);
+        }
+        if let Some(z) = self.viejo {
+            borde(caja(z), antigua);
         }
         if res.drag_started() {
+            self.marcando_viejo = ui.input(|i| i.modifiers.shift);
             self.origen = ui
                 .input(|i| i.pointer.press_origin())
                 .or(res.interact_pointer_pos());
@@ -204,9 +227,13 @@ impl Editor {
                 x1: a.x.max(b.x).ceil() as usize,
                 y1: a.y.max(b.y).ceil() as usize,
             };
-            borde(caja(z));
+            borde(caja(z), if self.marcando_viejo { antigua } else { principal });
             if res.drag_stopped() {
-                self.seleccionar(z);
+                if self.marcando_viejo {
+                    self.marcar_viejo(z);
+                } else {
+                    self.seleccionar(z);
+                }
             }
         }
         if !ui.input(|i| i.pointer.primary_down()) {
@@ -221,7 +248,7 @@ impl Editor {
             let ancho=(ctx.content_rect().width()-42.).clamp(300.,950.);
             ui.set_width(ancho);
             ui.heading("Editar texto sin redibujar");
-            ui.small("Arrastra un recuadro sobre el texto viejo con un pequeño margen. Admite fondos opacos uniformes o con degradado lineal.");
+            ui.small("Arrastra el área de edición. Dentro de ella, usa Mayús + arrastrar para marcar solo el texto viejo, incluidos sus bordes suaves. Todo lo que quede en ese segundo recuadro se sustituirá.");
             ui.small("La vista previa es orientativa. Revisa el cambio antes de guardar la copia verificada.");
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-130.).max(160.)).show(ui,|ui|{
                 self.imagen(ui);
@@ -239,7 +266,7 @@ impl Editor {
                                     let w=self.fuente.ancho as usize;
                                     let parche:Vec<u16>=(z.y0..z.y1).flat_map(|y|muestras[(y*w+z.x0)*4..(y*w+z.x1)*4].iter().copied()).collect();
                                     self.vista_parche=Some((ctx.load_texture("parche-local",miniatura(&parche,z.ancho(),z.alto(),self.fuente.profundidad),TextureOptions::LINEAR),z));
-                                    self.nota=format!("{n} píxeles cambian dentro; 0 fuera. Método: {metodo}, estimado desde el borde.");
+                                    self.nota=format!("{n} píxeles cambian dentro; 0 fuera. Fondo {metodo} estimado. Se protege lo que queda fuera del recuadro naranja y de la tinta nueva.");
                                 }
                                 Err(e)=>{self.vista_parche=None;self.nota=e;}
                             }
@@ -388,6 +415,8 @@ mod pruebas {
         let ctx = egui::Context::default();
         let mut editor = Editor::abrir(&ctx, &fuente).unwrap();
         editor.seleccionar(z);
+        assert!(editor.preparar().is_err());
+        editor.marcar_viejo(Zona { x0: 35, y0: 28, x1: 70, y1: 46 });
         editor
             .texto
             .as_mut()

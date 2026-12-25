@@ -20,6 +20,15 @@ impl Zona {
     pub fn alto(self) -> usize {
         self.y1 - self.y0
     }
+    pub fn contiene(self, x: usize, y: usize) -> bool {
+        (self.x0..self.x1).contains(&x) && (self.y0..self.y1).contains(&y)
+    }
+    pub fn contiene_zona(self, otra: Zona) -> bool {
+        otra.x0 < otra.x1
+            && otra.y0 < otra.y1
+            && self.contiene(otra.x0, otra.y0)
+            && self.contiene(otra.x1 - 1, otra.y1 - 1)
+    }
     fn revisar(self, w: usize, h: usize) -> Result<(), String> {
         if self.x0 < self.x1 && self.y0 < self.y1 && self.x1 <= w && self.y1 <= h {
             Ok(())
@@ -55,7 +64,7 @@ pub(super) fn verificar(
         }
         for (x, (a, b)) in a.chunks_exact(4).zip(b.chunks_exact(4)).enumerate() {
             if a != b {
-                if !(z.x0..z.x1).contains(&x) || !(z.y0..z.y1).contains(&y) {
+                if !z.contiene(x, y) {
                     return Err(format!(
                         "Exportación bloqueada: cambió color o alfa fuera de la zona en ({x}, {y})."
                     ));
@@ -109,6 +118,7 @@ pub(super) fn fondo(f: &FuenteRaster, z: Zona) -> Result<Fondo, String> {
 pub(super) fn componer(
     f: &FuenteRaster,
     z: Zona,
+    viejo: Zona,
     texto: &[u8],
     modelo: Fondo,
 ) -> Result<Vec<u16>, String> {
@@ -121,8 +131,10 @@ pub(super) fn componer(
     {
         return Err("El tamaño de la capa de texto no coincide con la selección.".into());
     }
+    if !z.contiene_zona(viejo) {
+        return Err("Marca el texto viejo dentro del área de edición.".into());
+    }
     let factor = if f.profundidad == 16 { 257 } else { 1 };
-    let umbral = if f.profundidad == 16 { 768 } else { 3 };
     let mut out = f.muestras.clone();
     for (fila, tinta) in texto.chunks_exact(z.ancho() * 4).enumerate() {
         let i = ((z.y0 + fila) * w + z.x0) * 4;
@@ -131,11 +143,17 @@ pub(super) fn componer(
             .zip(tinta.chunks_exact(4))
             .enumerate()
         {
-            let base = modelo.color(z.x0 + columna, z.y0 + fila);
-            if (0..3).any(|k| p[k].abs_diff(base[k]) > umbral) {
-                p.copy_from_slice(&base);
-            }
+            let (x, y) = (z.x0 + columna, z.y0 + fila);
             let a = u32::from(t[3]);
+            if viejo.contiene(x, y) {
+                // El usuario autorizó reemplazar toda esta región, incluido el
+                // borde tenue de los glifos. No clasificar el contraste como tinta.
+                p.copy_from_slice(&modelo.color(x, y));
+            } else if a != 0 && p != modelo.color(x, y) {
+                return Err(format!(
+                    "El texto nuevo toca un píxel protegido en ({x}, {y}). Ajusta su tamaño o posición."
+                ));
+            }
             if a == 0 {
                 continue;
             }
@@ -146,6 +164,15 @@ pub(super) fn componer(
         }
     }
     verificar(&f.muestras, &out, w, h, z)?;
+    for (i, t) in texto.chunks_exact(4).enumerate() {
+        let (x, y) = (z.x0 + i % z.ancho(), z.y0 + i / z.ancho());
+        if !viejo.contiene(x, y) && t[3] == 0 {
+            let k = (y * w + x) * 4;
+            if out[k..k + 4] != f.muestras[k..k + 4] {
+                return Err(format!("Cambió un píxel protegido en ({x}, {y})."));
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -234,8 +261,55 @@ mod pruebas {
         let f = FuenteRaster::abrir(&b).unwrap();
         let modelo = fondo(&f, z).unwrap();
         assert_eq!(modelo.nombre(), "degradado lineal");
-        let out = componer(&f, z, &vec![0; z.ancho() * z.alto() * 4], modelo).unwrap();
+        let out = componer(&f, z, z, &vec![0; z.ancho() * z.alto() * 4], modelo).unwrap();
         assert_eq!(out, limpio);
         assert_eq!(verificar(&cubierto, &out, w, h, z).unwrap(), 1);
+    }
+
+    #[test]
+    fn limpia_borde_tenue_y_protege_un_adorno_dentro_del_recuadro() {
+        let (w, h) = (20usize, 12usize);
+        let z = Zona {
+            x0: 4,
+            y0: 3,
+            x1: 16,
+            y1: 9,
+        };
+        let viejo = Zona {
+            x0: 6,
+            y0: 4,
+            x1: 9,
+            y1: 7,
+        };
+        let mut pixeles = vec![230u8; w * h * 3];
+        let tenue = 5 * w + 7;
+        let adorno = 6 * w + 13;
+        pixeles[tenue * 3..tenue * 3 + 3].fill(228);
+        pixeles[adorno * 3..adorno * 3 + 3].fill(70);
+        let mut bytes = Vec::new();
+        let mut e = png::Encoder::new(&mut bytes, w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        let mut wr = e.write_header().unwrap();
+        wr.write_image_data(&pixeles).unwrap();
+        wr.finish().unwrap();
+        let f = FuenteRaster::abrir(&bytes).unwrap();
+        let m = fondo(&f, z).unwrap();
+        let mut tinta = vec![0; z.ancho() * z.alto() * 4];
+        let salida = componer(&f, z, viejo, &tinta, m).unwrap();
+        let mut esperado = f.muestras.clone();
+        esperado[tenue * 4..tenue * 4 + 3].fill(230);
+        assert_eq!(salida, esperado);
+        let i = ((6 - z.y0) * z.ancho() + 13 - z.x0) * 4;
+        tinta[i + 3] = 1;
+        assert!(
+            componer(&f, z, viejo, &tinta, m)
+                .unwrap_err()
+                .contains("protegido")
+        );
+        tinta[i + 3] = 0;
+        tinta[i - 1] = 255;
+        let salida = componer(&f, z, viejo, &tinta, m).unwrap();
+        assert_eq!(&salida[adorno * 4..adorno * 4 + 4], &[70, 70, 70, 255]);
+        assert_eq!(&salida[(adorno - 1) * 4..adorno * 4], &[0, 0, 0, 255]);
     }
 }
