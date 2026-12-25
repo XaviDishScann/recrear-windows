@@ -313,3 +313,51 @@ mod pruebas {
         assert_eq!(&salida[(adorno - 1) * 4..adorno * 4], &[0, 0, 0, 255]);
     }
 }
+
+#[cfg(test)]
+mod pruebas_degradado_tenue {
+    use super::*;
+
+    #[test]
+    fn degradado_tenue_admite_tinta_limpia_pero_bloquea_adorno() {
+        let z = Zona { x0: 3, y0: 3, x1: 6, y1: 8 };
+        let viejo = Zona { x0: 4, y0: 5, x1: 5, y1: 6 };
+        for prof in [8, 16] {
+            let k = if prof == 16 { 257u16 } else { 1 };
+            for adorno in [false, true] {
+                let mut muestras: Vec<u16> = (0..100)
+                    .flat_map(|i| [(220 + i % 10) * k; 3].into_iter().chain([255 * k]))
+                    .collect();
+                muestras[216..219].fill(20 * k);
+                if adorno {
+                    muestras[220..223].fill(170 * k);
+                }
+                let mut bytes = Vec::new();
+                let mut e = png::Encoder::new(&mut bytes, 10, 10);
+                e.set_color(png::ColorType::Rgba);
+                let data = if prof == 16 {
+                    e.set_depth(png::BitDepth::Sixteen);
+                    muestras.iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>()
+                } else {
+                    muestras.iter().map(|&v| v as u8).collect()
+                };
+                let mut w = e.write_header().unwrap();
+                w.write_image_data(&data).unwrap();
+                w.finish().unwrap();
+                let f = FuenteRaster::abrir(&bytes).unwrap();
+                let m = fondo(&f, z).unwrap();
+                let mut tinta = [0u8; 60];
+                tinta[35] = 255;
+                let result = componer(&f, z, viejo, &tinta, m);
+                if adorno {
+                    assert!(result.unwrap_err().contains("protegido"));
+                } else {
+                    let mut esperado = muestras;
+                    esperado[216..219].fill(224 * k);
+                    esperado[220..223].fill(0);
+                    assert_eq!(result.unwrap(), esperado);
+                }
+            }
+        }
+    }
+}

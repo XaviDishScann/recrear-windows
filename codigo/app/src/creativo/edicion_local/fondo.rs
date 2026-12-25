@@ -70,16 +70,23 @@ pub(super) fn ajustar(
     for i in 0..3 {
         f.c[i][0] = sumas[i][0] / p.len() as f64;
     }
-    if rango.iter().all(|(a, b)| f64::from(b - a) <= 6. * k) {
+    let plano_constante = f;
+    let casi_uniforme = rango.iter().all(|(a, b)| f64::from(b - a) <= 6. * k);
+    if rango.iter().all(|(a, b)| a == b) {
         return Some(f);
     }
     if pesos.iter().any(|v| *v <= 0.) || p.len() < 20 {
-        return None;
+        return casi_uniforme.then_some(plano_constante);
     }
 
     for i in 0..3 {
         f.c[i][1] = sumas[i][1] / pesos[0];
         f.c[i][2] = sumas[i][2] / pesos[1];
+    }
+    // Un degradado tenue solo desplaza al fondo casi uniforme si reproduce
+    // cada muestra del borde a la profundidad original.
+    if casi_uniforme && !p.iter().all(|&(x, y, rgb)| f.color(x, y)[..3] == rgb) {
+        return Some(plano_constante);
     }
     // No basta el error promedio: una línea oscura solitaria puede cruzar
     // la zona. Cualquier residuo grande invalida este modelo.
@@ -98,4 +105,27 @@ pub(super) fn ajustar(
     }
     f.degradado = true;
     Some(f)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_borde_casi_uniforme_no_lineal_conserva_el_modelo_constante() {
+        let mut borde = Vec::new();
+        for y in 2..=8 {
+            for x in 2..=6 {
+                if x == 2 || x == 6 || y == 2 || y == 8 {
+                    borde.push((x, y, [224; 3]));
+                }
+            }
+        }
+        let f = ajustar(&borde, [4., 5.], [2., 3.], 255).unwrap();
+        assert_eq!(f.nombre(), "fondo uniforme");
+        borde[0].2 = [220; 3];
+        let f = ajustar(&borde, [4., 5.], [2., 3.], 255).unwrap();
+        assert_eq!(f.nombre(), "fondo uniforme");
+        assert_eq!(f.color(5, 5), [224, 224, 224, 255]);
+    }
 }
