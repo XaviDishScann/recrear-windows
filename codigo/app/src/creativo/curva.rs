@@ -17,6 +17,45 @@ pub struct Curva {
     /// F1 en centésimas de porcentaje al reconstruir, antes de cualquier edición.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ajuste_inicial: Option<[u16; 2]>,
+    /// Banda vinculada al trazo exterior. Los proyectos antiguos no la tienen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banda: Option<Banda>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Banda {
+    trazos: u8,
+    reduccion: f64,
+    desfase: f64,
+}
+
+impl Default for Banda {
+    fn default() -> Self {
+        Self {
+            trazos: 12,
+            reduccion: 0.24,
+            desfase: TAU / 36.,
+        }
+    }
+}
+
+impl Banda {
+    fn validar(&self) -> bool {
+        (2..=32).contains(&self.trazos)
+            && (0.01..=0.85).contains(&self.reduccion)
+            && (-TAU / 4.0..=TAU / 4.0).contains(&self.desfase)
+    }
+
+    /// El primer trazo coincide con la curva original; el último es la guía interior.
+    fn guia(&self, exterior: &Curva, i: u8) -> Curva {
+        let f = f64::from(i) / f64::from(self.trazos - 1);
+        Curva {
+            radio: exterior.radio * (1.0 - self.reduccion * f),
+            giro: exterior.giro + self.desfase * f,
+            banda: None,
+            ..exterior.clone()
+        }
+    }
 }
 
 const MOTIVOS: [(&str, i32, i32, f64); 5] = [
@@ -45,6 +84,7 @@ impl Curva {
             grosor: (lado * 0.006).max(0.5),
             color: [37, 101, 178],
             ajuste_inicial: None,
+            banda: None,
         }
     }
 
@@ -53,6 +93,7 @@ impl Curva {
         if self
             .ajuste_inicial
             .is_some_and(|p| p.iter().any(|&m| m > 10000))
+            || self.banda.as_ref().is_some_and(|b| !b.validar())
             || !w.is_finite()
             || !h.is_finite()
             || w <= 0.0
@@ -110,11 +151,26 @@ impl Curva {
         if self.validar(w, h).is_err() {
             return String::new();
         }
+        if let Some(b) = &self.banda {
+            let mut s = String::from("<g>");
+            for i in 0..b.trazos {
+                b.guia(self, i).escribir_trazo(&mut s);
+            }
+            s.push_str("</g>");
+            s
+        } else {
+            let mut s = String::new();
+            self.escribir_trazo(&mut s);
+            s
+        }
+    }
+
+    fn escribir_trazo(&self, s: &mut String) {
         let (n, paso) = self.particion();
         let inicio = self.evaluar(0.0);
         let (mut p, mut v) = inicio;
         let [r, g, b] = self.color;
-        let mut s = String::with_capacity(128 + 84 * n);
+        s.reserve(128 + 84 * n);
         let _ = write!(
             s,
             r##"<path fill="none" stroke="#{r:02X}{g:02X}{b:02X}" stroke-width="{}" stroke-linejoin="round" d="M{:.6} {:.6}"##,
@@ -140,17 +196,27 @@ impl Curva {
             (p, v) = (q, u);
         }
         s.push_str("Z\"/>");
-        s
     }
 
     pub fn ecuacion(&self) -> String {
         let a = self.radio / (1.0 + self.mezcla);
         let b = a * self.mezcla;
         let (x, y, g, k, m) = (self.cx, self.cy, self.giro, self.k, self.m);
-        format!(
+        let base = format!(
             "x(t) = {x} + {a}*cos({k}*t{g:+}) + {b}*cos({m}*t{g:+})\ny(t) = {y} + {a}*sin({k}*t{g:+}) + {b}*sin({m}*t{g:+})\n0 ≤ t ≤ 2π/{} rad",
             self.divisor()
-        )
+        );
+        if let Some(b) = &self.banda {
+            format!(
+                "{base}\nBanda: i = 0…{}, f = i/{}. Multiplica a y b por (1 − {}*f) y suma {}*f a la fase de ambos giros.",
+                b.trazos - 1,
+                b.trazos - 1,
+                b.reduccion,
+                b.desfase
+            )
+        } else {
+            base
+        }
     }
 
     pub fn controles(&mut self, ui: &mut egui::Ui, w: f32, h: f32) {
@@ -256,6 +322,30 @@ impl Curva {
                 ui.weak(format!("Borde exacto · {:.2} %",f64::from(b)/100.))
                     .on_hover_text("F1 de los contornos interiores del trazo a resolución original. Se cuentan los píxeles de tinta con algún vecino horizontal o vertical fuera de la tinta.");
             }
+            ui.collapsing("Banda ornamental", |ui| {
+                let mut activa = self.banda.is_some();
+                if ui.checkbox(&mut activa, "Generar banda").changed() {
+                    self.banda = activa.then(Banda::default);
+                }
+                if let Some(b) = &mut self.banda {
+                    ui.add(Slider::new(&mut b.trazos, 2..=32).text("Trazos"));
+                    let mut amplitud = b.reduccion * 100.;
+                    if ui.add(Slider::new(&mut amplitud, 1.0..=85.0)
+                        .clamping(egui::SliderClamping::Edits)
+                        .suffix("%")
+                        .text("Amplitud radial")).changed() {
+                        b.reduccion = amplitud / 100.;
+                    }
+                    let mut fase = b.desfase.to_degrees();
+                    if ui.add(Slider::new(&mut fase, -90.0..=90.0)
+                        .clamping(egui::SliderClamping::Edits)
+                        .suffix("°")
+                        .text("Desfase interior")).changed() {
+                        b.desfase = fase.to_radians();
+                    }
+                    ui.weak("El radio y giro de la curva principal controlan toda la banda.");
+                }
+            });
             ui.collapsing("Centro y ecuación", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (e, v, tope) in [("X", &mut self.cx, w), ("Y", &mut self.cy, h)] {
@@ -401,6 +491,69 @@ mod tests {
     }
 
     #[test]
+    fn una_curva_antigua_conserva_exactamente_su_serializacion_y_trazo() {
+        let json = r#"{"cx":150.0,"cy":150.0,"radio":138.0,"mezcla":0.58,"giro":-1.5707963267948966,"k":5,"m":-8,"grosor":1.8,"color":[37,101,178]}"#;
+        let curva: Curva = serde_json::from_str(json).unwrap();
+        assert!(curva.banda.is_none());
+        assert_eq!(serde_json::to_string(&curva).unwrap(), json);
+        assert!(curva.svg(300., 300.).starts_with("<path "));
+    }
+
+    #[test]
+    fn banda_conserva_guia_exterior_y_muestrea_guias_interiores() {
+        let original = Curva::nueva(300., 300.);
+        let c = Curva {
+            banda: Some(Banda::default()),
+            ..original.clone()
+        };
+        let svg = c.svg(300., 300.);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let trazos: Vec<_> = xml
+            .root_element()
+            .children()
+            .filter(|n| n.is_element())
+            .collect();
+        let exterior = original.svg(300., 300.);
+        let b = c.banda.as_ref().unwrap();
+        assert_eq!(trazos.len(), usize::from(b.trazos));
+        assert_eq!(&svg[trazos[0].range()], exterior.as_str());
+        let [x, y] = b.guia(&c, b.trazos - 1).evaluar(0.).0;
+        let interior = trazos.last().unwrap().attribute("d").unwrap();
+        assert!(interior.starts_with(&format!("M{x:.6} {y:.6}C")));
+        assert!(
+            trazos
+                .iter()
+                .all(|n| n.attribute("d").unwrap().ends_with('Z'))
+        );
+        let v: Curva = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(v.svg(300., 300.), svg);
+        assert!(c.ecuacion().contains("Banda:"));
+        for b in [
+            Banda {
+                trazos: 0,
+                ..Banda::default()
+            },
+            Banda {
+                reduccion: 1.,
+                ..Banda::default()
+            },
+            Banda {
+                desfase: f64::NAN,
+                ..Banda::default()
+            },
+        ] {
+            assert!(
+                Curva {
+                    banda: Some(b),
+                    ..c.clone()
+                }
+                .svg(300., 300.)
+                .is_empty()
+            );
+        }
+    }
+
+    #[test]
     fn abrir_el_panel_preserva_el_ajuste() {
         let a = Curva {
             cx: 151.414213562,
@@ -411,10 +564,12 @@ mod tests {
         };
         let mut b: Curva = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        let mut salida = ctx.run_ui(Default::default(), |ui| {
             ui.set_max_width(230.);
             b.controles(ui, 310., 310.);
         });
+        // No hay backend gráfico en esta prueba del panel.
+        salida.textures_delta.clear();
         assert_eq!(a, b);
     }
 }

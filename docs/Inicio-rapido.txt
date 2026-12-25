@@ -82,7 +82,9 @@ elige otro nombre. El menú con el nombre del documento permite recuperar
 sesiones, crear un lienzo y ajustar el color o la transparencia del papel.
 
 Ctrl+E abre las salidas del lienzo. PNG conserva la apariencia completa.
-El PDF es una página de imagen a 300 ppp. El SVG incluye vectores y
+PDF · Conservar curvas mantiene los trazados y las fotos; el texto del
+lienzo sale como contornos. PDF · Composición en píxeles conserva todos
+los efectos y fusiones en una imagen a 300 ppp. El SVG incluye vectores y
 convierte las letras a curvas, sin fotos ni efectos. El PSD usa capas de
 píxeles. Si hay fusiones especiales, el programa avisa antes de guardar una
 composición visible y las capas rasterizadas ocultas. Para continuar con

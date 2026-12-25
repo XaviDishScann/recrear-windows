@@ -27,6 +27,21 @@ El recorrido guarda `Curva.recrear`, cierra la sesión y comprueba la ecuación,
 
 La referencia usa el 50 % del contraste estimado y el render vectorial el 50 % de opacidad. Se compara a la misma coordenada, sin tolerancia espacial. Los píxeles de fondo compartidos quedan fuera del cálculo.
 
+## PDF híbrido y bandas
+
+En el lienzo, coloca una foto y pulsa **G**. Activa **Banda ornamental**,
+cambia el número de trazos y exporta con **PDF · Conservar curvas**. El
+tamaño de la página equivale al del lienzo a 300 ppp, pero los trazados
+no tienen una resolución fija. El texto del lienzo se convierte a contornos.
+
+El recorrido `--probar-unificado` comprueba que el PDF mixto contiene tanto
+una imagen como operaciones de curva, en la página o en un Form XObject.
+Comprueba además en un visor independiente que una capa con perspectiva se
+rasteriza sin convertir las demás. En modo de fusión distinto de Normal, el
+exportador vectorial se desactiva explícitamente: usa el PDF de composición
+en píxeles. La opción vectorial no importa ni reconstruye por sí sola la
+geometría de un PDF cargado como imagen.
+
 ## Texto y comparación de imágenes
 
 El ajuste de fuentes mide la semejanza de la tinta. El contador de Estudio compara el RGB del lienzo con el original, incluidas las ediciones. El control de reapertura compara la edición guardada con la edición recuperada. Estas tres medidas responden a preguntas diferentes.

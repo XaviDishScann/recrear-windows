@@ -58,6 +58,20 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && steps.version.outputs.publicar != 'true'
         shell: pwsh
         run: ./compilar.ps1 -SoloCompilar -SinAvx2
+      - name: Verificar la exportación PDF híbrida del lienzo
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $muestra = (Resolve-Path 'docs/ejemplos/Rosa.png').Path
+          $salida = Join-Path $env:RUNNER_TEMP 'recrear-pdf-hibrido'
+          $exe = (Resolve-Path 'codigo/app/target/release/recrear-app.exe').Path
+          $p = Start-Process -FilePath $exe -ArgumentList @('--probar-unificado', ('"' + $muestra + '"'), ('"' + $salida + '"')) -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            $errorArchivo = Join-Path $salida 'error.txt'
+            if (Test-Path $errorArchivo) { Get-Content -LiteralPath $errorArchivo }
+            throw "El recorrido de edición y exportación falló ($($p.ExitCode))."
+          }
+          if (-not (Test-Path (Join-Path $salida 'Composicion.pdf'))) { throw 'Falta el PDF de prueba.' }
       - uses: actions/setup-python@v5
         if: github.event_name == 'workflow_dispatch' || steps.version.outputs.publicar == 'true'
         with:

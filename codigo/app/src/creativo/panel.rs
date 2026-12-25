@@ -945,7 +945,10 @@ impl Taller {
      if ui.add_enabled(escena::revisar(w,h).is_ok(),Button::new(format!("PNG  ·  {w} × {h} px"))).clicked(){ext=Some("png")}
      if escena::revisar(w,h).is_err(){ui.weak("Reduce la escala. Máximo de 24 Mpx.");}
      if ui.button("PSD  ·  Capas de píxeles").clicked(){ext=Some("psd")}
-     if ui.button("PDF  ·  Página de imagen a 300 ppp").clicked(){ext=Some("pdf")}
+     let conservar = super::pdf_vectorial::revisar_fusiones(&self.obra);
+     if ui.add_enabled(conservar.is_ok(), Button::new("PDF  ·  Conservar curvas")).clicked(){ext=Some("pdf")}
+     if let Err(aviso) = conservar { ui.weak(aviso); }
+     if ui.button("PDF  ·  Composición en píxeles (300 ppp)").clicked(){ext=Some("pdf-imagen")}
      if ui.button("SVG  ·  Solo vectores y letras en curvas").clicked(){ext=Some("svg")}
      ui.small("El SVG omite fotos, fondo y efectos. La perspectiva requiere una salida de imagen.");
      ui.separator();

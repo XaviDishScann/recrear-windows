@@ -308,6 +308,7 @@ fn candidatos(inicio: &Inicio, mapa: &Mapa, color: [u8; 3]) -> Vec<Curva> {
                     grosor: inicio.ancho,
                     color,
                     ajuste_inicial: None,
+                    banda: None,
                 };
                 let mut mejor = f64::INFINITY;
                 let mut fase = giro;
